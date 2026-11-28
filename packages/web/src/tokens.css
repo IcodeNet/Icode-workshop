@@ -70,6 +70,7 @@
 .app.density-compact {
   --text-body: 14px;
   --leading-body: 22px;
+  /* --space-3 steps down to 8 px, the same as --space-2. */
   --space-3: 8px;
   --space-4: 12px;
   --space-5: 16px;
@@ -91,26 +92,33 @@
 .app {
   --focus: #7dd3fc;
   --control-hover-bg: #273449;
+  --control-hover-border: #e2e8f0;
   --control-active-bg: #334155;
-  --accent-hover: #fed7aa;
-  --danger-hover-bg: rgba(248, 113, 113, 0.2);
+  --accent-hover: #ffedd5;
+  --accent-pressed: #fb923c;
+  --danger-pressed: #ef4444;
 }
 .app.theme-light {
   --focus: #1d4ed8;
   --control-hover-bg: #dbe4ee;
+  --control-hover-border: #0f172a;
   --control-active-bg: #cbd5e1;
-  --accent-hover: #7c2d12;
-  --danger-hover-bg: rgba(185, 28, 28, 0.1);
+  --accent-hover: #6b240b;
+  --accent-pressed: #c2410c;
+  --danger-pressed: #991b1b;
   --elevation-1: 0 1px 2px rgba(15, 23, 42, 0.12);
   --elevation-2: 0 6px 20px rgba(15, 23, 42, 0.16);
   --elevation-3: 0 20px 50px rgba(15, 23, 42, 0.2);
 }
 .app.theme-hc {
   --focus: #00e5ff;
-  --control-hover-bg: #1a1a1a;
-  --control-active-bg: #333333;
+  /* Hover changes the border to the accent and lifts the fill. */
+  --control-hover-bg: #2e2e2e;
+  --control-hover-border: #ffd60a;
+  --control-active-bg: #4a4a4a;
   --accent-hover: #ffffff;
-  --danger-hover-bg: #1a0000;
+  --accent-pressed: #c9a800;
+  --danger-pressed: #ff6b6b;
   --elevation-1: none;
   --elevation-2: none;
   --elevation-3: none;

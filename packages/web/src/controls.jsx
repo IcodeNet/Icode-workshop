@@ -98,6 +98,15 @@ export function Button({ variant = "secondary", compact = false, loading = false
   );
 }
 
+/** A tab in a tab row (role="tab"); `selected` marks the current one. */
+export function Tab({ selected = false, className = "", children, ...props }) {
+  return (
+    <button {...props} type="button" role="tab" aria-selected={selected} className={("tab " + (selected ? "selected " : "") + className).trim()}>
+      {children}
+    </button>
+  );
+}
+
 /** A short label with a tone: neutral, accent, info, success, warning or danger. */
 export function Badge({ tone = "neutral", className = "", children, ...props }) {
   return (

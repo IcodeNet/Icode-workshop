@@ -249,7 +249,7 @@ test("theme: WCAG AA contrast for every theme's text, links, focus and borders",
     ["ink", "bg"], ["soft", "bg"], ["muted", "bg"], ["ink", "panel"], ["soft", "panel"], ["control-ink", "panel"], ["control-ink", "panel-2"],
     ["accent", "bg"], ["accent-ink", "panel-2"], ["link", "bg"], ["on-accent", "accent"], ["ink", "wall"], ["soft", "wall"],
     ["danger-ink", "bg"], ["success", "bg"], ["add-ink", "bg"], ["del-ink", "bg"], ["accent", "panel"], ["soft", "panel-2"],
-    ["control-ink", "control-hover-bg"], ["control-ink", "control-active-bg"], ["on-accent", "accent-hover"],
+    ["control-ink", "control-hover-bg"], ["control-ink", "control-active-bg"], ["on-accent", "accent-hover"], ["on-accent", "accent-pressed"], ["on-accent", "danger"], ["on-accent", "danger-pressed"],
   ];
   const uiPairs = [["focus", "bg"], ["focus", "panel"], ["control-border", "bg"], ["accent", "bg"], ["warning", "bg"], ["danger", "bg"], ["info", "bg"]];
   for (const [name, t] of Object.entries(themes)) {
@@ -263,6 +263,15 @@ test("theme: WCAG AA contrast for every theme's text, links, focus and borders",
       const ratio = contrast(t[fg], t[bg]);
       assert.ok(ratio >= 3, `${name}: --${fg} on --${bg} is ${ratio.toFixed(2)}:1, needs 3:1`);
     }
+  }
+  // Hover and pressed are visible changes, not just a different hex value.
+  for (const [name, t] of Object.entries(themes)) {
+    const hover = Math.max(contrast(t["control-hover-bg"], t.panel), contrast(t["control-hover-border"], t["control-border"]));
+    assert.ok(hover >= 1.5, `${name}: secondary hover changes fill or border by ${hover.toFixed(2)}:1, needs 1.5:1`);
+    assert.ok(contrast(t["control-hover-border"], t.bg) >= 3, `${name}: hover border is a visible UI colour`);
+    const pressed = contrast(t.accent, t["accent-pressed"]);
+    assert.ok(pressed >= 1.3, `${name}: pressed primary differs from rest by ${pressed.toFixed(2)}:1, needs 1.3:1`);
+    assert.notEqual(t["accent-pressed"], t["accent-hover"], `${name}: pressed and hover primary differ`);
   }
   assert.ok(Math.abs(contrast("#000", "#fff") - 21) < 1e-9);
 });
