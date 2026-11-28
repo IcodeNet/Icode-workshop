@@ -47,7 +47,7 @@ import {
   useTheme,
   useWarnings,
 } from "./ux.jsx";
-import { ExternalLink, Prose, Select, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
+import { ExternalLink, Icon, Prose, Select, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
 import { taskLine } from "./ux/task.js";
 import { COMMANDS, resolveBindings } from "./ux/shortcuts.js";
 import { THEMES } from "./ux/preferences.js";
@@ -1606,16 +1606,17 @@ function App() {
                           </>
                         ) : null}
                         <span className="menu-host">
-                          <TipButton
-                            icon="more"
-                            iconOnly
-                            align="end"
-                            label="More actions"
-                            tip="More actions for this view: files, resets, the previous step and editors."
-                            aria-expanded={menuOpen}
-                            aria-controls={menuOpen ? "workbench-menu" : undefined}
-                            onClick={() => setMenuOpen((open) => !open)}
-                          />
+                          <Tip text="More actions for this view: files, resets, the previous step and editors. Changes nothing until you choose one.">
+                            <button
+                              className="icon-button"
+                              aria-label="More actions"
+                              aria-expanded={menuOpen}
+                              aria-controls={menuOpen ? "workbench-menu" : undefined}
+                              onClick={() => setMenuOpen((open) => !open)}
+                            >
+                              <Icon name="more" />
+                            </button>
+                          </Tip>
                           {menuOpen && (
                             <div
                               id="workbench-menu"
