@@ -1792,6 +1792,8 @@ html, body { height: 100%; }
 .tip-host[data-align="end"] .tooltip { left: auto; right: 0; transform: none; }
 .tip-host[data-align="start"] .tooltip { left: 0; transform: none; }
 .tip-host:hover .tooltip, .tip-host:focus-within .tooltip { visibility: visible; opacity: 1; }
+/* A tooltip never takes the pointer from the controls it covers. */
+.tip-host .tooltip { pointer-events: none; }
 .tip-host.tip-dismissed .tooltip { visibility: hidden; opacity: 0; }
 /* A status that is always read, and shown as a tooltip only on hover or focus. */
 .tooltip.tooltip-read { visibility: visible; opacity: 1; }

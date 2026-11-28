@@ -307,8 +307,8 @@ for (const config of CONFIGS) {
       await expect(p.output).toBeVisible();
       // Escape inside the editor belongs to the editor: the pane stays maximised.
       // Escape anywhere else restores the layout.
-      await page.getByRole("tab", { name: "Playground", exact: true }).click();
-      const code = page.getByRole("textbox", { name: "Playground code editor" });
+      await page.getByRole("tab", { name: "Your code", exact: true }).click();
+      const code = page.getByRole("textbox", { name: "Your code editor" });
       await code.focus();
       await page.keyboard.press("Escape");
       await expect(code).toBeFocused();
