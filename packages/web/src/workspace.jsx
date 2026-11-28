@@ -206,7 +206,7 @@ export function SavedPanel({ selected, refreshKey, busy, setBusy, onRestored, on
                     disabled={busy}
                     aria-label={"Restore saved playground " + (s.label || s.savedId)}
                     onClick={() => {
-                      if (!window.confirm("Restore this saved playground? The current playground is saved first, so you can undo this.")) return;
+                      if (!window.confirm("Restore this saved version over your code? Your current code is saved first, so you can undo this.")) return;
                       act(
                         () => request("/saved-playgrounds/restore", { method: "POST", body: JSON.stringify({ id: selected, savedId: s.savedId }) }),
                         (r) => {
@@ -237,7 +237,7 @@ export function SavedPanel({ selected, refreshKey, busy, setBusy, onRestored, on
                     disabled={busy}
                     aria-label={"Delete saved playground " + (s.label || s.savedId)}
                     onClick={() => {
-                      if (!window.confirm("Delete this saved playground permanently?")) return;
+                      if (!window.confirm("Delete this saved version of your code permanently?")) return;
                       act(
                         () => request("/saved-playgrounds", { method: "DELETE", body: JSON.stringify({ id: selected, savedId: s.savedId }) }),
                         () => "Deleted.",

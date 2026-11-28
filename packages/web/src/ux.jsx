@@ -3,10 +3,10 @@
 // restoration, connection status, the exercise warning banner and per-panel
 // error boundaries. Course-supplied strings are rendered as React text only.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DEFAULT_UI, EDITOR_FONTS, MOTION, THEMES, UI_SCALES, safePreferences, validatePreferences } from "./ux/preferences.js";
+import { DEFAULT_UI, DENSITIES, EDITOR_FONTS, MOTION, THEMES, UI_SCALES, safePreferences, validatePreferences } from "./ux/preferences.js";
 import { COMMANDS, checkBinding, createMatcher, eventToBinding, normalizeBinding, resolveBindings } from "./ux/shortcuts.js";
 import { Keys } from "./palette.jsx";
-import { Select } from "./controls.jsx";
+import { Button, Card, PageHeader, Select } from "./controls.jsx";
 
 const STORAGE_KEY = "icode:preferences";
 async function request(path, options) {
@@ -153,7 +153,8 @@ export function useTheme(ui) {
   const className =
     "app" +
     (resolved === "light" ? " theme-light" : resolved === "high-contrast" ? " dark theme-hc" : " dark theme-dark") +
-    (ui.motion === "reduce" ? " motion-reduce" : ui.motion === "allow" ? " motion-allow" : "");
+    (ui.motion === "reduce" ? " motion-reduce" : ui.motion === "allow" ? " motion-allow" : "") +
+    (ui.density === "compact" ? " density-compact" : "");
   // Numbers and enum lookups only: never raw CSS from storage.
   const style = {
     "--ui-zoom": String(UI_SCALES.includes(ui.uiScale) ? ui.uiScale / 100 : 1),
@@ -163,6 +164,7 @@ export function useTheme(ui) {
   return { resolved, className, style };
 }
 export const THEME_LABELS = { system: "System", light: "Light", dark: "Dark", "high-contrast": "High contrast" };
+export const DENSITY_LABELS = { comfortable: "Comfortable", compact: "Compact (smaller spacing and controls)" };
 export const nextTheme = (theme) => THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
 
 // ---------- shortcuts ----------
@@ -541,13 +543,14 @@ export function PreferencesPage({ prefs, resolvedTheme, onClose }) {
   const heading = useRef(null);
   useEffect(() => heading.current?.focus(), []);
   return (
-    <section className="course-page prefs" aria-labelledby="prefs-title">
-      <div className="page-head">
-        <h1 id="prefs-title" ref={heading} tabIndex={-1}>
-          Preferences
-        </h1>
-        {onClose && <button onClick={onClose}>Back to the lesson</button>}
-      </div>
+    <Card as="section" className="course-page prefs" aria-labelledby="prefs-title">
+      <PageHeader
+        className="page-head"
+        title="Preferences"
+        titleId="prefs-title"
+        titleRef={heading}
+        actions={onClose && <Button onClick={onClose}>Back to the lesson</Button>}
+      />
       <p className="pref-status" aria-live="polite">
         {STATUS_TEXT[status]}
         {error && ": " + error}. Stored in this course’s <code>.workshop/preferences.json</code> and in this browser.
@@ -564,6 +567,16 @@ export function PreferencesPage({ prefs, resolvedTheme, onClose }) {
       </fieldset>
       <fieldset>
         <legend>Text and editor</legend>
+        <label>
+          Density
+          <Select aria-label="Density" value={ui.density ?? "comfortable"} onChange={(e) => update({ density: e.target.value })}>
+            {DENSITIES.map((d) => (
+              <option key={d} value={d}>
+                {DENSITY_LABELS[d]}
+              </option>
+            ))}
+          </Select>
+        </label>
         <label>
           Interface size
           <Select aria-label="Interface size" value={ui.uiScale} onChange={(e) => update({ uiScale: Number(e.target.value) })}>
@@ -657,6 +670,6 @@ export function PreferencesPage({ prefs, resolvedTheme, onClose }) {
       <p>
         <button onClick={() => update({ ...DEFAULT_UI, shortcuts: {}, dismissedWarnings: [] })}>Reset all preferences</button>
       </p>
-    </section>
+    </Card>
   );
 }

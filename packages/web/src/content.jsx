@@ -3,7 +3,7 @@
 // course pages, notifications and cloud-editor links.
 import React, { useEffect, useId, useRef, useState, useCallback } from "react";
 import { mountQuestions } from "./questions.jsx";
-import { ExternalLink, Icon, Tip } from "./controls.jsx";
+import { Badge, Button, Card, ExternalLink, Icon, PageHeader, Tip } from "./controls.jsx";
 
 const json = async (path, options) => {
   const response = await fetch("/api" + path, { ...options, headers: { "content-type": "application/json", ...options?.headers } });
@@ -551,11 +551,12 @@ export function CoursePage({ name, stepId, config, course, ids, completed, catal
   }, [name, stepId]);
   const next = ids.find((id) => !completed.includes(id));
   return (
-    <article className="course-page lesson-panel" aria-label={page?.title ?? "Course page"} onClick={onLink}>
-      <div className="page-head">
-        <span className="pill">{name === "intro" ? "Course home" : name === "finished" ? "Finished" : name === "guide" ? "Guide" : "Support"}</span>
-        {onClose && <button onClick={onClose}>Back to lesson</button>}
-      </div>
+    <Card as="article" className="course-page lesson-panel" aria-label={page?.title ?? "Course page"} onClick={onLink}>
+      <PageHeader
+        className="page-head"
+        badges={<Badge tone="accent">{name === "intro" ? "Course home" : name === "finished" ? "Finished" : name === "guide" ? "Guide" : "Support"}</Badge>}
+        actions={onClose && <Button onClick={onClose}>Back to lesson</Button>}
+      />
       {error && <p role="alert">{error}</p>}
       {name === "intro" && config && (
         <header className="course-meta">
@@ -627,7 +628,7 @@ export function CoursePage({ name, stepId, config, course, ids, completed, catal
           )}
         </section>
       )}
-    </article>
+    </Card>
   );
 }
 

@@ -183,14 +183,14 @@ test("palette commands cannot skip a confirmation (window.confirm and the server
   for (const [query, label] of [[">reset playground", "Reset playground to this step's problem"], [">use the solution", "Use the solution in the playground"]]) {
     const asked = new Promise((resolve) => page.once("dialog", (d) => resolve(d.message()) || d.dismiss()));
     await runFromPalette(page, query, label);
-    expect(await asked).toMatch(/Reset this playground|Replace this playground/);
+    expect(await asked).toMatch(/^(Reset your code to the starter|Replace your code with the solution)\?/);
   }
   // "s p" is the same command.
   await page.locator(".heading h1").click();
   const asked = new Promise((resolve) => page.once("dialog", (d) => resolve(d.message()) || d.dismiss()));
   await page.keyboard.press("s");
   await page.keyboard.press("p");
-  expect(await asked).toMatch(/Reset this playground/);
+  expect(await asked).toMatch(/^Reset your code to the starter\?/);
   await page.waitForTimeout(300);
   expect(mutations.filter((p) => ["/api/reset", "/api/replace-workspace"].includes(p))).toEqual([]);
   // A destructive course action from the palette still needs the typed word.

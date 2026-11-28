@@ -1,7 +1,9 @@
 import "./session.js";
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
+import "./tokens.css";
 import "./styles.css";
+import "./components.css";
 import {
   AnsiOutput,
   ActionsPanel,
@@ -47,7 +49,7 @@ import {
   useTheme,
   useWarnings,
 } from "./ux.jsx";
-import { ExternalLink, Icon, Prose, Select, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
+import { Badge, Button, ExternalLink, Icon, PageHeader, Prose, Select, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
 import { taskLine } from "./ux/task.js";
 import { COMMANDS, resolveBindings } from "./ux/shortcuts.js";
 import { THEMES } from "./ux/preferences.js";
@@ -478,7 +480,7 @@ function App() {
   }
   /** Put one file back to the step's problem version. */
   async function resetFile(name) {
-    if (!window.confirm("Reset " + name + " to the problem version? The playground is saved first.")) return;
+    if (!window.confirm("Reset " + name + " to the starter? A copy of your code is saved first, so you can restore it from Saved.")) return;
     setBusy(true);
     setActivity("Resetting " + name);
     try {
@@ -506,9 +508,14 @@ function App() {
     setPanel("console");
   };
   async function reset() {
-    setActivity("Resetting playground");
+    // The one reset path, for the Starter view's button, the More actions
+    // menu and the palette: it names unsaved edits and keeps a backup.
+    setActivity("Resetting your code");
     if (
-      !window.confirm("Reset this playground? Current files will be backed up.")
+      !window.confirm(
+        "Reset your code to the starter? All your files for this step are replaced. A backup of your saved files is kept; restore it with More actions → Restore a backup." +
+          (dirty ? "\n\nYou have unsaved edits in " + file + ". They are lost." : ""),
+      )
     )
       return;
     setBusy(true);
@@ -522,6 +529,7 @@ function App() {
       setDraft(data.code);
       setReference(exercise.solution);
       setDirty(false);
+      setTab("playground");
       setPreview(null);
       setWorkspaceKey((k) => k + 1);
       if (data.previewRestarted && typeof data.previewRestarted === "string") setPreview(data.previewRestarted);
@@ -537,7 +545,7 @@ function App() {
     if (
       !sourceId ||
       !window.confirm(
-        "Migrate saved edits from the previous lesson onto this lesson's starter? Current saved files will be backed up. Unsaved edits will be discarded only if migration succeeds.",
+        "Bring your code from the previous step? Your saved changes there are applied on top of this step's starter. Your current files are backed up first; unsaved edits here are discarded only if this succeeds.",
       )
     )
       return;
@@ -614,9 +622,16 @@ function App() {
     }
   }
   async function replaceFrom(sourceId, sourceVariant, backup) {
+    const what = backup
+      ? "Restore this backup over your code?"
+      : sourceVariant === "solution"
+        ? "Replace your code with the solution?"
+        : sourceId !== selected
+          ? "Start from your previous step's code?"
+          : "Replace your code with the starter?";
     if (
       !window.confirm(
-        "Replace this playground? Current files will be backed up; unsaved edits will be discarded.",
+        what + " Your current files are backed up first." + (dirty ? " Your unsaved edits are lost." : ""),
       )
     )
       return;
@@ -681,7 +696,7 @@ function App() {
     const to =
       action === "rename" ? window.prompt("New path", name) : undefined;
     if (action === "rename" && !to) return;
-    if (action === "delete" && !window.confirm("Delete " + name + "?")) return;
+    if (action === "delete" && !window.confirm("Delete " + name + " from your code?")) return;
     setBusy(true);
     try {
       await api("/file", {
@@ -755,7 +770,7 @@ function App() {
     if (
       dirty &&
       !window.confirm(
-        "Your changes are not saved. Switch exercise and discard them?",
+        "Your code has unsaved edits. Switch step and discard them?",
       )
     )
       return;
@@ -968,8 +983,8 @@ function App() {
   const shownFile = readOnlyView ? referenceFile : file;
   const menuItem = (label, tip, onClick, disabled = false, danger = false) => (
     <Tip key={label} text={tip}>
-      <button
-        className={danger ? "danger" : undefined}
+      <Button
+        variant={danger ? "danger" : "secondary"}
         disabled={busy || disabled}
         onClick={() => {
           setMenuOpen(false);
@@ -977,7 +992,7 @@ function App() {
         }}
       >
         {label}
-      </button>
+      </Button>
     </Tip>
   );
   // Engine links: #app=, #course=, #h- headings.
@@ -1403,11 +1418,12 @@ function App() {
           )}
           {page ? null : exercise ? (
             <>
-              <div className="heading step-heading">
-                <span className="pill">{exercise.topic}</span>
-                <h1>{exercise.title}</h1>
-                <p>{exercise.description}</p>
-              </div>
+              <PageHeader
+                className="heading step-heading"
+                badges={<Badge tone="accent">{exercise.topic}</Badge>}
+                title={exercise.title}
+                description={exercise.description}
+              />
               <div className="learning-layout" ref={layoutRef} data-stacked={narrow || undefined} style={learningStyle}>
                 {panes.view.lesson && <PaneRail pane="lesson" binding={shortBinding(bindings["pane.lesson"])} onExpand={() => panes.setCollapsed("lesson", false)} />}
                 <section id="pane-lesson" className={"pane lesson-pane" + (panes.view.lesson || panes.view.lessonHidden ? " pane-hidden" : "")} aria-label="Lesson">
@@ -1527,22 +1543,24 @@ function App() {
                   <section className={"workbench" + (panes.view.editorHidden ? " pane-hidden" : "")} data-live-reload={liveReload}>
                     <section className="task-strip" aria-label="What to do">
                       <span className="task-label">What to do</span>
-                      <p className="task-line" title={task?.text}>{task?.text}</p>
+                      <Tip text={(task?.text ?? "") + " This is the task for this step."}>
+                        <p className="task-line">{task?.text}</p>
+                      </Tip>
                       <span className="task-status" aria-live="polite">{stripStatus}</span>
                       {next === "failures" && (
                         <Tip text="Opens the test results at the top, where the first failing check is named. Changes nothing.">
-                          <button className="primary" onClick={showFailures}>See what failed</button>
+                          <Button variant="primary" onClick={showFailures}>See what failed</Button>
                         </Tip>
                       )}
                       {next === "next" && (
                         <Tip text="All tests pass. Opens the next step; your code for this step is kept." binding={bindings["nav.next"]?.[0]}>
-                          <button className="primary" disabled={busy} onClick={() => choose(nextId)}>Next step →</button>
+                          <Button variant="primary" disabled={busy} onClick={() => choose(nextId)}>Next step →</Button>
                         </Tip>
                       )}
                       <Tip text={runTip} binding={bindings["tests.run"]?.[0]}>
-                        <button disabled={busy} className={next === "run" ? "primary" : undefined} onClick={test}>
+                        <Button variant={next === "run" ? "primary" : "secondary"} disabled={busy} onClick={test}>
                           Run tests
-                        </button>
+                        </Button>
                       </Tip>
                     </section>
                     <div className="workbench-toolbar">
@@ -1577,15 +1595,15 @@ function App() {
                             </Tip>
                             {tab === "problem" ? (
                               <Tip text="Replaces all your files for this step with the starter. Destructive: asks first, and keeps a backup of your current code.">
-                                <button className="danger" disabled={busy} onClick={() => replaceFrom(selected, "problem")}>
+                                <Button variant="danger" disabled={busy} onClick={reset}>
                                   Reset your code to the starter
-                                </button>
+                                </Button>
                               </Tip>
                             ) : (
                               <Tip text="Copies the solution over your code, so you can run it or move on. Destructive: asks first, and keeps a backup of your current code.">
-                                <button className="danger" disabled={busy} onClick={() => replaceFrom(selected, "solution")}>
+                                <Button variant="danger" disabled={busy} onClick={() => replaceFrom(selected, "solution")}>
                                   Replace your code with the solution
-                                </button>
+                                </Button>
                               </Tip>
                             )}
                           </>
@@ -1599,23 +1617,23 @@ function App() {
                               </Select>
                             </Tip>
                             <Tip text={dirty ? "Saves this file to your course folder. Run tests also saves first." : "Nothing to save: this file matches your course folder."} binding={bindings["file.save"]?.[0]}>
-                              <button disabled={busy || !dirty || !file} onClick={save}>
+                              <Button disabled={busy || !dirty || !file} onClick={save}>
                                 Save
-                              </button>
+                              </Button>
                             </Tip>
                           </>
                         ) : null}
                         <span className="menu-host">
                           <Tip text="More actions for this view: files, resets, the previous step and editors. Changes nothing until you choose one.">
-                            <button
-                              className="icon-button"
-                              aria-label="More actions"
+                            <Button
+                              variant="icon"
+                              icon="more"
+                              label="More actions"
+                              title=""
                               aria-expanded={menuOpen}
                               aria-controls={menuOpen ? "workbench-menu" : undefined}
                               onClick={() => setMenuOpen((open) => !open)}
-                            >
-                              <Icon name="more" />
-                            </button>
+                            />
                           </Tip>
                           {menuOpen && (
                             <div
@@ -1679,7 +1697,7 @@ function App() {
                       <div className="disk-change" role="alert">
                         {file} changed on disk while you have unsaved edits.{" "}
                         <Tip text="Replaces your unsaved edits with the file on disk. Destructive: your unsaved edits are lost.">
-                          <button
+                          <Button
                             onClick={() => {
                               setDraft(diskChange.code);
                               setDirty(false);
@@ -1687,10 +1705,10 @@ function App() {
                             }}
                           >
                             Load disk version
-                          </button>
+                          </Button>
                         </Tip>{" "}
                         <Tip text="Keeps your edits here. Saving later overwrites the file on disk.">
-                          <button onClick={() => setDiskChange(null)}>Keep my edits</button>
+                          <Button onClick={() => setDiskChange(null)}>Keep my edits</Button>
                         </Tip>
                       </div>
                     )}
@@ -2129,11 +2147,12 @@ function App() {
             </>
           ) : (
             <>
-              <div className="heading">
-                <span className="pill">Get started</span>
-                <h1>Choose a lab</h1>
-                <p>Select a lab on the left to create an editable playground.</p>
-              </div>
+              <PageHeader
+                className="heading"
+                badges={<Badge tone="accent">Get started</Badge>}
+                title="Choose a lab"
+                description="Select a lab on the left to create an editable playground."
+              />
               {ids.length > 0 && (
                 <CoursePage
                   name="intro"

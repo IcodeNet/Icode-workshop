@@ -3,7 +3,7 @@
 // deep links, keyboard shortcuts and per-file sync into a playground.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { TokenLine, lineTokens, useTokens } from "./highlighted.jsx";
-import { Select, Tip } from "./controls.jsx";
+import { Button, Select, Tip } from "./controls.jsx";
 
 const request = async (path, options) => {
   const response = await fetch("/api" + path, {
@@ -267,8 +267,8 @@ export function DiffView({ catalog, selected, initial, dirty, busy, onOpenFile, 
     const name = playgroundSide === a ? file.path : file.from ?? file.path;
     const absent = playgroundSide === a ? file.status === "deleted" : file.status === "added";
     const message = absent
-      ? "Delete " + name + " from the " + playgroundSide.step + " playground (it does not exist in " + sourceSide + ")? The playground is saved first."
-      : "Replace " + name + " in the " + playgroundSide.step + " playground with the " + sourceSide + " version? The playground is saved first.";
+      ? "Delete " + name + " from " + playgroundName + "? It is not in " + sourceName + ". A copy of your code is saved first."
+      : "Replace " + name + " in " + playgroundName + " with the " + sourceName + " version? A copy of your code is saved first.";
     if (!window.confirm(message)) return;
     try {
       await request("/file/sync", {
@@ -391,13 +391,13 @@ export function DiffView({ catalog, selected, initial, dirty, busy, onOpenFile, 
           </Tip>
         </label>
         <Tip text="Compare again, after you save an edit. Changes nothing.">
-          <button onClick={load} disabled={loading}>Refresh diff</button>
+          <Button onClick={load} loading={loading}>Refresh diff</Button>
         </Tip>
         <Tip text="Copies a link that reopens this comparison. Shortcut: c.">
-          <button onClick={copyLink}>Copy link</button>
+          <Button onClick={copyLink}>Copy link</Button>
         </Tip>
         <Tip text="Show or hide the keyboard shortcuts for comparing. Shortcut: ?.">
-          <button aria-expanded={help} onClick={() => setHelp((h) => !h)}>Shortcuts</button>
+          <Button aria-expanded={help} onClick={() => setHelp((h) => !h)}>Shortcuts</Button>
         </Tip>
       </div>
       {help && (

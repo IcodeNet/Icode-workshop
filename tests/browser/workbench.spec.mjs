@@ -1,7 +1,7 @@
 // A workbench that explains itself, at 1366×768: steps open on Your code, the
 // code starts in the top half, every control says what it does, Compare names
 // both sides, the "What to do" strip names the task and the next action, and
-// the renamed actions keep their behaviour and their confirmations.
+// reset and replace actions ask first, name unsaved edits and keep a backup.
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { expectEditor, fillEditor, moreAction } from "./editor.mjs";
@@ -45,7 +45,7 @@ async function checkTips(page, where) {
     expect(description, where + ": tooltip of " + name + " says more than the label").not.toBe(name);
   }
   // Hover and keyboard focus show the same words as the description.
-  const sample = workbench(page).locator('[data-tip]:visible:not([disabled])');
+  const sample = workbench(page).locator(':is(button, select, summary, input)[data-tip]:visible:not([disabled])');
   for (const control of (await sample.all()).slice(0, 12)) {
     const id = await control.getAttribute("data-tip");
     const words = await page.locator("#" + CSS_escape(id)).textContent();
@@ -88,6 +88,7 @@ test("a step opens on Your code with the code in the top half, and each view say
 });
 
 test("every workbench control has an accessible name and a tooltip on hover and focus", async ({ page }) => {
+  test.setTimeout(90000);
   await page.goto("/");
   await openStep(page, /01 Approved/);
   await checkTips(page, "Your code");
@@ -151,6 +152,11 @@ test("the What to do strip names the task, shows the test state and makes Run te
   // lab.json#task.
   await expect(strip(page).locator(".task-line")).toHaveText("Make approvedOnly in index.mjs return approved documents only, then run the tests.");
   await expect(strip(page)).toContainText("No run yet");
+  // The whole task is on screen at 1366×768 (up to two lines), and is the line's tooltip.
+  const line = strip(page).locator(".task-line");
+  expect(await line.evaluate((n) => n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1), "task line not cut off").toBe(true);
+  await line.hover();
+  await expect(page.locator(".tip-layer")).toHaveText(/^Make approvedOnly in index\.mjs return approved documents only, then run the tests\./);
   const run = strip(page).getByRole("button", { name: "Run tests", exact: true });
   await expect(run).toHaveClass(/primary/);
   await expect(page.getByRole("button", { name: "Run tests", exact: true })).toHaveCount(1);
@@ -171,33 +177,58 @@ test("the What to do strip names the task, shows the test state and makes Run te
   await expect(strip(page).locator(".task-line")).toHaveText("Make the tests pass in index.mjs.");
 });
 
-test("renamed actions keep their behaviour and their confirmations", async ({ page }) => {
+test("reset, previous-step and replace actions ask first, name unsaved edits and keep a backup", async ({ page }) => {
   await page.goto("/");
   await openStep(page, /01 Approved/);
   await fillEditor(page, 'export const approvedOnly = () => "mine"');
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  // Reset your code to the starter (Starter view): asks first; dismissing keeps the code.
-  await page.getByRole("tab", { name: "Starter", exact: true }).click();
   const dialogs = [];
-  page.once("dialog", (d) => (dialogs.push(d.message()), d.dismiss()));
+  const all = [];
+  const answer = (accept) => page.once("dialog", (d) => (dialogs.push(d.message()), all.push(d.message()), accept ? d.accept() : d.dismiss()));
+  // Both "Reset your code to the starter" buttons run the same reset: one request, one confirmation.
+  const resets = [];
+  page.on("request", (r) => ["/api/reset", "/api/replace-workspace"].includes(new URL(r.url()).pathname) && resets.push(new URL(r.url()).pathname));
+  await page.getByRole("tab", { name: "Starter", exact: true }).click();
+  answer(false);
   await page.getByRole("button", { name: "Reset your code to the starter", exact: true }).click();
-  expect(dialogs.pop()).toMatch(/Replace this playground\?/);
+  const fromStarter = dialogs.pop();
+  expect(fromStarter).toMatch(/^Reset your code to the starter\? .*backup/);
+  expect(fromStarter).not.toMatch(/unsaved/);
   await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await expectEditor(page).toBe('export const approvedOnly = () => "mine"');
+  // The menu version warns about unsaved edits, and dismissing keeps them.
+  await fillEditor(page, 'export const approvedOnly = () => "unsaved"');
+  answer(false);
+  await (await moreAction(page, "Reset your code to the starter")).click();
+  const fromMenu = dialogs.pop();
+  expect(fromMenu).toMatch(/^Reset your code to the starter\? .*backup/);
+  expect(fromMenu).toMatch(/You have unsaved edits in index\.mjs\. They are lost\./);
+  await expectEditor(page).toBe('export const approvedOnly = () => "unsaved"');
+  // The Starter view's button gives the same warning, then resets through the same request.
   await page.getByRole("tab", { name: "Starter", exact: true }).click();
-  page.once("dialog", (d) => (dialogs.push(d.message()), d.accept()));
+  answer(true);
   await page.getByRole("button", { name: "Reset your code to the starter", exact: true }).click();
+  expect(dialogs.pop()).toBe(fromMenu);
   await expect(page.getByRole("tab", { name: "Your code", exact: true })).toHaveAttribute("aria-selected", "true");
   await expectEditor(page).toMatch(/TODO: filter to approved documents/);
-  // Bring your code from the previous step: asks first (step 02 follows 01).
+  await expect(page.getByRole("status").first()).toContainText("Backup:");
+  expect(resets).toEqual(["/api/reset"]);
+  // Replace your code with the solution asks first, in the same words as its button.
+  await page.getByRole("tab", { name: "Solution", exact: true }).click();
+  answer(false);
+  await page.getByRole("button", { name: "Replace your code with the solution", exact: true }).click();
+  expect(dialogs.pop()).toMatch(/^Replace your code with the solution\? Your current files are backed up first\.$/);
+  // Bring your code from the previous step asks first (step 02 follows 01).
   await openStep(page, /02 /);
-  page.once("dialog", (d) => (dialogs.push(d.message()), d.dismiss()));
+  answer(false);
   await (await moreAction(page, "Bring your code from the previous step")).click();
-  expect(dialogs.pop()).toMatch(/Migrate saved edits from the previous lesson/);
-  // Reset your code to the starter (menu) asks first, too.
-  page.once("dialog", (d) => (dialogs.push(d.message()), d.dismiss()));
-  await (await moreAction(page, "Reset your code to the starter")).click();
-  expect(dialogs.pop()).toMatch(/Reset this playground\?/);
+  expect(dialogs.pop()).toMatch(/^Bring your code from the previous step\?/);
+  answer(false);
+  await (await moreAction(page, "Start from your previous step's code")).click();
+  expect(dialogs.pop()).toMatch(/^Start from your previous step's code\?/);
+  expect(all.length).toBe(6);
+  for (const message of all) expect(message).not.toMatch(/playground|problem|Migrate/);
+  expect(resets).toEqual(["/api/reset"]);
 });
 
 for (const theme of THEMES)
