@@ -50,7 +50,7 @@ import {
   useWarnings,
 } from "./ux.jsx";
 import { StepHeader, StepList, StepListActions, stepStore } from "./steps.jsx";
-import { Badge, Button, ExternalLink, Icon, PageHeader, Prose, Select, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
+import { Badge, Button, ExternalLink, Icon, PageHeader, Prose, Select, Tab, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
 import { taskLine } from "./ux/task.js";
 import { COMMANDS, resolveBindings } from "./ux/shortcuts.js";
 import { THEMES } from "./ux/preferences.js";
@@ -86,6 +86,7 @@ function FileTree({ names, selected, busy, onSelect }) {
           {typeof value === "string" ? (
             <Tip text={"Open " + value + " in this view. Changes nothing."}>
               <button
+                className="tree-item"
                 disabled={busy}
                 aria-current={selected === value ? "true" : undefined}
                 onClick={() => onSelect(value)}
@@ -1517,11 +1518,9 @@ function App() {
                       <div className="tabs" role="tablist" aria-label="Code view">
                         {["playground", "problem", "solution", "diff"].map((item) => (
                           <Tip key={item} text={VIEWS[item].tip}>
-                            <button
-                              role="tab"
-                              aria-selected={tab === item}
+                            <Tab
+                              selected={tab === item}
                               aria-controls="workbench-view"
-                              className={tab === item ? "tab selected" : "tab"}
                               disabled={busy}
                               onClick={() => {
                                 setMenuOpen(false);
@@ -1529,7 +1528,7 @@ function App() {
                               }}
                             >
                               {VIEWS[item].label}
-                            </button>
+                            </Tab>
                           </Tip>
                         ))}
                       </div>
@@ -1767,10 +1766,8 @@ function App() {
                       {["preview", "tools", "console", "tests", "actions", "processes", "saved", "update", "tutor"].map(
                         (item) => (
                           <Tip key={item} text={OUTPUT_TIPS[item] + " Changes nothing."} binding={bindings["panel." + item]?.[0]}>
-                            <button
-                              role="tab"
-                              aria-selected={panel === item}
-                              className={panel === item ? "tab selected" : "tab"}
+                            <Tab
+                              selected={panel === item}
                               onClick={() => {
                                 setPanel(item);
                                 if (panes.view.output) panes.setCollapsed("output", false);
@@ -1783,7 +1780,7 @@ function App() {
                                 : item === "actions" && actions.running
                                   ? "Actions ●"
                                   : item[0].toUpperCase() + item.slice(1)}
-                            </button>
+                            </Tab>
                           </Tip>
                         ),
                       )}

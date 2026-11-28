@@ -116,6 +116,81 @@ test("buttons: one control height, and hover, pressed, focus-visible, disabled a
   await page.getByRole("tab", { name: "Your code", exact: true }).click();
 });
 
+/**
+ * How far an element's look moves between two states: the largest contrast
+ * ratio between the two fills, borders or text colours. Translucent fills
+ * are composited over the nearest ancestor background first.
+ */
+const LOOK = () => {
+  const parse = (c) => { const m = c.match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; };
+  const over = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
+  const base = (el) => {
+    for (let n = el.parentElement; n; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c.a === 1) return c; }
+    return { r: 0, g: 0, b: 0, a: 1 };
+  };
+  const lum = ({ r, g, b }) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  window.__look = (el) => {
+    const cs = getComputedStyle(el);
+    const under = base(el);
+    return { bg: over(parse(cs.backgroundColor), under), border: over(parse(cs.borderBottomColor), under), ink: over(parse(cs.color), under) };
+  };
+  window.__delta = (a, b) => Math.max(...["bg", "border", "ink"].map((k) => { const [x, y] = [lum(a[k]), lum(b[k])].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); }));
+};
+
+test("every button variant and tab shows a visible hover and a distinct pressed state in every theme", async ({ page }) => {
+  test.setTimeout(120000);
+  for (const theme of ["dark", "light", "high-contrast"]) {
+    await start(page, { theme });
+    await page.evaluate(LOOK);
+    await openStep(page, /40 Pane layout/);
+    await page.getByRole("tab", { name: "Actions", exact: true }).click();
+    await page.getByRole("button", { name: "More actions", exact: true }).click();
+    const variants = {
+      secondary: page.getByRole("group", { name: "More actions" }).getByRole("button", { name: "Reload from disk", exact: true }),
+      primary: page.getByRole("button", { name: "Run tests", exact: true }),
+      ghost: page.locator(".top-actions .status-button"),
+      danger: page.getByRole("button", { name: "Deploy demo", exact: true }),
+      icon: page.locator(".pane-controls .icon-button").first(),
+      tab: page.getByRole("tab", { name: "Starter", exact: true }),
+    };
+    for (const [variant, control] of Object.entries(variants)) {
+      const label = `${theme} ${variant}`;
+      await control.scrollIntoViewIfNeeded();
+      await expect(control, label).toBeEnabled();
+      const look = () => control.evaluate((n) => window.__look(n));
+      const delta = (a, b) => page.evaluate(([a, b]) => window.__delta(a, b), [a, b]);
+      // The browser applies hover and pressed styles on its next frame, so
+      // each state is read once it has settled.
+      const settle = async () => {
+        let last = await look();
+        for (let i = 0; i < 20; i++) {
+          await page.waitForTimeout(50);
+          const next = await look();
+          if (JSON.stringify(next) === JSON.stringify(last)) return next;
+          last = next;
+        }
+        return last;
+      };
+      // Retried as a whole: a control that is briefly busy loses its hover and pressed styles.
+      await expect(async () => {
+        await page.mouse.move(0, 0);
+        await page.mouse.up();
+        const rest = await settle();
+        await control.hover();
+        await expect.poll(async () => delta(rest, await look()), { message: label + ": hover is visible", timeout: 2000 }).toBeGreaterThanOrEqual(1.3);
+        const hover = await settle();
+        await page.mouse.down();
+        await expect.poll(async () => delta(hover, await look()), { message: label + ": pressed differs from hover", timeout: 2000 }).toBeGreaterThan(1.05);
+        const pressed = await settle();
+        // Release away from the control so nothing is activated.
+        await page.mouse.move(0, 0);
+        await page.mouse.up();
+        expect(await delta(rest, pressed), label + ": pressed differs from rest").toBeGreaterThan(1.05);
+      }).toPass({ timeout: 20000 });
+    }
+  }
+});
+
 test("page header: the same gap to the content below on every page, actions inside it and aligned with the title", async ({ page }) => {
   await start(page);
   const check = async (label) => {
@@ -165,6 +240,7 @@ test("compact density: smaller spacing and controls from the same tokens; code t
     for (const name of ["Guide", "Preferences"]) {
       await coursePage(page, name).click();
       await expect(page.locator(".page-header:visible").last()).toBeVisible();
+      if (name === "Guide") await expect(page.getByRole("article", { name: "Guide" })).toContainText("Using this workshop");
       const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).options({ iframes: false }).analyze();
       expect(results.violations.map((v) => v.id + ": " + v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")), theme + " " + name).toEqual([]);
     }

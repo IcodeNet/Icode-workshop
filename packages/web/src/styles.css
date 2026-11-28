@@ -165,25 +165,6 @@ a:focus-visible,
   font-size: var(--text-ui);
   margin: 0;
 }
-.tabs {
-  display: flex;
-  gap: var(--space-1);
-  padding: 0 var(--space-4);
-  border-bottom: 1px solid var(--line);
-  overflow-x: auto;
-}
-.tab {
-  background: none;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  color: var(--soft);
-  padding: var(--space-4) var(--space-4);
-  font-weight: 600;
-}
-.tab.selected {
-  color: var(--slate);
-  border-bottom-color: var(--slate);
-}
 .editor-head,
 .editor-footer {
   display: flex;
@@ -328,10 +309,6 @@ textarea {
   border: 1px solid var(--hairline);
   border-radius: var(--radius-md);
 }
-.app .tab.selected {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-}
 .app .editor-head,
 .app .editor-footer {
   background: var(--panel);
@@ -429,12 +406,6 @@ textarea {
 @media (max-width: 650px) {
   .app .workbench-head {
     padding: var(--space-4);
-  }
-  .app .tabs {
-    padding: 0 var(--space-2);
-  }
-  .app .tab {
-    padding: var(--space-3) var(--space-2);
   }
   .app .code,
   .app textarea {
@@ -570,15 +541,6 @@ textarea {
 .app .workbench h2 {
   font-size: var(--text-xl);
 }
-.app .tabs {
-  padding: 0 var(--space-2);
-}
-.app .tab {
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--text-ui);
-  line-height: var(--leading-ui);
-  white-space: nowrap;
-}
 .file-tools {
   gap: var(--space-2);
   padding: var(--space-2);
@@ -709,16 +671,6 @@ textarea {
 }
 .project-tree li {
   margin-top: var(--space-1);
-}
-.project-tree button {
-  border: 0;
-  color: var(--soft);
-  background: transparent;
-  padding: var(--space-1);
-}
-.project-tree button[aria-current="true"] {
-  color: var(--accent-ink);
-  text-decoration: underline;
 }
 .progress-export {
   color: var(--accent-ink);
@@ -1257,7 +1209,7 @@ textarea {
 .app.motion-reduce .spinner { animation: none !important; }
 
 /* ---------- palette, dialogs, preferences, status ---------- */
-.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: calc(-1 * var(--space-0)); overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .shortcut-keys kbd, .palette-option kbd, .palette-footer kbd, .prefs kbd, .tooltip kbd {
   display: inline-flex;
   align-items: center;
@@ -1608,7 +1560,7 @@ html, body { height: 100%; }
   content: "\2197" / "";
   display: inline-block;
   margin-left: var(--space-0);
-  font-size: 0.8em;
+  font-size: var(--text-xs);
   line-height: 1;
   text-decoration: none;
 }
@@ -1629,7 +1581,7 @@ html, body { height: 100%; }
 }
 /* Text links and controls flush with a clipping edge keep the ring inside. */
 .app a:focus-visible { outline-offset: 1px; border-radius: var(--radius-sm); }
-.app :is(.tab, .toc-toggle, .lesson-toc a, .exercise, .review-list button, .project-tree button, .project-tree summary):focus-visible { outline-offset: var(--ring-inset); }
+.app :is(.tab, .toc-toggle, .lesson-toc a, .exercise, .review-list button, .tree-item, .project-tree summary):focus-visible { outline-offset: var(--ring-inset); }
 .app :is(h1, h2, h3, h4, h5, h6)[tabindex="-1"]:focus-visible { outline: var(--ring); outline-offset: var(--ring-offset); border-radius: var(--radius-sm); }
 .app :is(h1, h2, h3, h4, h5, h6)[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
 
@@ -1676,21 +1628,14 @@ html, body { height: 100%; }
 .app .brand small { font-size: var(--text-xs); }
 .app .activity-bar { font-size: var(--text-sm); gap: var(--space-3); }
 .connection-status { display: inline-flex; align-items: center; font-size: var(--text-sm); color: var(--soft); }
+/* The connection status is a ghost Button with a dot and a tooltip. */
 .app .top-actions .status-button {
-  display: inline-flex;
-  align-items: center;
+  --btn-ink: var(--soft);
   gap: var(--space-2);
   min-width: var(--control-h);
-  height: var(--control-h);
-  justify-content: center;
   padding: 0 var(--space-2);
   font-size: var(--text-sm);
-  color: var(--soft);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
 }
-.app .top-actions .status-button:hover { border-color: var(--line); }
 .connection-status .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--success); flex: none; }
 .connection-status[data-state="offline"] .dot, .connection-status[data-state="down"] .dot { background: var(--danger); }
 .connection-status[data-state="checking"] .dot { background: var(--warning); }
