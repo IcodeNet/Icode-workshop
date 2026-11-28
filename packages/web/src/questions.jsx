@@ -5,6 +5,7 @@
 // server (progress.json) and mirrored in localStorage, with no login.
 import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
+import { revealWhenSettled } from "./ux/results.js";
 
 // ---------- progress store (server copy plus local copy) ----------
 const listeners = new Set();
@@ -141,10 +142,14 @@ export function Question({ step, qid, kind, promptHtml, options, source, promptI
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const after = useRef(null);
+  const feedback = useRef(null);
   // Keep the server id: the block (role="group") is labelled by it.
   const promptId = serverPromptId || uid + "-prompt";
   useEffect(() => {
-    if (result && after.current) after.current.focus();
+    if (!result) return;
+    after.current?.focus({ preventScroll: true });
+    // The verdict and explanation come into view in the lesson pane.
+    revealWhenSettled(() => feedback.current);
   }, [result]);
   // Progress can arrive after the lesson: restore the last choice and attempt once.
   useEffect(() => {
@@ -271,7 +276,10 @@ export function Question({ step, qid, kind, promptHtml, options, source, promptI
       </div>
       {error && <p className="cq-error">{error}</p>}
       {result && (
-        <div className={"cq-feedback" + (kind === "choice" ? (result.correct ? " cq-feedback-correct" : " cq-feedback-incorrect") : "")} ref={kind === "free" ? after : undefined} tabIndex={kind === "free" ? -1 : undefined}>
+        <div className={"cq-feedback" + (kind === "choice" ? (result.correct ? " cq-feedback-correct" : " cq-feedback-incorrect") : "")} ref={(node) => {
+            feedback.current = node;
+            if (kind === "free") after.current = node;
+          }} tabIndex={kind === "free" ? -1 : undefined}>
           {kind === "choice" && <p className="cq-verdict">{result.correct ? "Correct." : `Not quite. The correct answer is ${letter(result.answerIndex)}.`}</p>}
           {kind === "free" && (
             <div className="cq-answer">

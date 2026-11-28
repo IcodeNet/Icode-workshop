@@ -1492,7 +1492,36 @@ html, body { height: 100%; }
 .app .workspace-column .hint { margin-top: var(--space-3); }
 /* Wide lesson content scrolls inside its own block, never the pane. */
 .lesson-html { overflow-wrap: break-word; }
-.lesson-html table { display: block; max-width: 100%; overflow-x: auto; }
+.lesson-html { min-width: 0; max-width: 100%; }
+.lesson-html > * { max-width: 100%; }
+.lesson-html .table-scroll { max-width: 100%; max-block-size: 70vh; overflow: auto; overscroll-behavior-x: contain; margin: var(--space-3) 0; border-radius: var(--radius-sm); }
+.lesson-html .table-scroll > table { margin: 0; min-width: 100%; }
+/* The header row stays in view while a tall table scrolls. */
+.lesson-html .table-scroll th { position: sticky; top: 0; z-index: 1; background: var(--panel-2); }
+.lesson-html .table-scroll td code { overflow-wrap: anywhere; }
+/* Code blocks: a visible scrollbar, a fade at the edge with more code past
+   it, and soft wrap per block. */
+.code-block { max-width: 100%; min-width: 0; }
+.lesson-panel .code-block pre { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
+.lesson-panel .code-block pre, .lesson-html .table-scroll { scrollbar-width: thin; scrollbar-color: var(--control-border) transparent; }
+.lesson-panel .code-block pre::-webkit-scrollbar, .lesson-html .table-scroll::-webkit-scrollbar { height: 10px; width: 10px; }
+.lesson-panel .code-block pre::-webkit-scrollbar-thumb, .lesson-html .table-scroll::-webkit-scrollbar-thumb { background: var(--control-border); border-radius: var(--radius-sm); border: 2px solid transparent; background-clip: padding-box; }
+.lesson-panel .code-block pre::-webkit-scrollbar-track, .lesson-html .table-scroll::-webkit-scrollbar-track { background: transparent; }
+.code-block[data-more-end]::after {
+  content: "";
+  position: absolute;
+  right: 1px;
+  bottom: 11px;
+  top: 1px;
+  width: var(--space-6);
+  pointer-events: none;
+  border-radius: 0 var(--radius-sm) 0 0;
+  background: linear-gradient(to right, transparent, var(--wall));
+}
+.code-block.code-wrapped pre, .code-block.code-wrapped pre * { white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-tools { position: absolute; top: var(--space-1); right: var(--space-1); z-index: 2; display: flex; gap: var(--space-1); }
+.code-tools .copy-code { position: static; }
+.copy-code[aria-pressed="true"] { background: var(--accent-tint, var(--raised)); border-color: var(--accent); }
 @media (max-height: 480px) {
   /* Short screens and high zoom: one page that scrolls as a whole, so a
      fixed header never takes the space the content needs. */
@@ -1865,3 +1894,9 @@ html, body { height: 100%; }
 .step-mark-tests-passing, .step-mark-questions-done { border-color: var(--success); background: linear-gradient(90deg, var(--success) 50%, transparent 50%); }
 .step-mark-complete { border-color: var(--success); background: var(--success); }
 .step-mark-failing { border-color: var(--danger); border-radius: var(--radius-sm); }
+/* Results in view: the verdict line above the test output and the way back
+   to the code. */
+.app .test-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; padding: var(--space-1) var(--space-2); border-left: 4px solid var(--danger); background: var(--danger-tint); border-radius: var(--radius-sm); font-size: var(--text-ui); }
+.app .test-verdict-pass { border-color: var(--success); background: var(--success-tint); }
+.app .back-link { background: none; border: 0; padding: var(--space-1) var(--space-1); min-height: 24px; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; font-size: var(--text-sm); }
+.app .back-link:hover { text-decoration-thickness: 2px; }

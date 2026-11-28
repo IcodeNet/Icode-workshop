@@ -122,6 +122,8 @@ export function useActions({ onFinished, onChange } = {}) {
   const [output, setOutput] = useState("");
   const [confirm, setConfirm] = useState(null);
   const [cancelPrompt, setCancelPrompt] = useState(false);
+  // Counts the runs started from this page, so their output comes into view.
+  const [started, setStarted] = useState(0);
   const attached = useRef(null);
   const callbacks = useRef({});
   callbacks.current = { onFinished, onChange };
@@ -196,6 +198,7 @@ export function useActions({ onFinished, onChange } = {}) {
     if (active) return;
     setOutput("");
     setConfirm(null);
+    setStarted((n) => n + 1);
     try {
       const snapshot = await post("/actions/run", { id: action.id });
       setRun(snapshot);
@@ -230,6 +233,7 @@ export function useActions({ onFinished, onChange } = {}) {
     output,
     confirm,
     running: Boolean(active),
+    started,
     cancelPrompt,
     requestCancel: () => setCancelPrompt(true),
     dismissCancel: () => setCancelPrompt(false),
@@ -240,7 +244,7 @@ export function useActions({ onFinished, onChange } = {}) {
   };
 }
 
-export function ActionsPanel({ state }) {
+export function ActionsPanel({ state, backLink = null }) {
   const groups = new Map();
   for (const action of state.actions) {
     const group = action.group || "Course actions";
@@ -286,6 +290,7 @@ export function ActionsPanel({ state }) {
             {state.running && state.run.status !== "cancelling" && (
               <button onClick={state.requestCancel}>Cancel action</button>
             )}
+            {backLink}
           </p>
           {state.running && (
             <p className="action-note">
@@ -297,6 +302,7 @@ export function ActionsPanel({ state }) {
             className="notice"
             role="log"
             aria-label="Action output"
+            tabIndex={0}
             text={state.output || "Starting…"}
           />
         </section>
