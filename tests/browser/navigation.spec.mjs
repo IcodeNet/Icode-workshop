@@ -66,7 +66,7 @@ test("the step header stays in view while the lesson scrolls, and counts steps w
 
 test("test results show in the step header and on the step's sidebar row", async ({ page }) => {
   await openStep(page, /^01 Approved/);
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
   await expect(header(page).locator(".step-tests")).toHaveText(/Tests: (passing|failing)/, { timeout: 30000 });
   const state = (await header(page).locator(".step-tests").textContent()).includes("passing") ? /Tests passing|Complete/ : /In progress/;

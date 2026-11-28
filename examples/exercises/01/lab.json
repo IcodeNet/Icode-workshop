@@ -1,5 +1,6 @@
 {
   "runtime": "node",
   "title": "Approved documents only",
+  "task": "Make approvedOnly in index.mjs return approved documents only, then run the tests.",
   "description": "Implement a retrieval filter that returns approved documents only. Run the tests to ensure unapproved documents are excluded."
 }
