@@ -1064,7 +1064,9 @@ function App() {
       ? "40px minmax(0, 1fr)"
       : panes.view.steps
         ? "40px 8px minmax(0, 1fr)"
-        : `clamp(180px, ${(panes.layout.steps * 100).toFixed(2)}%, min(400px, 100% - 768px)) 8px minmax(0, 1fr)`;
+        : // Steps leaves room for its splitter (8), the content padding (40), the
+        // lesson (320), the lesson splitter (12) and the workbench (420).
+        `clamp(180px, ${(panes.layout.steps * 100).toFixed(2)}%, min(400px, 100% - 800px)) 8px minmax(0, 1fr)`;
   const f = panes.layout.lesson.toFixed(4);
   const learningStyle = panes.maximised
     ? { gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: "minmax(0, 1fr)" }
@@ -1081,7 +1083,8 @@ function App() {
             ? "40px 12px minmax(0, 1fr)"
             : panes.view.workbench
               ? "minmax(0, 1fr) 12px 40px"
-              : `clamp(320px, calc(${f} * (100% - 12px)), calc(100% - 432px)) 12px minmax(0, 1fr)`,
+              : // Where even that is too narrow, the lesson gives way first.
+                `clamp(min(320px, 100% - 432px), calc(${f} * (100% - 12px)), calc(100% - 432px)) 12px minmax(0, 1fr)`,
         };
   // Editor and output heights inside the workbench pane (layout pixels).
   const workH = workSize.height;

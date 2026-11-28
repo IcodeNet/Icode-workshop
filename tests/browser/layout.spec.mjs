@@ -75,6 +75,23 @@ async function settled(page) {
   }
   return last;
 }
+// Header notices with fixed answers: the update check, setup checks,
+// notifications, exercise warnings and the cost indicator. `state.cost`
+// switches the cost banner on. Nothing in the header then depends on what
+// the server or the fixture course happen to report, or on when.
+const NOTICES = { "/api/update": { behind: 0 }, "/api/doctor": { checks: [] }, "/api/notifications": { notifications: [] }, "/api/warnings": { warnings: [] } };
+const COST = { path: ".icode-deployed", level: "danger", message: "Demo resources are running and incur cost." };
+async function fixNotices(page, state) {
+  for (const [path, json] of Object.entries(NOTICES)) await page.route("**" + path, (route) => route.fulfill({ json }));
+  await page.route("**/api/indicators", (route) => route.fulfill({ json: { indicators: state.cost ? [COST] : [] } }));
+}
+/** Load the page and wait until every header notice has answered and rendered. */
+async function loadWithNotices(page, load) {
+  const answered = ["/api/indicators", ...Object.keys(NOTICES)].map((path) => page.waitForResponse((r) => new URL(r.url()).pathname === path, { timeout: 0 }));
+  await load();
+  await Promise.all(answered);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+}
 async function wheelOver(page, locator, deltaY) {
   const r = await locator.boundingBox();
   await page.mouse.move(r.x + Math.min(r.width / 2, 200), r.y + Math.min(r.height / 2, 120));
@@ -196,31 +213,35 @@ for (const viewport of VIEWPORTS) {
     });
 
     test(`the header keeps its place while panes scroll, and stacked banners push the panes down (${size})`, async ({ page }) => {
-      await page.goto("/");
+      // Every notice answers from a route and is awaited by its response, so
+      // the header holds exactly the banners this test turns on.
+      const state = { cost: false };
+      await fixNotices(page, state);
+      await loadWithNotices(page, () => page.goto("/"));
       await openStep(page, /40 Pane layout/);
       const header = page.locator(".app-header");
       const shell = page.locator(".shell");
       const lesson = pane(page, "lesson");
-      const plain = await settled(page);
+      const plain = await geometry(page);
       expect(plain.header.top).toBe(0);
       expect(plain.shell.top).toBe(plain.header.bottom);
       try {
-        // The cost banner comes straight from the indicators answer: no
-        // waiting for the server to notice a file.
-        await page.route("**/api/indicators", (route) =>
-          route.fulfill({ json: { indicators: [{ path: ".icode-deployed", level: "danger", message: "Demo resources are running and incur cost." }] } }),
-        );
+        state.cost = true;
         const cost = page.getByRole("region", { name: "Course status" });
-        await page.reload();
-        await expect(cost).toContainText("Demo resources are running and incur cost.");
+        await loadWithNotices(page, () => page.reload());
+        await expect(cost).toContainText(COST.message);
         await openStep(page, /40 Pane layout/);
-        // A second banner stacks under the first.
+        // A second banner stacks under the first: the health check fails on
+        // the "online" event, with no timer involved.
+        const failed = page.waitForEvent("requestfailed", { predicate: (r) => new URL(r.url()).pathname === "/api/health", timeout: 0 });
         await page.route("**/api/health", (route) => route.abort());
         await page.evaluate(() => window.dispatchEvent(new Event("online")));
+        await failed;
         const down = page.getByRole("region", { name: "The workshop server is not reachable." });
-        await expect(down).toBeVisible({ timeout: 15000 });
+        await expect(down).toBeVisible();
         await expect(cost).toBeVisible();
-        const stacked = { ...(await settled(page)), cost: await box(cost), down: await box(down) };
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const stacked = { ...(await geometry(page)), cost: await box(cost), down: await box(down) };
         expect(stacked.header.top).toBe(0);
         expect(stacked.header.height).toBeGreaterThan(plain.header.height + 60);
         // The panes start where the header ends: no banner covers content.
@@ -249,18 +270,21 @@ for (const viewport of VIEWPORTS) {
           return [...document.querySelectorAll(".lesson-panel *, .workspace-column *")].filter((n) => { const r = n.getBoundingClientRect(); return r.height > 0 && r.top < h.bottom - 1 && r.bottom > h.top && n.checkVisibility?.({ visibilityProperty: true }) && document.elementFromPoint(Math.min(Math.max(r.left + 2, 0), innerWidth - 1), Math.max(r.top + 1, 0))?.closest(".lesson-panel, .workspace-column"); }).length;
         });
         expect(covering).toBe(0);
+        // The server answers again: "Retry now" checks at once. A timed
+        // check may get there first, which clears the banner the same way.
         await page.unroute("**/api/health");
-        // The next automatic check can clear the banner before the click lands.
-        if (await down.isVisible()) await down.getByRole("button", { name: "Retry now" }).click({ timeout: 2000 }).catch(() => {});
+        const healthy = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/health" && r.ok(), { timeout: 0 });
+        await page.evaluate(() => [...document.querySelectorAll(".header-banners button")].find((b) => b.textContent === "Retry now")?.click());
+        await healthy;
         await expect(down).toHaveCount(0);
         // With one banner fewer the panes move back up by its height.
         await expect.poll(async () => (await box(shell)).top).toBe((await box(header)).bottom);
         expect((await box(header)).height).toBeLessThan(stacked.header.height);
       } finally {
         await page.unroute("**/api/health").catch(() => {});
-        await page.unroute("**/api/indicators").catch(() => {});
+        state.cost = false;
       }
-      await page.reload();
+      await loadWithNotices(page, () => page.reload());
       await expect(page.getByRole("region", { name: "Course status" })).toHaveCount(0);
     });
 
