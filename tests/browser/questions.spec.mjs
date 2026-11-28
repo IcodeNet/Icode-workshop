@@ -33,7 +33,7 @@ test("no answer is in the page source or the initial lesson payload before an at
     if (r.url().includes("/api/") && !r.url().includes("/api/questions/")) payloads.push(await r.text().catch(() => ""));
   });
   await page.goto("/");
-  await openStep(page, /02 Python approved documents/);
+  await openStep(page, /1\.2 Python approved documents/);
   await expect(question(page, "no status field")).toBeVisible();
   expect(await page.content()).not.toMatch(SECRETS);
   expect(payloads.join("\n")).not.toMatch(SECRETS);
@@ -48,7 +48,7 @@ test("no answer is in the page source or the initial lesson payload before an at
 test("multiple choice: choose, check, explanation, try again, persisted; summary and review list", async ({ page }) => {
   const problems = guard(page);
   await page.goto("/");
-  await openStep(page, /02 Python approved documents/);
+  await openStep(page, /1\.2 Python approved documents/);
   const q = question(page, "no status field");
   const group = q.getByRole("radiogroup", { name: /no status field/ });
   await expect(group.getByRole("radio")).toHaveCount(3);
@@ -80,7 +80,7 @@ test("multiple choice: choose, check, explanation, try again, persisted; summary
   await expect(placement.locator(".cq-source")).toHaveText("Source: handoff");
   // Persisted on the server: a reload restores the status and the choice.
   await page.reload();
-  await openStep(page, /02 Python approved documents/);
+  await openStep(page, /1\.2 Python approved documents/);
   await expect(question(page, "no status field").locator(".cq-status")).toHaveText("Correct");
   await expect(question(page, "no status field").getByRole("radio", { name: /Exclude it/ })).toBeChecked();
   await expect(page.locator(".cq-summary")).toHaveText("Check questions: 1/3 checked");
@@ -92,7 +92,7 @@ test("multiple choice: choose, check, explanation, try again, persisted; summary
 test("free text: reveal needs an attempt; model answer, explanation, self-mark and review list persist", async ({ page }) => {
   const problems = guard(page);
   await page.goto("/");
-  await openStep(page, /02 Python approved documents/);
+  await openStep(page, /1\.2 Python approved documents/);
   const q = question(page, "What do they prove");
   const reveal = q.getByRole("button", { name: "Reveal answer" });
   await expect(reveal).toBeDisabled();
@@ -115,15 +115,15 @@ test("free text: reveal needs an attempt; model answer, explanation, self-mark a
   await axe(page, ".review-list");
   // Persistence: server copy (status, mark) plus local copy (the attempt text).
   await page.reload();
-  await openStep(page, /02 Python approved documents/);
+  await openStep(page, /1\.2 Python approved documents/);
   const again = question(page, "What do they prove");
   await expect(again.locator(".cq-status")).toHaveText("Answer revealed · Review again");
   await expect(again.getByRole("textbox", { name: "Your answer" })).toHaveValue("They prove the filter for the tested cases.");
   await expect(again.getByRole("button", { name: "Reveal again" })).toBeEnabled();
   // The review list opens the step and focuses the question from another step.
-  await openStep(page, /01 Approved documents only/);
+  await openStep(page, /1\.1 Approved documents only/);
   await page.getByRole("navigation", { name: "Questions to review again" }).getByRole("button", { name: /What do they prove/ }).click();
-  await expect(page.locator(".lesson-panel .eyebrow").first()).toContainText("LESSON · 02");
+  await expect(page.locator(".lesson-panel .eyebrow").first()).toContainText("STEP · 1.2");
   await expect(question(page, "What do they prove")).toBeFocused();
   await question(page, "What do they prove").getByRole("group", { name: "Mark your answer" }).getByRole("button", { name: "Got it" }).click();
   await expect(page.getByRole("navigation", { name: "Questions to review again" })).toHaveCount(0);
@@ -136,7 +136,7 @@ test("free text: reveal needs an attempt; model answer, explanation, self-mark a
 test("keyboard only: arrow keys choose, Enter and Space check, reveal and mark", async ({ page }) => {
   const problems = guard(page);
   await page.goto("/");
-  await openStep(page, /02 Python approved documents/);
+  await openStep(page, /1\.2 Python approved documents/);
   const q = question(page, "Where should the approval filter run");
   await q.getByRole("radio").first().focus();
   await page.keyboard.press("Space");
@@ -171,7 +171,7 @@ test("keyboard only: arrow keys choose, Enter and Space check, reveal and mark",
 test("a mark saved while the server is unreachable stays on this device and is sent on the next load", async ({ page }) => {
   const problems = guard(page);
   await page.goto("/");
-  await openStep(page, /02 Python approved documents/);
+  await openStep(page, /1\.2 Python approved documents/);
   const q = question(page, "What do they prove");
   await q.getByRole("textbox", { name: "Your answer" }).fill("An offline attempt.");
   await q.getByRole("button", { name: /Reveal/ }).click();
@@ -184,7 +184,7 @@ test("a mark saved while the server is unreachable stays on this device and is s
   const sent = page.waitForRequest((r) => r.url().endsWith("/api/questions/mark") && r.method() === "POST");
   await page.reload();
   await sent;
-  await openStep(page, /02 Python approved documents/);
+  await openStep(page, /1\.2 Python approved documents/);
   await expect(question(page, "What do they prove").locator(".cq-status")).toHaveText("Answer revealed · Review again");
   await expect.poll(async () => (await (await page.request.get(API + "/progress")).json()).questions["02"]["tests-prove"].mark).toBe("review");
   expect(problems.filter((p) => !p.includes("503"))).toEqual([]);
@@ -193,7 +193,7 @@ test("a mark saved while the server is unreachable stays on this device and is s
 test("hostile question blocks: no script runs before or after checking; a YAML bomb is an author warning", async ({ page }) => {
   const problems = guard(page);
   await page.goto("/");
-  await openStep(page, /06 Hostile content/);
+  await openStep(page, /3\.1 Hostile content/);
   const lesson = page.locator(".lesson-panel .lesson-html").first();
   const q = lesson.locator(".check-question").filter({ hasText: "Hostile prompt" });
   await expect(q.getByRole("radio")).toHaveCount(2);
@@ -216,7 +216,7 @@ test("hostile question blocks: no script runs before or after checking; a YAML b
 test("contrast in every theme: dark (default), light and high-contrast pass axe on answered questions", async ({ page }) => {
   const problems = guard(page);
   await page.goto("/");
-  await openStep(page, /02 Python approved documents/);
+  await openStep(page, /1\.2 Python approved documents/);
   const q = question(page, "no status field");
   await q.getByRole("radio", { name: /Include it/ }).check();
   await q.getByRole("button", { name: "Check" }).click();

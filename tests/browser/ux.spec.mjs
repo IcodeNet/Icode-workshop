@@ -97,7 +97,7 @@ test.afterEach(async ({ page }) => {
 test("palette: keyboard-only search across lessons, commands and files, ARIA combobox, focus trap and restore", async ({ page }) => {
   const problems = guard(page);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: /01 Approved/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /1\.1 Approved/ })).toBeVisible();
   const commands = page.getByRole("button", { name: "Commands", exact: true });
   await commands.focus();
   await page.keyboard.press("Enter");
@@ -117,7 +117,7 @@ test("palette: keyboard-only search across lessons, commands and files, ARIA com
   // Fuzzy, top-level lesson search.
   await input.fill("aprvd docs");
   const first = dialog.getByRole("option").first();
-  await expect(first).toContainText("01 Approved documents only");
+  await expect(first).toContainText("1.1 Approved documents only");
   await expect(first).toHaveAttribute("aria-selected", "true");
   await expect(input).toHaveAttribute("aria-activedescendant", await first.getAttribute("id"));
   await expect(first.locator("mark").first()).toBeVisible();
@@ -153,11 +153,11 @@ test("palette: keyboard-only search across lessons, commands and files, ARIA com
 test("palette shows crafted course, module, exercise, step and file names as text (no XSS)", async ({ page }) => {
   const problems = guard(page);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: /01 Approved/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /1\.1 Approved/ })).toBeVisible();
   const dialog = await openPalette(page);
   await dialog.getByRole("combobox").fill("crafted");
   const option = dialog.getByRole("option").filter({ hasText: "Crafted step" });
-  await expect(option).toContainText('08 <img src=x onerror="window.__xss=10">Crafted step');
+  await expect(option).toContainText('4.1 <img src=x onerror="window.__xss=10">Crafted step');
   await expect(option).toContainText("<script>window.__xss=11</script>Crafted module");
   await expect(option).toContainText('<svg onload="window.__xss=12">Crafted exercise');
   await expect(dialog.locator("img, script, svg")).toHaveCount(0);
@@ -176,7 +176,7 @@ test("palette commands cannot skip a confirmation (window.confirm and the server
   const root = await courseRoot();
   await rm(join(root, ".icode-deployed"), { force: true });
   await page.goto("/");
-  await openStep(page, /01 Approved/);
+  await openStep(page, /1\.1 Approved/);
   const mutations = [];
   page.on("request", (r) => r.method() !== "GET" && mutations.push(new URL(r.url()).pathname));
   // Reset and "use solution" ask first; declining sends nothing.
@@ -214,7 +214,7 @@ test("palette commands cannot skip a confirmation (window.confirm and the server
 test("shortcuts dialog, g-sequences, typing guard, Diff '?' and remapping with conflict checks", async ({ page }) => {
   const problems = guard(page);
   await page.goto("/");
-  await openStep(page, /01 Approved/);
+  await openStep(page, /1\.1 Approved/);
   await page.locator(".heading h1").click();
   await page.keyboard.press("?");
   const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
@@ -291,7 +291,7 @@ test("shortcuts dialog, g-sequences, typing guard, Diff '?' and remapping with c
   await expect(page.locator(".heading h1", { hasText: "Python approved documents" })).toBeVisible();
   // The old binding no longer works; the remap survives a reload.
   await page.reload();
-  await openStep(page, /01 Approved/);
+  await openStep(page, /1\.1 Approved/);
   await page.locator(".heading h1").click();
   await page.keyboard.press("g");
   await page.keyboard.press("n");
@@ -305,7 +305,7 @@ test("shortcuts dialog, g-sequences, typing guard, Diff '?' and remapping with c
 test("theme: light, dark, high contrast and system; Shiki and Mermaid follow; fonts and motion apply; choice persists", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
-  await openStep(page, /04 A counter/);
+  await openStep(page, /2\.2 A counter/);
   const app = page.locator(".app");
   await expect(app).toHaveClass(/theme-dark/);
   const figure = page.locator(".lesson-panel figure.mermaid-diagram").first();
@@ -342,7 +342,7 @@ test("theme: light, dark, high contrast and system; Shiki and Mermaid follow; fo
   await expect(app).toHaveClass(/theme-hc/);
   await expect(app).toHaveClass(/motion-reduce/);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "high-contrast");
-  await openStep(page, /01 Approved/);
+  await openStep(page, /1\.1 Approved/);
   await page.getByRole("tab", { name: "Playground", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "Playground code editor" });
   await expect(editor).toHaveCSS("font-size", "18px");
@@ -366,7 +366,7 @@ test("hostile preferences in localStorage or sent to the API are never applied",
   const style = await app.getAttribute("style");
   expect(style).not.toMatch(/display|script|9999|1e9/);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.getByRole("button", { name: /01 Approved/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /1\.1 Approved/ })).toBeVisible();
   const statuses = await page.evaluate(async () => {
     const { token } = await (await fetch("/api/session")).json();
     const out = [];
@@ -458,7 +458,7 @@ test("warning banner when course exercise files change; dismiss and don't-warn-a
     const answered = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/warnings", { timeout: 0 });
     await page.reload();
     await answered;
-    await expect(page.getByRole("button", { name: /01 Approved/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /1\.1 Approved/ })).toBeVisible();
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     await expect(banner).toHaveCount(0);
     await page.getByRole("button", { name: "Preferences", exact: true }).click();
@@ -472,7 +472,7 @@ test("warning banner when course exercise files change; dismiss and don't-warn-a
 test("scroll restoration returns each pane to its position in a lesson, and can be turned off", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 600 });
   await page.goto("/");
-  await openStep(page, /40 Pane layout/);
+  await openStep(page, /6\.1 Pane layout/);
   const lesson = page.locator('[data-scroll-pane="lesson"]');
   const workbench = page.locator('[data-scroll-pane="workbench"]');
   const top = (pane) => pane.evaluate((n) => Math.round(n.scrollTop));
@@ -483,11 +483,11 @@ test("scroll restoration returns each pane to its position in a lesson, and can 
   await page.waitForTimeout(300);
   // The page itself has nothing to scroll.
   expect(await page.evaluate(() => [scrollY, document.documentElement.scrollHeight <= innerHeight])).toEqual([0, true]);
-  await runFromPalette(page, "#01", "01 Approved");
+  await runFromPalette(page, "#1.1", "1.1 Approved");
   await expect(page.locator(".heading h1", { hasText: "Approved documents only" })).toBeVisible();
   await expect.poll(() => top(lesson)).toBeLessThan(5);
   await expect.poll(() => top(workbench)).toBeLessThan(5);
-  await runFromPalette(page, "#40", "40 Pane layout");
+  await runFromPalette(page, "#6.1", "6.1 Pane layout");
   await expect(page.locator(".heading h1", { hasText: "Pane layout" })).toBeVisible();
   await expect.poll(() => top(lesson)).toBeGreaterThan(390);
   await expect.poll(() => top(workbench)).toBeGreaterThan(140);
@@ -504,17 +504,17 @@ test("scroll restoration returns the lesson pane to its position in the stacked 
   await putPreferences(page, { restoreScroll: true });
   await page.reload();
   await page.getByRole("button", { name: "Expand steps", exact: true }).click();
-  await openStep(page, /40 Pane layout/);
+  await openStep(page, /6\.1 Pane layout/);
   const lesson = page.locator('[data-scroll-pane="lesson"]');
   // The page itself has nothing to scroll; the lesson pane scrolls on its own.
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
   expect(await lesson.evaluate((n) => n.scrollHeight - n.clientHeight)).toBeGreaterThan(900);
   await lesson.evaluate((n) => n.scrollTo(0, 900));
   await page.waitForTimeout(300);
-  await runFromPalette(page, "#01", "01 Approved");
+  await runFromPalette(page, "#1.1", "1.1 Approved");
   await expect(page.locator(".heading h1", { hasText: "Approved documents only" })).toBeVisible();
   await expect.poll(() => lesson.evaluate((n) => n.scrollTop)).toBeLessThan(5);
-  await runFromPalette(page, "#40", "40 Pane layout");
+  await runFromPalette(page, "#6.1", "6.1 Pane layout");
   await expect(page.locator(".heading h1", { hasText: "Pane layout" })).toBeVisible();
   await expect.poll(() => lesson.evaluate((n) => Math.round(n.scrollTop))).toBeGreaterThan(890);
 });
@@ -538,13 +538,13 @@ for (const theme of ["dark", "light", "high-contrast"])
     await page.goto("/");
     await putPreferences(page, { theme });
     await page.reload();
-    await expect(page.getByRole("button", { name: /01 Approved/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /1\.1 Approved/ })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await axe(page, theme + " home");
-    await openStep(page, /01 Approved/);
+    await openStep(page, /1\.1 Approved/);
     await axe(page, theme + " lesson");
     // Check questions (step 02): unanswered, checked wrong, revealed, and the review list.
-    await openStep(page, /02 Python approved documents/);
+    await openStep(page, /1\.2 Python approved documents/);
     const questions = page.locator(".lesson-panel .check-question");
     await expect(questions).toHaveCount(3);
     await axe(page, theme + " check questions (unanswered or restored)", ".lesson-panel");
@@ -572,8 +572,9 @@ for (const theme of ["dark", "light", "high-contrast"])
     await axe(page, theme + " preferences");
     // Highlighted code in every language Shiki bundles (steps 09–18).
     const steps = JSON.parse(await readFile(join(tmpdir(), "icode-browser-code-steps.json"), "utf8"));
-    for (const id of steps) {
-      await openStep(page, new RegExp("^" + id + " Code samples"));
+    // The code-sample steps form the fifth module: 5.1, 5.2 …
+    for (const [i, id] of steps.entries()) {
+      await openStep(page, new RegExp("^5\\." + (i + 1) + " Code samples"));
       const lesson = page.locator(".lesson-panel .lesson-html").first();
       await expect(lesson.locator("pre.shiki").first()).toBeVisible();
       expect(await lesson.locator("pre.shiki").count()).toBeGreaterThan(10);
@@ -584,7 +585,7 @@ for (const theme of ["dark", "light", "high-contrast"])
 test("axe and visible focus with reduced motion; focus ring on every new control", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await openStep(page, /04 A counter/);
+  await openStep(page, /2\.2 A counter/);
   expect(await page.locator(".workbench").first().evaluate((n) => parseFloat(getComputedStyle(n).animationDuration) || 0)).toBeLessThan(0.001);
   await axe(page, "reduced motion lesson");
   for (const name of ["Commands", "Shortcuts", "Preferences"]) {
@@ -636,7 +637,7 @@ test("error boundaries: a crashing lesson panel is contained and the rest of the
     await route.fulfill({ response, json: { ...body, lesson: null, documents: [], instructions: { not: "markdown" } } });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: /01 Approved/ }).click();
+  await page.getByRole("button", { name: /1\.1 Approved/ }).click();
   const failed = page.getByRole("alert", { name: "lesson panel failed" });
   await expect(failed).toContainText("The lesson panel failed to render.");
   await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
@@ -648,7 +649,7 @@ test("error boundaries: a crashing lesson panel is contained and the rest of the
   await page.getByRole("tab", { name: "Console" }).click();
   await expect(page.getByRole("tab", { name: "Console" })).toHaveAttribute("aria-selected", "true");
   await page.unroute(/\/api\/exercise\?id=01$/);
-  await page.getByRole("button", { name: /02 Python/ }).click();
+  await page.getByRole("button", { name: /1\.2 Python/ }).click();
   await expect(page.locator(".heading h1", { hasText: "Python approved documents" })).toBeVisible();
   await expect(failed).toHaveCount(0);
   await expect(page.locator(".lesson-panel")).toBeVisible();
@@ -657,23 +658,23 @@ test("error boundaries: a crashing lesson panel is contained and the rest of the
 
 test("command palette lists questions to review again and opens them", async ({ page }) => {
   await page.goto("/");
-  await openStep(page, /02 Python approved documents/);
+  await openStep(page, /1\.2 Python approved documents/);
   const q = page.locator(".lesson-panel .check-question").filter({ hasText: "no status field" });
   if (await q.getByRole("button", { name: "Try again" }).isVisible()) await q.getByRole("button", { name: "Try again" }).click();
   await q.getByRole("radio", { name: /Raise an error/ }).check();
   await q.getByRole("button", { name: "Check" }).click();
   await expect(q.locator(".cq-verdict")).toContainText("Not quite");
   await expect(page.getByRole("navigation", { name: "Questions to review again" })).toContainText("no status field");
-  await openStep(page, /01 Approved/);
+  await openStep(page, /1\.1 Approved/);
   const dialog = await openPalette(page);
   await dialog.getByRole("combobox").fill("review no status");
   const option = dialog.getByRole("option").first();
   await expect(option).toContainText("Review again: A document arrives with no status field");
   await expect(option).toContainText("Review");
-  await expect(option).toContainText("Step 02");
+  await expect(option).toContainText("Step 1.2");
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
-  await expect(page.locator(".lesson-panel .eyebrow").first()).toContainText("LESSON · 02");
+  await expect(page.locator(".lesson-panel .eyebrow").first()).toContainText("STEP · 1.2");
   await expect(page.locator(".lesson-panel .check-question").filter({ hasText: "no status field" })).toBeFocused();
   // Answering correctly removes it from the palette (the lesson was reopened: no result shown).
   await q.getByRole("radio", { name: /Exclude it/ }).check();

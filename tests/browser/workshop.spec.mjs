@@ -7,7 +7,7 @@ test("Node and Python learner journeys, multi-file CRUD, persistence, compare an
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
-  await page.getByRole("button", { name: /01 Approved/ }).click();
+  await page.getByRole("button", { name: /1\.1 Approved/ }).click();
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("FAIL");
   await page.getByRole("tab", { name: "Playground", exact: true }).click();
@@ -29,7 +29,7 @@ test("Node and Python learner journeys, multi-file CRUD, persistence, compare an
     page.getByRole("region", { name: "Diff of src/value.mjs" }),
   ).toContainText("deleted");
   await page.reload();
-  await page.getByRole("button", { name: /01 Approved/ }).click();
+  await page.getByRole("button", { name: /1\.1 Approved/ }).click();
   await page.getByText("Project file tree", { exact: true }).click();
   await page.getByRole("button", { name: "value.mjs", exact: true }).click();
   await page.getByRole("tab", { name: "Playground", exact: true }).click();
@@ -39,7 +39,7 @@ test("Node and Python learner journeys, multi-file CRUD, persistence, compare an
   await expect(
     page.getByLabel("Project file").locator("option"),
   ).not.toContainText(["src/value.mjs"]);
-  await page.getByRole("button", { name: /02 Python/ }).click();
+  await page.getByRole("button", { name: /1\.2 Python/ }).click();
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("FAIL");
   await page.getByRole("tab", { name: "Playground", exact: true }).click();
@@ -67,7 +67,7 @@ test("live preview starts, shows edited code, and stops; lesson remains visible"
 }) => {
   await page.goto("/");
   await page
-    .getByRole("button", { name: /03 Your first live preview/ })
+    .getByRole("button", { name: /2\.1 Your first live preview/ })
     .click();
   await expect(page.getByRole("article")).toContainText(
     "Connect a pure function",
@@ -92,7 +92,7 @@ test("live preview starts, shows edited code, and stops; lesson remains visible"
     .click();
   await page.reload();
   await page
-    .getByRole("button", { name: /03 Your first live preview/ })
+    .getByRole("button", { name: /2\.1 Your first live preview/ })
     .click();
   await expect(
     page.getByRole("button", { name: "Mark incomplete", exact: true }),
@@ -103,15 +103,15 @@ test("unsaved navigation can be cancelled and mobile layout stays within viewpor
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /01 Approved/ }).click();
+  await page.getByRole("button", { name: /1\.1 Approved/ }).click();
   await page.getByRole("tab", { name: "Playground", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "Playground code editor" });
   await fillEditor(page, "// unsaved draft");
   page.once("dialog", (d) => d.dismiss());
-  await page.getByRole("button", { name: /02 Python/ }).click();
+  await page.getByRole("button", { name: /1\.2 Python/ }).click();
   await expectEditor(page).toBe("// unsaved draft");
   page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: /02 Python/ }).click();
+  await page.getByRole("button", { name: /1\.2 Python/ }).click();
   await expect(
     page.getByRole("heading", {
       name: "Python approved documents",
@@ -131,7 +131,7 @@ test("local tools embed an allowed service and keep external-only services outsi
 }) => {
   await page.goto("/");
   await page
-    .getByRole("button", { name: /03 Your first live preview/ })
+    .getByRole("button", { name: /2\.1 Your first live preview/ })
     .click();
   await page.getByRole("tab", { name: "Tools", exact: true }).click();
   await expect(
@@ -171,7 +171,7 @@ test("hippo, module navigation, independent reference execution and durable prog
   await expect(
     page.getByRole("heading", { name: "01 · Trusted retrieval" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: /01 Approved/ }).click();
+  await page.getByRole("button", { name: /1\.1 Approved/ }).click();
   await page.getByRole("tab", { name: "Solution", exact: true }).click();
   await expect(page.getByLabel("Reference file")).toHaveValue("index.mjs");
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
@@ -188,7 +188,7 @@ test("hippo, module navigation, independent reference execution and durable prog
   const context = await browser.newContext();
   const other = await context.newPage();
   await other.goto("http://127.0.0.1:5173");
-  await other.getByRole("button", { name: /01 Approved/ }).click();
+  await other.getByRole("button", { name: /1\.1 Approved/ }).click();
   await expect(
     other.getByRole("button", { name: "Mark incomplete", exact: true }),
   ).toBeVisible();
@@ -199,7 +199,7 @@ test("running indicator, streamed output, cancellation and keyboard save", async
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /01 Approved/ }).click();
+  await page.getByRole("button", { name: /1\.1 Approved/ }).click();
   await page.getByRole("tab", { name: "Playground", exact: true }).click();
   page.once("dialog", (d) => d.accept("slow.test.mjs"));
   await page.getByRole("button", { name: "New file", exact: true }).click();
@@ -236,7 +236,7 @@ test("reference preview restart and backup restoration preserve the learner work
 }) => {
   await page.goto("/");
   await page
-    .getByRole("button", { name: /03 Your first live preview/ })
+    .getByRole("button", { name: /2\.1 Your first live preview/ })
     .click();
   await page.getByRole("tab", { name: "Solution", exact: true }).click();
   await page.getByRole("tab", { name: "Preview", exact: true }).click();
@@ -277,7 +277,7 @@ test("diffs support other lessons and transcript remains alongside the workspace
 }) => {
   await page.goto("/");
   await page
-    .getByRole("button", { name: /03 Your first live preview/ })
+    .getByRole("button", { name: /2\.1 Your first live preview/ })
     .click();
   await page.getByText("Lesson transcript", { exact: true }).click();
   await expect(page.getByRole("article")).toContainText(
@@ -295,7 +295,7 @@ test("unconfigured tutor is explicit and never fabricates an answer", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /01 Approved/ }).click();
+  await page.getByRole("button", { name: /1\.1 Approved/ }).click();
   await page.getByRole("tab", { name: "Tutor", exact: true }).click();
   await expect(page.getByText(/The tutor is not configured/)).toBeVisible();
   await expect(
@@ -308,7 +308,7 @@ test("video playback, captions, progress export and editor URI use real resource
 }) => {
   await page.goto("/");
   await page
-    .getByRole("button", { name: /03 Your first live preview/ })
+    .getByRole("button", { name: /2\.1 Your first live preview/ })
     .click();
   const video = page.getByLabel("Lesson video");
   await video.evaluate(async (element) => {
@@ -345,7 +345,7 @@ test("configured tutor UI handles a transport fixture and labels its data sharin
     }),
   );
   await page.goto("/");
-  await page.getByRole("button", { name: /01 Approved/ }).click();
+  await page.getByRole("button", { name: /1\.1 Approved/ }).click();
   await page.getByRole("tab", { name: "Tutor", exact: true }).click();
   await expect(page.getByText(/Asking sends this lesson/)).toBeVisible();
   await page.getByLabel("Ask about this lesson").fill("Give me a hint");

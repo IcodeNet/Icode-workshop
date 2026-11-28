@@ -33,7 +33,7 @@ test("course action requires typed confirmation, renders ANSI and drives the cos
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
-  await page.getByRole("button", { name: /01 Approved/ }).click();
+  await page.getByRole("button", { name: /1\.1 Approved/ }).click();
   // Opening a lesson can run the course's set-playground hook; wait for it.
   await expect(page.locator(".heading h1")).toHaveText("Approved documents only");
   await expect(page.getByRole("log", { name: "Workshop activity" })).toHaveText(/^Ready/);
@@ -76,7 +76,7 @@ test("course action requires typed confirmation, renders ANSI and drives the cos
   });
 
   // The banner persists across lessons and clears after teardown.
-  await page.getByRole("button", { name: /02 Python/ }).click();
+  await page.getByRole("button", { name: /1\.2 Python/ }).click();
   // Opening a lesson holds the mutation gate (creating the playground); an
   // action started before it finishes is refused with "Another workshop
   // operation is still running". Wait for the lesson, not a fixed time.
@@ -96,7 +96,7 @@ test("a running action survives a page reload, re-attaches, and is only stopped 
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /01 Approved/ }).click();
+  await page.getByRole("button", { name: /1\.1 Approved/ }).click();
   await expect(page.locator(".heading h1")).toHaveText("Approved documents only");
   await expect(page.getByRole("log", { name: "Workshop activity" })).toHaveText(/^Ready/);
   await page.getByRole("tab", { name: "Actions", exact: true }).click();
@@ -106,7 +106,7 @@ test("a running action survives a page reload, re-attaches, and is only stopped 
   const banner = page.getByRole("region", { name: "Course status" });
   await expect(banner).toContainText("Long job");
   await page.reload();
-  await page.getByRole("button", { name: /01 Approved/ }).click();
+  await page.getByRole("button", { name: /1\.1 Approved/ }).click();
   await page.getByRole("tab", { name: "Actions ●", exact: true }).click();
   // Re-attached: earlier output plus new output, still running.
   await expect(output).toContainText("step 1");
@@ -176,7 +176,7 @@ test("processes view lists previews and sidecars, shows sidecar logs and stops p
   const port = await previewPort(request);
   await page.goto("/");
   await page
-    .getByRole("button", { name: /03 Your first live preview/ })
+    .getByRole("button", { name: /2\.1 Your first live preview/ })
     .click();
   await page.getByRole("tab", { name: "Preview", exact: true }).click();
   await page.getByRole("button", { name: "Start app", exact: true }).click();
@@ -221,7 +221,7 @@ test("a foreign process on the preview port can be freed after confirmation", as
     await once(squatter.stdout, "data");
     await page.goto("/");
     await page
-      .getByRole("button", { name: /03 Your first live preview/ })
+      .getByRole("button", { name: /2\.1 Your first live preview/ })
       .click();
     await page.getByRole("tab", { name: "Preview", exact: true }).click();
     await page.getByRole("button", { name: "Start app", exact: true }).click();
@@ -251,7 +251,7 @@ test("live reload updates a clean editor and flags conflicting unsaved edits", a
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /01 Approved/ }).click();
+  await page.getByRole("button", { name: /1\.1 Approved/ }).click();
   await page.getByRole("tab", { name: "Playground", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "Playground code editor" });
   await expectEditor(page).not.toBe("");
@@ -286,7 +286,7 @@ test("launch editor spawns the configured editor and keeps the VS Code fallback"
   const log = join(tmpdir(), "icode-browser-editor.json");
   await rm(log, { force: true });
   await page.goto("/");
-  await page.getByRole("button", { name: /01 Approved/ }).click();
+  await page.getByRole("button", { name: /1\.1 Approved/ }).click();
   await expect(page.getByLabel("Editor", { exact: true })).toHaveValue(
     "override",
   );

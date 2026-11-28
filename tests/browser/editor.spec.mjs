@@ -10,7 +10,7 @@ const SAMPLES = { "sample.ts": "ts", "sample.js": "js", "sample.json": "json", "
 
 async function openStep09(page) {
   await page.goto("/");
-  await page.getByRole("button", { name: /^09 Code samples/ }).first().click();
+  await page.getByRole("button", { name: /^5\.1 Code samples/ }).first().click();
   await expect(page.getByRole("status").first()).toContainText("workspace is ready");
 }
 async function putPreferences(page, ui) {
@@ -154,7 +154,7 @@ for (const theme of ["dark", "light", "high-contrast"])
     await putPreferences(page, { theme });
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    await page.getByRole("button", { name: /^09 Code samples/ }).first().click();
+    await page.getByRole("button", { name: /^5\.1 Code samples/ }).first().click();
     await openPlaygroundFile(page, "sample.ts");
     await expect(page.locator(".code-editor .tok-keyword").first()).toBeVisible();
     await axe(page, theme + " editor");
