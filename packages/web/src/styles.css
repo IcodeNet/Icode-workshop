@@ -1823,7 +1823,7 @@ html, body { height: 100%; }
 .connection-status[data-state="checking"] .dot { background: var(--warning); }
 
 /* ---------- Step header ---------- */
-.app .step-heading .pill { font-size: 11px; padding: 2px 8px; }
+
 
 /* ---------- "On this page": sticky, compact, marks the section being read ---------- */
 .lesson-panel, .course-page { container-type: inline-size; }
@@ -2019,3 +2019,47 @@ html, body { height: 100%; }
 .app.dark .tok-function { color: #d2a8ff; }
 .app.dark .tok-inserted { color: #7ee787; }
 .app.dark .tok-deleted, .app.dark .tok-invalid { color: #ffa198; }
+
+/* ---------- Step header: place in the module, title, state, previous and next ---------- */
+.app .step-heading { display: block; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.step-heading-row { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+.step-heading-title { flex: 1 1 240px; min-width: 0; }
+.step-position { display: block; font-size: 12px; color: var(--soft); }
+.app .step-heading h1 { line-height: 1.3; }
+.app .step-heading p { margin-top: 4px; }
+.step-tests, .step-questions { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--soft); white-space: nowrap; }
+.step-tests-passing, .step-questions.done { color: var(--success); }
+.step-tests-failing { color: var(--danger-ink); }
+.step-nav { display: inline-flex; gap: 4px; }
+
+/* ---------- Sidebar: one compact row per step ---------- */
+.app .sidebar .course-title { font-size: 16px; line-height: 1.3; margin: 0 0 2px; text-wrap: balance; }
+.app .sidebar .course-progress { margin: 0 0 8px; font-size: 12px; color: var(--soft); }
+.app .sidebar-bar .pane-title { flex: 1 1 auto; }
+.step-list-actions { display: inline-flex; gap: 4px; }
+.app .step-list-actions .icon-button { width: 28px; height: 28px; }
+.app .sidebar .course-pages { margin: 0 0 8px; }
+.app .course-module h3 { margin: 8px 0 2px; font-size: 13px; }
+.app .module-toggle {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  min-height: 28px; padding: 4px 8px 4px 4px;
+  font-size: 13px; font-weight: 600; text-align: left;
+  color: var(--soft); background: transparent; border: 0; border-radius: 6px;
+}
+.module-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.module-progress { flex: none; font-weight: 400; font-variant-numeric: tabular-nums; }
+.app .exercise-group h4 { margin: 4px 0 2px 28px; font-size: 12px; font-weight: 500; color: var(--soft); }
+.app .sidebar .exercise {
+  gap: 8px; min-height: 28px; padding: 4px 8px 4px 12px;
+  font-size: 13px; line-height: 20px; border-radius: 6px;
+}
+.app .sidebar .exercise .number { flex: none; min-width: 20px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.step-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app .sidebar .exercise[aria-current="step"] { font-weight: 600; }
+.app .module-toggle:hover, .app .sidebar .exercise:hover:not(:disabled):not([aria-current]) { background: var(--raised); }
+/* Step state: shape and colour both carry it. */
+.step-mark { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.step-mark-in-progress { background: linear-gradient(90deg, var(--muted) 50%, transparent 50%); }
+.step-mark-tests-passing, .step-mark-questions-done { border-color: var(--success); background: linear-gradient(90deg, var(--success) 50%, transparent 50%); }
+.step-mark-complete { border-color: var(--success); background: var(--success); }
+.step-mark-failing { border-color: var(--danger); border-radius: 2px; }

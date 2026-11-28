@@ -47,6 +47,7 @@ import {
   useTheme,
   useWarnings,
 } from "./ux.jsx";
+import { StepHeader, StepList, StepListActions, stepStore } from "./steps.jsx";
 import { ExternalLink, Prose, Select, TipButton, shortBinding } from "./controls.jsx";
 import { COMMANDS, resolveBindings } from "./ux/shortcuts.js";
 import { THEMES } from "./ux/preferences.js";
@@ -869,6 +870,7 @@ function App() {
           if (event.type === "result") {
             finished = true;
             setTestSummary(event.summary);
+            if (variant === "playground") stepStore.note(selected, { tests: event.passed ? "passing" : "failing" });
             setResult(
               (event.passed ? "PASS" : "FAIL") +
                 " · " +
@@ -1200,13 +1202,12 @@ function App() {
         >
           <div className="pane-bar sidebar-bar">
             <span className="pane-title">Steps</span>
+            <StepListActions ids={ids} completed={completed} busy={busy} bindings={bindings} onChoose={choose} />
             <PaneControls pane="steps" panes={panes} bindings={bindings} maximisable={false} />
           </div>
-          <div className="eyebrow">COURSE</div>
-          <h2>Labs</h2>
-          <p>
-            {completed.filter((id) => ids.includes(id)).length} of {ids.length}{" "}
-            lessons marked complete
+          <h2 className="course-title">{course?.title || "Course"}</h2>
+          <p className="course-progress">
+            {completed.filter((id) => ids.includes(id)).length} of {ids.length} steps complete
           </p>
           <nav className="course-pages" aria-label="Course pages">
             <button disabled={busy} aria-current={page === "intro" ? "page" : undefined} onClick={() => setPage("intro")}>Course home</button>
@@ -1217,53 +1218,7 @@ function App() {
             <button disabled={busy} aria-current={page === "finished" ? "page" : undefined} onClick={() => setPage("finished")}>Finish</button>
             <button disabled={busy} aria-current={page === "preferences" ? "page" : undefined} onClick={() => setPage("preferences")}>Preferences</button>
           </nav>
-          <div className="eyebrow section-label">EXERCISES</div>
-          <button
-            className="next-incomplete"
-            disabled={busy || !ids.some((id) => !completed.includes(id))}
-            onClick={() => choose(ids.find((id) => !completed.includes(id)))}
-          >
-            Next incomplete lesson →
-          </button>
-          <a
-            className="progress-export"
-            href="/api/progress"
-            download="workshop-progress.json"
-          >
-            Export progress
-          </a>
-          {(course?.modules || []).map((module) => (
-            <section key={module.id} className="course-module">
-              <h3>{module.title}</h3>
-              {(
-                module.exercises || [
-                  { id: module.id, title: "", steps: module.steps },
-                ]
-              ).map((group) => (
-                <div key={group.id} className="exercise-group">
-                  {group.title && <h4>{group.title}</h4>}
-                  {group.steps.map((id) => (
-                    <button
-                      disabled={busy}
-                      key={id}
-                      className={
-                        id === selected ? "exercise active" : "exercise"
-                      }
-                      onClick={() => choose(id)}
-                    >
-                      <span className="number">{id}</span>
-                      <span>
-                        {catalog.find((item) => item.id === id)?.title ||
-                          "Exercise " + id}
-                        {completed.includes(id) ? " ✓" : ""}
-                        <small>AI engineering</small>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              ))}
-            </section>
-          ))}
+          <StepList course={course} ids={ids} catalog={catalog} completed={completed} selected={selected} busy={busy} onChoose={choose} />
           <ReviewList disabled={busy} items={reviewItems} onOpen={openQuestion} />
           <div className="sidebar-footer">
             Select an exercise to create its playground. Each lab has a
@@ -1312,11 +1267,7 @@ function App() {
           )}
           {page ? null : exercise ? (
             <>
-              <div className="heading step-heading">
-                <span className="pill">{exercise.topic}</span>
-                <h1>{exercise.title}</h1>
-                <p>{exercise.description}</p>
-              </div>
+              <StepHeader course={course} ids={ids} selected={selected} exercise={exercise} busy={busy} bindings={bindings} onChoose={choose} />
               <div className="learning-layout" ref={layoutRef} data-stacked={narrow || undefined} style={learningStyle}>
                 {panes.view.lesson && <PaneRail pane="lesson" binding={shortBinding(bindings["pane.lesson"])} onExpand={() => panes.setCollapsed("lesson", false)} />}
                 <section id="pane-lesson" className={"pane lesson-pane" + (panes.view.lesson || panes.view.lessonHidden ? " pane-hidden" : "")} aria-label="Lesson">
