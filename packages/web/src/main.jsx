@@ -339,9 +339,13 @@ function App() {
     );
     return () => clearInterval(timer);
   }, [busy]);
+  // A reference file the learner picks wins over the default one a slower
+  // tab load would choose.
+  const referencePick = useRef(0);
   useEffect(() => {
     if (!selected || !["problem", "solution"].includes(tab)) return;
     let cancelled = false;
+    const pick = referencePick.current;
     setReferenceFiles([]);
     setReferenceCode("");
     setReferenceFile("");
@@ -360,6 +364,7 @@ function App() {
           : { code: "" };
         if (!cancelled) {
           setReferenceFiles(data.files);
+          if (pick !== referencePick.current) return;
           setReferenceFile(name || "");
           setReferenceCode(item.code);
         }
@@ -372,6 +377,7 @@ function App() {
     };
   }, [selected, tab, file]);
   async function openReference(name) {
+    referencePick.current += 1;
     setBusy(true);
     setActivity("Loading reference");
     try {
