@@ -47,6 +47,25 @@ test("course ordering is validated; progress persists across reads and concurren
   );
   await assert.rejects(courseConfig(root), /duplicate/);
 });
+test("module numbers are optional, and validated when present", async (t) => {
+  const root = await fixture(t);
+  // Every step belongs to a module: the ones a case leaves out go in a last, unnumbered one.
+  const write = (modules) => {
+    const listed = new Set(modules.flatMap((m) => m.steps));
+    const rest = ["01", "02", "03", "04", "05"].filter((id) => !listed.has(id));
+    return writeFile(join(root, "course.json"), JSON.stringify({ schemaVersion: 1, title: "Numbers", modules: [...modules, { id: "rest", title: "Rest", steps: rest }] }));
+  };
+  await write([{ id: "a", title: "Welcome", number: 0, steps: ["01"] }, { id: "b", title: "Advanced", number: "A1", steps: ["02"] }, { id: "c", title: "More", steps: ["03"] }]);
+  assert.deepEqual((await courseConfig(root)).modules.map((m) => m.number), [0, "A1", undefined, undefined]);
+  for (const bad of [-1, 1.5, "", "1.2", "A-1", "ABCD1", true, ["1"]]) {
+    await write([{ id: "a", title: "A", number: bad, steps: ["01"] }]);
+    await assert.rejects(courseConfig(root), /Invalid module number/, JSON.stringify(bad));
+  }
+  await write([{ id: "a", title: "A", number: 1, steps: ["01"] }, { id: "b", title: "B", number: "01", steps: ["02"] }]);
+  await assert.rejects(courseConfig(root), /Duplicate module number 1/);
+  await write([{ id: "a", title: "A", number: "a1", steps: ["01"] }, { id: "b", title: "B", number: "A1", steps: ["02"] }]);
+  await assert.rejects(courseConfig(root), /Duplicate module number A1/);
+});
 test("reference tests pass in disposable copies and emit live output without mutating source", async (t) => {
   const root = await fixture(t),
     before = await readProjectFile(root, "01", "index.mjs", "solution");

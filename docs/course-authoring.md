@@ -24,6 +24,8 @@ An optional `course.json` controls the title and module → exercise → step or
 
 Each step resolves to `exercises/01/`, `exercises/02/`, etc. IDs remain globally unique two-digit IDs (00–99). Every discovered step must occur exactly once. A simple module can use `steps` directly instead of `exercises`. Missing course manifests fall back to a flat sorted list.
 
+Learners see step numbers within each module (`0.1`, `1.2`, `A1.3`): the module's label, a dot, and the step's position in the module. Folder ids stay internal, so ids can leave gaps for future steps. A module's label is its optional `number` field, a whole number or a short label such as `"A1"` (letters then digits, unique across the course). Without `number`, the label is the number at the start of the module title: "Module 0 · Welcome" gives `0`, "Advanced A1 · Agents" gives `A1`, "02 · Retrieval" gives `2`. In a numbered course, a module without a label takes the next free number. When no module has a label, modules are counted from 1. A course with a single module numbers its steps 1, 2, 3.
+
 Each step contains `lab.json`, `README.md`, and complete `problem/` and `solution/` projects. The entry file must exist in both variants. Example:
 
 ```json
