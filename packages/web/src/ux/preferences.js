@@ -3,6 +3,7 @@
 // known keys, enums and bounded integers are accepted; shortcut bindings must
 // match the binding grammar and name a known command.
 import { COMMAND_IDS, parseBinding } from "./shortcuts.js";
+import { validateLayout } from "./layout.js";
 
 export const THEMES = ["system", "light", "dark", "high-contrast"];
 export const MOTION = ["system", "reduce", "allow"];
@@ -21,6 +22,8 @@ export const DEFAULT_UI = Object.freeze({
   restoreScroll: true,
   dismissedWarnings: [],
   shortcuts: {},
+  // Pane sizes and collapsed panes per viewport class (layout.js).
+  layout: {},
 });
 
 const FORBIDDEN = new Set(["__proto__", "constructor", "prototype"]);
@@ -54,7 +57,7 @@ export function validatePreferences(input, { partial = false } = {}) {
     fail("not serialisable");
   }
   if (size > MAX_BYTES) fail("too large");
-  const out = partial ? {} : structuredClone({ ...DEFAULT_UI, dismissedWarnings: [], shortcuts: {} });
+  const out = partial ? {} : structuredClone({ ...DEFAULT_UI, dismissedWarnings: [], shortcuts: {}, layout: {} });
   for (const key of keys) {
     const value = input[key];
     switch (key) {
@@ -96,6 +99,9 @@ export function validatePreferences(input, { partial = false } = {}) {
         out[key] = shortcuts;
         continue;
       }
+      case "layout":
+        out[key] = validateLayout(value);
+        continue;
       default:
         fail("unknown key " + JSON.stringify(String(key).slice(0, 40)));
     }

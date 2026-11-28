@@ -1,5 +1,5 @@
 import "./session.js";
-import React, { useEffect, useMemo, useState, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 import {
@@ -47,6 +47,8 @@ import {
 import { ExternalLink, Prose, Select, TipButton, shortBinding } from "./controls.jsx";
 import { COMMANDS, resolveBindings } from "./ux/shortcuts.js";
 import { THEMES } from "./ux/preferences.js";
+import { DEFAULT_LAYOUTS } from "./ux/layout.js";
+import { LIMITS, PaneControls, PaneRail, Splitter, usePaneLayout, useSize } from "./panes.jsx";
 const api = async (path, options) => {
   const response = await fetch("/api" + path, {
     ...options,
@@ -156,6 +158,24 @@ function App() {
   const bindings = useMemo(() => resolveBindings(prefs.ui.shortcuts), [prefs.ui.shortcuts]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // Pane shell: sizes, collapsed and maximised panes (panes.jsx).
+  const panes = usePaneLayout(prefs);
+  const shellRef = useRef(null);
+  const layoutRef = useRef(null);
+  const workRef = useRef(null);
+  const [observeWork, workSize] = useSize();
+  const workColumn = useCallback((node) => {
+    workRef.current = node;
+    observeWork(node);
+  }, [observeWork]);
+  // Maximise belongs to the lesson view; a course page shows the full shell.
+  useEffect(() => {
+    if ((page || !exercise) && panes.maximised) panes.restore();
+  }, [page, exercise, panes.maximised]);
+  // On a narrow screen the steps pane is an overlay: choosing a step closes it.
+  useEffect(() => {
+    if (panes.vclass === "narrow" && !panes.view.steps) panes.setCollapsed("steps", true);
+  }, [selected, page]);
   const connection = useConnection();
   const warnings = useWarnings(workspaceKey);
   useScrollRestore(page ? "page:" + page : selected ? "step:" + selected : "home", prefs.ui.restoreScroll);
@@ -807,6 +827,7 @@ function App() {
     setActivity("Running " + variant + " tests");
     setTestSummary(null);
     setPanel("tests");
+    if (panes.view.output) panes.setCollapsed("output", false);
     setResult("Starting tests…\n");
     const controller = new AbortController();
     testController.current = controller;
@@ -914,10 +935,27 @@ function App() {
     "playground.previous": lessonOnly(() => replaceFrom(ids[index - 1], "playground"), index < 1 ? "this is the first step" : ""),
     "playground.migrate": lessonOnly(migrate, index < 1 ? "this is the first step" : ""),
     "lesson.complete": lessonOnly(toggleComplete),
+    "pane.steps": { run: () => panes.setCollapsed("steps") },
+    ...Object.fromEntries(
+      ["lesson", "workbench", "output"].flatMap((name) => [
+        ["pane." + name, { disabled: noStep, run: () => (setPage(null), panes.setCollapsed(name)) }],
+        ["pane.maximise." + name, { disabled: noStep, run: () => (setPage(null), panes.maximise(name)) }],
+      ]),
+    ),
+    "pane.maximise": {
+      disabled: noStep,
+      run: () => {
+        if (panes.maximised) return panes.restore();
+        const focused = document.activeElement?.closest?.("#pane-output, #pane-workbench, #pane-lesson")?.id.slice(5);
+        setPage(null);
+        panes.maximise(focused || "workbench");
+      },
+    },
+    "layout.reset": { run: () => panes.reset() },
     ...Object.fromEntries(
       ["preview", "console", "tests", "actions", "processes", "saved", "update", "tools", "tutor"].map((name) => [
         "panel." + name,
-        { disabled: noStep, run: () => (setPage(null), setPanel(name)) },
+        { disabled: noStep, run: () => (setPage(null), setPanel(name), panes.view.output && panes.setCollapsed("output", false)) },
       ]),
     ),
   };
@@ -1010,6 +1048,42 @@ function App() {
       });
     return items;
   }, [paletteOpen]);
+  // Grid tracks for the panes: CSS clamps each to its minimum size, so the
+  // stored fractions apply at any window size and interface zoom.
+  const narrow = panes.vclass === "narrow";
+  const shellColumns = panes.view.stepsHidden
+    ? "minmax(0, 1fr)"
+    : narrow
+      ? "40px minmax(0, 1fr)"
+      : panes.view.steps
+        ? "40px 8px minmax(0, 1fr)"
+        : `clamp(180px, ${(panes.layout.steps * 100).toFixed(2)}%, min(400px, 100% - 768px)) 8px minmax(0, 1fr)`;
+  const f = panes.layout.lesson.toFixed(4);
+  const learningStyle = panes.maximised
+    ? { gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: "minmax(0, 1fr)" }
+    : narrow
+      ? {
+          // Flex factors sum to 100: a track held at its minimum leaves the
+          // other one all of the remaining height.
+          gridTemplateColumns: "minmax(0, 1fr)",
+          gridTemplateRows: panes.view.lesson ? "40px 12px minmax(0, 1fr)" : panes.view.workbench ? "minmax(0, 1fr) 12px 40px" : `minmax(120px, ${(f * 100).toFixed(2)}fr) 12px minmax(160px, ${((1 - f) * 100).toFixed(2)}fr)`,
+        }
+      : {
+          gridTemplateRows: "minmax(0, 1fr)",
+          gridTemplateColumns: panes.view.lesson
+            ? "40px 12px minmax(0, 1fr)"
+            : panes.view.workbench
+              ? "minmax(0, 1fr) 12px 40px"
+              : `clamp(320px, calc(${f} * (100% - 12px)), calc(100% - 432px)) 12px minmax(0, 1fr)`,
+        };
+  // Editor and output heights inside the workbench pane (layout pixels).
+  const workH = workSize.height;
+  let workStyle;
+  if (workH > 0) {
+    const editor = panes.view.output ? Math.max(160, workH - 190) : Math.round(Math.min(Math.max(panes.layout.editor * workH, 160), Math.max(160, workH - 48)));
+    const output = panes.maximised === "output" ? Math.max(160, workH - 70) : Math.max(110, Math.round(workH - editor - 96));
+    workStyle = { "--editor-h": editor + "px", "--output-h": output + "px" };
+  }
   return (
     <div className={theme.className} style={theme.style}>
       <header className="app-header">
@@ -1104,8 +1178,20 @@ function App() {
           onCancel={() => actions.answer("")}
         />
       )}
-      <div className="shell">
-        <aside className="sidebar" aria-label="Course navigation">
+      <div className="shell" ref={shellRef} data-viewport={panes.vclass} data-maximised={panes.maximised || undefined} style={{ gridTemplateColumns: shellColumns }}>
+        {/* One landmark for the steps pane, its rail and its splitter; it adds no box. */}
+        <aside className="steps-region" aria-label="Course navigation">
+        {!panes.view.stepsHidden && (panes.view.steps || narrow) && (
+          <PaneRail pane="steps" expanded={!panes.view.steps} binding={shortBinding(bindings["pane.steps"])} onExpand={() => panes.setCollapsed("steps", !panes.view.steps)} />
+        )}
+        <div
+          id="pane-steps"
+          className={"sidebar" + (panes.view.steps || panes.view.stepsHidden ? " pane-hidden" : "") + (narrow ? " pane-overlay" : "")}
+        >
+          <div className="pane-bar sidebar-bar">
+            <span className="pane-title">Steps</span>
+            <PaneControls pane="steps" panes={panes} bindings={bindings} maximisable={false} />
+          </div>
           <div className="eyebrow">COURSE</div>
           <h2>Labs</h2>
           <p>
@@ -1173,6 +1259,21 @@ function App() {
             Select an exercise to create its playground. Each lab has a
             persistent, separate playground.
           </div>
+        </div>
+        {!narrow && !panes.view.stepsHidden && (
+          <Splitter
+            orientation="vertical"
+            label="Resize the steps pane"
+            controls="steps"
+            value={panes.layout.steps}
+            collapsed={panes.view.steps}
+            container={shellRef}
+            limits={LIMITS.steps}
+            onChange={(v, commit) => panes.setSize("steps", v, commit)}
+            onToggle={() => panes.setCollapsed("steps")}
+            onReset={() => panes.setSize("steps", DEFAULT_LAYOUTS[panes.vclass].steps, true)}
+          />
+        )}
         </aside>
         <main className={!page && exercise ? "content lesson-view" : "content"} data-scroll-pane="content">
           {page === "preferences" && (
@@ -1206,7 +1307,13 @@ function App() {
                 <h1>{exercise.title}</h1>
                 <p>{exercise.description}</p>
               </div>
-              <div className="learning-layout">
+              <div className="learning-layout" ref={layoutRef} data-stacked={narrow || undefined} style={learningStyle}>
+                {panes.view.lesson && <PaneRail pane="lesson" binding={shortBinding(bindings["pane.lesson"])} onExpand={() => panes.setCollapsed("lesson", false)} />}
+                <section id="pane-lesson" className={"pane lesson-pane" + (panes.view.lesson || panes.view.lessonHidden ? " pane-hidden" : "")} aria-label="Lesson">
+                <div className="pane-bar">
+                  <span className="pane-title">Lesson</span>
+                  <PaneControls pane="lesson" panes={panes} bindings={bindings} />
+                </div>
                 <PanelBoundary name="lesson panel" resetKey={selected}>
                 <article className="lesson-panel" data-scroll-pane="lesson" onClick={(event) => {
                   if (contentClick(event)) return;
@@ -1293,9 +1400,30 @@ function App() {
                   </small>
                 </article>
                 </PanelBoundary>
-                <div className="workspace-column" data-scroll-pane="workbench">
+                </section>
+                {!panes.maximised && (
+                  <Splitter
+                    orientation={narrow ? "horizontal" : "vertical"}
+                    label="Resize the lesson and the workbench"
+                    controls="lesson"
+                    value={panes.layout.lesson}
+                    collapsed={panes.view.lesson}
+                    container={layoutRef}
+                    gap={12}
+                    limits={narrow ? LIMITS.stacked(12) : LIMITS.lesson(12)}
+                    onChange={(v, commit) => panes.setSize("lesson", v, commit)}
+                    onToggle={() => panes.setCollapsed("lesson")}
+                    onReset={() => panes.setSize("lesson", DEFAULT_LAYOUTS[panes.vclass].lesson, true)}
+                  />
+                )}
+                <section id="pane-workbench" className={"pane work-pane" + (panes.view.workbench || panes.view.workHidden ? " pane-hidden" : "")} aria-label="Workbench">
+                <div className="pane-bar">
+                  <span className="pane-title">Workbench</span>
+                  <PaneControls pane="workbench" panes={panes} bindings={bindings} />
+                </div>
+                <div className="workspace-column" data-scroll-pane="workbench" ref={workColumn} style={workStyle}>
                   <PanelBoundary name="code workbench" resetKey={selected}>
-                  <section className="workbench" data-live-reload={liveReload}>
+                  <section className={"workbench" + (panes.view.editorHidden ? " pane-hidden" : "")} data-live-reload={liveReload}>
                     <div className="workbench-head">
                       <div>
                         <h2>Code workbench</h2>
@@ -1587,8 +1715,23 @@ function App() {
                     </div>
                   </section>
                   </PanelBoundary>
+                  {!panes.view.editorHidden && (
+                    <Splitter
+                      orientation="horizontal"
+                      label="Resize the editor and the output"
+                      controls="output"
+                      value={panes.layout.editor}
+                      collapsed={panes.view.output}
+                      container={workRef}
+                      limits={LIMITS.editor}
+                      onChange={(v, commit) => panes.setSize("editor", v, commit)}
+                      onToggle={() => panes.setCollapsed("output")}
+                      onReset={() => panes.setSize("editor", DEFAULT_LAYOUTS[panes.vclass].editor, true)}
+                    />
+                  )}
                   <PanelBoundary name="output panel" resetKey={selected}>
-                  <section className="output-panel">
+                  <section id="pane-output" className={"output-panel" + (panes.view.output ? " output-collapsed" : "") + (panes.maximised === "output" ? " output-maximised" : "")} aria-label="Output">
+                    <div className="output-head">
                     <div
                       className="tabs"
                       role="tablist"
@@ -1601,7 +1744,10 @@ function App() {
                             role="tab"
                             aria-selected={panel === item}
                             className={panel === item ? "tab selected" : "tab"}
-                            onClick={() => setPanel(item)}
+                            onClick={() => {
+                              setPanel(item);
+                              if (panes.view.output) panes.setCollapsed("output", false);
+                            }}
                           >
                             {item === "tests"
                               ? "Test results"
@@ -1613,6 +1759,8 @@ function App() {
                           </button>
                         ),
                       )}
+                    </div>
+                    <PaneControls pane="output" panes={panes} bindings={bindings} collapsed={panes.view.output} />
                     </div>
                     {panel === "saved" ? (
                       <SavedPanel
@@ -1898,7 +2046,7 @@ function App() {
                     )}
                   </section>
                   </PanelBoundary>
-                  <section className="hint">
+                  <section className={"hint" + (panes.maximised === "output" ? " pane-hidden" : "")}>
                     <span className="hint-icon">i</span>
                     <div>
                       <strong>Playground workflow</strong>
@@ -1911,6 +2059,8 @@ function App() {
                     </div>
                   </section>
                 </div>
+                </section>
+                {panes.view.workbench && <PaneRail pane="workbench" side="right" binding={shortBinding(bindings["pane.workbench"])} onExpand={() => panes.setCollapsed("workbench", false)} />}
               </div>
             </>
           ) : (

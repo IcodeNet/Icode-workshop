@@ -18,6 +18,7 @@ import {
   parseBinding,
   resolveBindings,
 } from "./src/ux/shortcuts.js";
+import { DEFAULT_LAYOUTS, resolveLayout, toggleCollapsed, validateLayout, viewportClass } from "./src/ux/layout.js";
 import { fuzzyMatch, highlightParts, parseQuery, search } from "./src/ux/fuzzy.js";
 import { contrast, parseColor } from "./src/ux/contrast.js";
 import { ogSvg, xmlText } from "./ux-routes.mjs";
@@ -26,7 +27,7 @@ import { CODE_BACKGROUNDS, CODE_CONTRAST, codeColorReplacements, renderSafe, the
 const read = (rel) => readFile(new URL(rel, import.meta.url), "utf8");
 
 test("preferences: defaults, valid partial updates and full validation", () => {
-  assert.deepEqual(validatePreferences({}), { ...DEFAULT_UI, dismissedWarnings: [], shortcuts: {} });
+  assert.deepEqual(validatePreferences({}), { ...DEFAULT_UI, dismissedWarnings: [], shortcuts: {}, layout: {} });
   assert.deepEqual(validatePreferences({ theme: "light", uiScale: 125 }, { partial: true }), { theme: "light", uiScale: 125 });
   const full = validatePreferences({
     theme: "high-contrast",
@@ -87,6 +88,43 @@ test("preferences: stored values are salvaged key by key, never applied when inv
   assert.equal("extra" in ui, false);
   assert.deepEqual(safePreferences("garbage"), validatePreferences({}));
   assert.deepEqual(safePreferences(JSON.parse('{"__proto__":{"theme":"light"}}')), validatePreferences({}));
+});
+
+test("layout: per viewport class, fractions in range, known panes only", () => {
+  assert.deepEqual([899, 900, 1093, 1499, 1500].map(viewportClass), ["narrow", "laptop", "laptop", "laptop", "wide"]);
+  const layout = { laptop: { lesson: 0.5, editor: 0.4, steps: 0.2, collapsed: ["output", "steps", "output"] }, wide: { lesson: 0.3 } };
+  assert.deepEqual(validatePreferences({ layout }, { partial: true }), {
+    layout: { laptop: { lesson: 0.5, editor: 0.4, steps: 0.2, collapsed: ["steps", "output"] }, wide: { lesson: 0.3 } },
+  });
+  const hostile = [
+    { layout: [] },
+    { layout: { desktop: {} } },
+    { layout: { laptop: { lesson: 2 } } },
+    { layout: { laptop: { lesson: -0.1 } } },
+    { layout: { laptop: { lesson: "0.5" } } },
+    { layout: { laptop: { lesson: Number.NaN } } },
+    { layout: { laptop: { width: 400 } } },
+    { layout: { laptop: { collapsed: ["toolbar"] } } },
+    { layout: { laptop: { collapsed: "steps" } } },
+    { layout: { laptop: { collapsed: ["steps", "lesson", "workbench", "output", "steps"] } } },
+    JSON.parse('{"layout":{"__proto__":{"x":1}}}'),
+    JSON.parse('{"layout":{"laptop":{"__proto__":{"x":1}}}}'),
+    { layout: { laptop: [] } },
+  ];
+  for (const value of hostile) assert.throws(() => validatePreferences(value, { partial: true }), /Invalid preferences/, JSON.stringify(value));
+  assert.throws(() => validateLayout(null), /Invalid/);
+  // A bad stored entry falls back to the defaults for that class only.
+  const salvaged = safePreferences({ theme: "light", layout: { laptop: { lesson: 9 } } });
+  assert.equal(salvaged.theme, "light");
+  assert.deepEqual(salvaged.layout, {});
+  assert.deepEqual(resolveLayout("laptop", { lesson: 9 }), { ...DEFAULT_LAYOUTS.laptop, collapsed: [] });
+  assert.deepEqual(resolveLayout("narrow", undefined).collapsed, ["steps"]);
+  // The lesson and the workbench are never both collapsed.
+  assert.deepEqual(resolveLayout("wide", { collapsed: ["lesson", "workbench"] }).collapsed, ["lesson"]);
+  assert.deepEqual(toggleCollapsed(["lesson"], "workbench"), ["workbench"]);
+  assert.deepEqual(toggleCollapsed(["workbench", "output"], "lesson"), ["lesson", "output"]);
+  assert.deepEqual(toggleCollapsed(["steps"], "steps"), []);
+  assert.deepEqual(toggleCollapsed([], "output", true), ["output"]);
 });
 
 test("shortcuts: binding grammar", () => {

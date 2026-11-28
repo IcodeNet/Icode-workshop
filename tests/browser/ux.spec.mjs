@@ -34,7 +34,7 @@ async function resetPreferences(page) {
     localStorage.removeItem("icode:preferences");
     sessionStorage.clear();
     const { token } = await (await fetch("/api/session")).json();
-    const body = { ui: { theme: "dark", uiScale: 100, editorFont: "system-mono", editorFontSize: 12, motion: "system", restoreScroll: true, dismissedWarnings: [], shortcuts: {} } };
+    const body = { ui: { theme: "dark", uiScale: 100, editorFont: "system-mono", editorFontSize: 12, motion: "system", restoreScroll: true, dismissedWarnings: [], shortcuts: {}, layout: {} } };
     for (let i = 0; i < 20; i++) {
       const r = await fetch("/api/preferences", { method: "PUT", headers: { "content-type": "application/json", "x-icode-session": token }, body: JSON.stringify(body) });
       if (r.ok) return;
@@ -490,21 +490,25 @@ test("scroll restoration returns each pane to its position in a lesson, and can 
   await expect.poll(() => top(workbench)).toBeLessThan(50);
 });
 
-test("scroll restoration follows the page in the narrow one-column layout", async ({ page }) => {
+test("scroll restoration returns the lesson pane to its position in the stacked narrow layout", async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 700 });
   await page.goto("/");
   await putPreferences(page, { restoreScroll: true });
   await page.reload();
+  await page.getByRole("button", { name: "Expand steps", exact: true }).click();
   await openStep(page, /40 Pane layout/);
-  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeGreaterThan(900);
-  await page.evaluate(() => window.scrollTo(0, 900));
+  const lesson = page.locator('[data-scroll-pane="lesson"]');
+  // The page itself has nothing to scroll; the lesson pane scrolls on its own.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
+  expect(await lesson.evaluate((n) => n.scrollHeight - n.clientHeight)).toBeGreaterThan(900);
+  await lesson.evaluate((n) => n.scrollTo(0, 900));
   await page.waitForTimeout(300);
   await runFromPalette(page, "#01", "01 Approved");
   await expect(page.locator(".heading h1", { hasText: "Approved documents only" })).toBeVisible();
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(5);
+  await expect.poll(() => lesson.evaluate((n) => n.scrollTop)).toBeLessThan(5);
   await runFromPalette(page, "#40", "40 Pane layout");
   await expect(page.locator(".heading h1", { hasText: "Pane layout" })).toBeVisible();
-  await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBeGreaterThan(890);
+  await expect.poll(() => lesson.evaluate((n) => Math.round(n.scrollTop))).toBeGreaterThan(890);
 });
 
 test("OG image works offline and robots.txt disallows indexing", async ({ page, request }) => {
