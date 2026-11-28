@@ -76,7 +76,9 @@ test("palette input: inline padding, the caret before the placeholder, the share
   if (m.focusVisible) expect(m.outline).toEqual(["solid", "2px", "-2px"]);
   // The prefixes are in the placeholder; the footer holds three short hints.
   await expect(input).toHaveAttribute("placeholder", /> commands, # lessons, @ files/);
-  await expect(dialog.locator(".palette-footer")).toHaveText(/↑\s*↓\s*move\s*Enter run\s*Esc close/);
+  await expect(dialog.locator(".palette-footer")).toContainText(/↑\s*↓\s*move\s*Enter run\s*Esc close/);
+  // Screen readers get the prefixes through the description, not only the placeholder.
+  await expect(input).toHaveAccessibleDescription(/Type > for commands, # for lessons or @ for files\..*move.*run.*close/);
 });
 
 test("palette rows: 13 px text in 28 px rows, at least 16 results visible at 1366×768", async ({ page }) => {
@@ -106,6 +108,11 @@ test("palette groups results under section headers, with prefixes, recent items 
   await expect(dialog.getByRole("group", { name: "Commands" })).toBeVisible();
   await expect(dialog.getByRole("group", { name: "Lessons" })).toBeAttached();
   await expect(dialog.getByRole("group", { name: "Recent" })).toHaveCount(0);
+  // Each header is announced once, as its group's name.
+  for (const label of await dialog.locator(".palette-group-label").all()) await expect(label).toHaveAttribute("aria-hidden", "true");
+  const tree = await dialog.getByRole("listbox").ariaSnapshot();
+  expect(tree).toContain('group "Commands"');
+  expect(tree).not.toMatch(/text: (Commands|Lessons)\s*$/m);
   // No row repeats its type.
   const details = await dialog.locator(".palette-option .detail").allTextContents();
   expect(details.filter((t) => /^(Command|Lesson|File)\b/.test(t))).toEqual([]);

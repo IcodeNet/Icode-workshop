@@ -125,7 +125,7 @@ export function CommandPalette({ items, onClose }) {
     const recent = raw.trim()
       ? []
       : recentKeys.map((key) => pool.find((i) => i.key === key)).filter((i) => i && !i.disabled).map((item) => ({ item, ranges: [] }));
-    return groupResults(search(query, pool, 50), recent);
+    return groupResults(search(query, pool, query.trim() ? 50 : pool.length), recent);
   }, [items, kind, query, raw, recentKeys]);
   const results = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   useEffect(() => setActive(0), [raw]);
@@ -184,7 +184,7 @@ export function CommandPalette({ items, onClose }) {
         <div ref={list} id={ids + "-list"} className="palette-list" role="listbox" aria-label="Results">
           {groups.map((group) => (
             <div key={group.id} className="palette-group" role="group" aria-labelledby={ids + "-group-" + group.id}>
-              <div id={ids + "-group-" + group.id} className="palette-group-label" role="presentation">
+              <div id={ids + "-group-" + group.id} className="palette-group-label" aria-hidden="true">
                 {group.label}
               </div>
               {group.rows.map(({ item, ranges }) => {
@@ -216,6 +216,7 @@ export function CommandPalette({ items, onClose }) {
         </div>
         {!results.length && <p className="palette-empty">No results for “{query}”.</p>}
         <p id={ids + "-hint"} className="palette-footer">
+          <span className="visually-hidden">Type &gt; for commands, # for lessons or @ for files.</span>
           <span>
             <kbd>↑</kbd>
             <kbd>↓</kbd> move
