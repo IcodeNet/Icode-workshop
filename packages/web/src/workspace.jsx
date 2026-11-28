@@ -2,6 +2,7 @@
 // update and hook output.
 import React, { useEffect, useState } from "react";
 import { AnsiOutput, ConfirmDialog, tail } from "./operations.jsx";
+import { Tip } from "./controls.jsx";
 
 const request = async (path, options) => {
   const response = await fetch("/api" + path, {
@@ -52,36 +53,45 @@ export function TouchedFiles({ selected, refreshKey, busy, canLaunch, onOpen, on
   const done = data.files.filter((f) => f.playground === "done").length;
   return (
     <details className="touched-files" open>
+      <Tip text="The files this step asks you to change, and how far along each one is. Changes nothing.">
       <summary>
         Files for this step ({data.files.length}){data.playgroundExists && data.files.length ? " · " + done + " match the solution" : ""}
       </summary>
+      </Tip>
       {!data.files.length && <p>This step does not change any files.</p>}
       <ul aria-label="Files for this step">
         {data.files.map((file) => (
           <li key={file.path} data-state={file.playground}>
-            <button
-              className="touched-open"
-              disabled={busy || file.status === "deleted" || file.playground === "missing"}
-              title={"Open at line " + file.line}
-              onClick={() => onOpen(file.path, file.line)}
-            >
-              {file.path}
-            </button>
+            <Tip text={"Opens " + file.path + " in Your code at line " + file.line + ", the first change. Changes nothing."}>
+              <button
+                className="touched-open"
+                disabled={busy || file.status === "deleted" || file.playground === "missing"}
+                onClick={() => onOpen(file.path, file.line)}
+              >
+                {file.path}
+              </button>
+            </Tip>
             <span className={"diff-status " + file.status}>{file.status === "renamed" ? "renamed from " + file.from : file.status}</span>
             {PLAYGROUND_STATE[file.playground] && <span className={"touched-state " + file.playground}>{PLAYGROUND_STATE[file.playground]}</span>}
             <span className="touched-actions">
-              <button disabled={busy} aria-label={"Diff " + file.path} onClick={() => onDiff(file.path)}>
-                Diff
-              </button>
-              {canLaunch && file.playground !== "missing" && file.status !== "deleted" && (
-                <button disabled={busy} aria-label={"Open " + file.path + " in editor"} onClick={() => onLaunch(file.path, file.line)}>
-                  Editor
+              <Tip text={"Compares the starter and the solution of " + file.path + ". Read-only."}>
+                <button disabled={busy} aria-label={"Diff " + file.path} onClick={() => onDiff(file.path)}>
+                  Diff
                 </button>
+              </Tip>
+              {canLaunch && file.playground !== "missing" && file.status !== "deleted" && (
+                <Tip text={"Opens " + file.path + " in the chosen editor. Changes you save there appear here."}>
+                  <button disabled={busy} aria-label={"Open " + file.path + " in editor"} onClick={() => onLaunch(file.path, file.line)}>
+                    Editor
+                  </button>
+                </Tip>
               )}
               {file.playground === "edited" && file.status !== "added" && (
-                <button disabled={busy} aria-label={"Reset " + file.path + " to problem"} onClick={() => onReset(file.from ?? file.path)}>
-                  Reset
-                </button>
+                <Tip text={"Replaces " + file.path + " with its starter version. Destructive: asks first, and saves a copy of your code."}>
+                  <button disabled={busy} aria-label={"Reset " + file.path + " to the starter"} onClick={() => onReset(file.from ?? file.path)}>
+                    Reset
+                  </button>
+                </Tip>
               )}
             </span>
           </li>

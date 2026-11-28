@@ -96,7 +96,16 @@ export async function labConfig(root, id) {
     title: config.title ?? "Exercise " + id,
     description:
       config.description ?? "Complete the exercise and run its tests.",
+    task: validateTask(config.task),
   };
+}
+
+/** Optional one-line task for the workbench's "What to do" strip. */
+export function validateTask(task) {
+  if (task === undefined) return undefined;
+  if (typeof task !== "string" || !task.trim() || task.length > 200 || /[\r\n]/.test(task))
+    throw new Error("task must be one line of text, at most 200 characters");
+  return task.trim();
 }
 
 async function runLab(

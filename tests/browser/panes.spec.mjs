@@ -126,7 +126,7 @@ for (const config of CONFIGS) {
       await start(page);
       const s = separators(page);
       const p = panes(page);
-      await page.getByRole("tab", { name: "Playground", exact: true }).click();
+      await page.getByRole("tab", { name: "Your code", exact: true }).click();
       for (const sep of [s.steps, s.lesson, s.editor]) {
         await expect(sep).toBeVisible();
         for (const attr of ["aria-valuenow", "aria-valuemin", "aria-valuemax", "aria-controls", "aria-orientation"]) await expect(sep).toHaveAttribute(attr, /.+/);
@@ -261,13 +261,13 @@ for (const config of CONFIGS) {
         await expect(target).toBeVisible();
       }
       // Shortcuts: Ctrl/Cmd+B for the steps, Ctrl/Cmd+J for the output, even while typing.
-      await page.getByRole("tab", { name: "Playground", exact: true }).click();
-      await page.getByRole("textbox", { name: "Playground code editor" }).focus();
+      await page.getByRole("tab", { name: "Your code", exact: true }).click();
+      await page.getByRole("textbox", { name: "Your code editor" }).focus();
       await page.keyboard.press("ControlOrMeta+b");
       await expect(p.steps).toBeHidden();
       await page.keyboard.press("ControlOrMeta+j");
       await expect(p.notice).toBeHidden();
-      await expect(page.getByRole("textbox", { name: "Playground code editor" })).toBeFocused();
+      await expect(page.getByRole("textbox", { name: "Your code editor" })).toBeFocused();
       await page.keyboard.press("ControlOrMeta+b");
       await page.keyboard.press("ControlOrMeta+j");
       await expect(p.steps).toBeVisible();

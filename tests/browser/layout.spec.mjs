@@ -5,7 +5,7 @@
 // one select component with the geometry of the buttons beside it.
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { expectEditor } from "./editor.mjs";
+import { expectEditor, moreAction, moreControl } from "./editor.mjs";
 
 const UI = "http://127.0.0.1:5173";
 const VIEWPORTS = [
@@ -133,7 +133,7 @@ for (const viewport of VIEWPORTS) {
       expect(await scrollTop(workbench)).toBe(0);
 
       // The editor scrolls inside the workbench without moving the pane.
-      await page.getByRole("tab", { name: "Playground", exact: true }).click();
+      await page.getByRole("tab", { name: "Your code", exact: true }).click();
       await expectEditor(page).toMatch(/line160/);
       // CodeMirror scrolls its own scroller element.
       const editor = page.locator(".code-editor .cm-scroller");
@@ -408,18 +408,19 @@ for (const viewport of VIEWPORTS) {
       await openStep(page, /40 Pane layout/);
       await scan("lesson");
       // The editor picker names editors for people.
-      const picker = page.getByLabel("Editor", { exact: true });
+      const picker = await moreControl(page, "Editor");
       const options = await picker.locator("option").allTextContents();
       expect(options).toContain("Your editor (VS Code)");
       for (const option of options) expect(option).toMatch(/^[A-Z][A-Za-z .()-]+$/);
       await picker.selectOption({ label: "Your editor (VS Code)" });
       await expect(picker.locator("option:checked")).toHaveText("Your editor (VS Code)");
-      for (const tab of ["Lab description", "Playground", "Problem", "Solution", "Diff"]) {
+      await page.keyboard.press("Escape");
+      for (const tab of ["Your code", "Starter", "Solution", "Compare"]) {
         await page.getByRole("tab", { name: tab, exact: true }).click();
         await page.waitForTimeout(250);
         await scan("code view " + tab);
       }
-      await page.getByRole("tab", { name: "Playground", exact: true }).click();
+      await page.getByRole("tab", { name: "Your code", exact: true }).click();
       for (const tab of ["Preview", "Tools", "Console", "Test results", "Actions", "Processes", "Saved", "Update", "Tutor"]) {
         await page.getByRole("tablist", { name: "Output panels" }).getByRole("tab", { name: new RegExp("^" + tab) }).click();
         await page.waitForTimeout(250);
@@ -560,18 +561,18 @@ for (const viewport of VIEWPORTS) {
           }
           return selects;
         };
-        await page.getByRole("tab", { name: "Playground", exact: true }).click();
+        await page.getByRole("tab", { name: "Your code", exact: true }).click();
         const playground = check(await measure(), "playground", 2);
         expect(playground.map((s) => s.label)).toEqual(expect.arrayContaining(["Project file", "Editor"]));
         expect(playground.filter((s) => s.neighbours > 0).length).toBeGreaterThanOrEqual(2);
-        await page.getByRole("tab", { name: "Problem", exact: true }).click();
+        await page.getByRole("tab", { name: "Starter", exact: true }).click();
         await expect(page.getByLabel("Reference file")).toBeVisible();
         check(await measure(), "problem", 2);
-        await page.getByRole("tab", { name: "Diff", exact: true }).click();
+        await page.getByRole("tab", { name: "Compare", exact: true }).click();
         await expect(page.getByLabel("Context lines")).toBeVisible();
         const diff = check(await measure(), "diff", 6);
         expect(diff.find((s) => s.label === "Context lines").neighbours).toBeGreaterThan(0);
-        await page.getByRole("tab", { name: "Playground", exact: true }).click();
+        await page.getByRole("tab", { name: "Your code", exact: true }).click();
         await page.getByRole("tab", { name: "Tools", exact: true }).click();
         await expect(page.getByLabel("Local tool")).toBeVisible();
         check(await measure(), "tools", 3);
@@ -599,10 +600,10 @@ for (const viewport of VIEWPORTS) {
         await pane(page, "lesson").evaluate((n) => n.scrollTo(0, n.scrollHeight / 2));
         await pane(page, "workbench").evaluate((n) => n.scrollTo(0, n.scrollHeight));
         await axe(theme + " lesson, panes scrolled");
-        await page.getByRole("tab", { name: "Diff", exact: true }).click();
+        await page.getByRole("tab", { name: "Compare", exact: true }).click();
         await expect(page.getByLabel("Context lines")).toBeVisible();
         await axe(theme + " diff controls");
-        await page.getByRole("tab", { name: "Playground", exact: true }).click();
+        await page.getByRole("tab", { name: "Your code", exact: true }).click();
         await page.getByRole("tab", { name: "Tools", exact: true }).click();
         await axe(theme + " tools panel");
         await page.getByRole("navigation", { name: "Course pages" }).getByRole("button", { name: "Preferences", exact: true }).click();
@@ -700,7 +701,7 @@ test.describe("lesson table of contents at 1366×768", () => {
     expect(await ring(target)).toEqual(linkRing);
     await expect(toc.locator('a[aria-current="location"]')).toHaveText("Read the training path and run the tests");
     // One focus ring: the same width and colour on links, buttons, tabs, selects and the editor.
-    const controls = [page.locator(".topbar").getByRole("button", { name: "Commands", exact: true }), page.getByRole("tab", { name: "Playground", exact: true }), page.getByLabel("Project file"), lesson.getByRole("link", { name: /Azure AI Search documentation/ }), page.getByRole("button", { name: /^40 Pane layout/ })];
+    const controls = [page.locator(".topbar").getByRole("button", { name: "Commands", exact: true }), page.getByRole("tab", { name: "Your code", exact: true }), page.getByLabel("Project file"), lesson.getByRole("link", { name: /Azure AI Search documentation/ }), page.getByRole("button", { name: /^40 Pane layout/ })];
     for (const control of controls) {
       await control.focus();
       await page.keyboard.press("Shift+Tab");
@@ -750,7 +751,7 @@ test("text wraps without a lone last word: body text is pretty, headings and sum
   expect(await style(".heading h1")).toBe("balance");
   expect(await style(".heading p")).toBe("balance");
   expect(await style(".lesson-html h2")).toBe("balance");
-  expect(await style(".workbench-head p")).toBe("balance");
+  expect(await style(".tab-description")).toBe("balance");
   expect(await style(".project-tree summary")).toBe("balance");
   // Code keeps its own line breaks.
   expect(await style(".lesson-html pre")).toBe("auto");

@@ -19,13 +19,23 @@ Everything here is UI-side apart from four small API routes (`/api/preferences` 
 | `web/public/theme-boot.js` | Applies the stored theme before React renders (no flash; external file, so the CSP needs no change) | browser |
 | `web/ux-routes.mjs` | `/api/health`, `/api/warnings`, `/api/og.svg` | `preferences.integration.test.mjs` |
 
+## Workbench
+
+The workbench explains itself, in the learner's words:
+
+- **Views:** **Your code** (where you write and run), **Starter** (what you began with, read-only), **Solution** (a reference answer, read-only) and **Compare**. A step opens on Your code. One line under the tab bar says what the open view is and names its file. "Playground" and "problem" remain internal ids and folder names only.
+- **"What to do" strip** at the top: the task in one line (`lab.json#task`, or the functions the starter marks as not implemented), the test state ("No run yet", "✗ Tests fail", "✓ Tests pass", "edited since the last run") as a polite live region, and the next action as the primary button: **Run tests**, **See what failed** (opens Test results) or **Next step →**. Run tests is always in the strip, once.
+- **One toolbar row:** the views, the file picker, **Save** and **More actions** (`⋯`). The menu holds Reload from disk, New file, Rename, Delete, Reset this file to the starter, Reset your code to the starter, Restore a backup, Start from your previous step's code, Bring your code from the previous step, the editor picker, Open in editor and Open in VS Code. Starter and Solution show their main action in the toolbar: **Reset your code to the starter** and **Replace your code with the solution**.
+- **Tooltips:** every control has one, on hover and on keyboard focus (`Tip` and `TipLayer` in `controls.jsx`). It says what the control does, whether it changes anything ("Changes nothing", "Read-only", or "Destructive: asks first…") and its shortcut. The text is the control's accessible description; the floating tooltip is visual only, stays inside the window and hides on Escape, scroll and leave. Destructive actions keep their confirmations.
+- **Empty states:** Test results says "No run yet — Run tests to see which checks fail." before the first run.
+
 ## Command palette
 
 - **Open:** Ctrl/Cmd+Shift+P and Ctrl/Cmd+K. Both are remappable. Also reachable from the "Commands" button in the top bar, so a pointer or a screen-reader user can find it without knowing the shortcut.
 - **One search across everything.** Commands, lessons (step id, step title, exercise and module titles) and the current step's playground files are matched together. Prefixes narrow the search: `>` commands, `#` lessons, `@` files.
 - **Fuzzy matching** (`fuzzy.js`): case-insensitive subsequence match, scored by contiguous runs, word starts and an exact-prefix bonus. Up to 50 results. Matched characters are highlighted with `<mark>` elements built from ranges. Labels are always React text, so a crafted course title, module title, lesson name or file name is shown literally (hostile test: `<img src=x onerror=…>` titles in step 08 of the browser fixture).
 - **Commands** call the same functions as the buttons they mirror. The palette has no API client of its own: `palette.jsx` contains no `fetch`, and a unit test asserts it. Mutating commands therefore keep their confirmations:
-  - "Reset playground", "Use solution in playground", "Copy previous playground", "Migrate previous edits" and "Delete file" go through the same `window.confirm` as the buttons; cancelling does nothing.
+  - Resetting, replacing with the solution, starting from or bringing code from the previous step, and deleting a file go through the same `window.confirm` as the buttons; cancelling does nothing.
   - Course actions run through `useActions().start`, so the server's typed confirmation (`::icode-confirm::`) still opens the typed `ConfirmDialog`. Nothing in the palette can answer it. The browser test runs the destructive "Deploy demo" action from the palette, checks that the typed dialog appears and that the deployment marker is not written until `deploy-demo` is typed.
   - "Update workshop" and "Free port" only open their panels. The typed `update` confirmation and the port confirmation stay where they are.
   - Commands that are unavailable (no lesson open, a run in progress, `busy`) are listed as disabled with the reason instead of failing.

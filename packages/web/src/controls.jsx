@@ -2,8 +2,9 @@
 // workshop. Every dropdown and every new-tab link in the UI uses these, so
 // geometry, contrast and the "opens in a new tab" hint are the same everywhere.
 import Markdown from "react-markdown";
-import React, { useId, useState } from "react";
-import { Keys } from "./palette.jsx";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Keys, isMac } from "./palette.jsx";
+import { formatBinding } from "./ux/shortcuts.js";
 
 // ---------- icons ----------
 // One small set: 16 px grid, 1.5 px round strokes, drawn in the text colour.
@@ -16,6 +17,7 @@ const ICONS = {
   "chevron-right": "M6 4l4 4-4 4",
   "chevron-up": "M4 10l4-4 4 4",
   maximise: "M3 6.5V3h3.5 M9.5 3H13v3.5 M13 9.5V13H9.5 M6.5 13H3V9.5",
+  more: "M3.5 8h.01 M8 8h.01 M12.5 8h.01",
   restore: "M6.5 3v3.5H3 M13 6.5H9.5V3 M9.5 13V9.5H13 M3 9.5h3.5V13",
 };
 export function Icon({ name }) {
@@ -55,6 +57,98 @@ export function TipButton({ icon, label, tip, binding, iconOnly = false, align =
         {binding && <Keys binding={binding} />}
       </span>
     </span>
+  );
+}
+
+/**
+ * Gives one control a tooltip: what it does, whether it changes anything, and
+ * its shortcut. The text is the control's accessible description (a hidden
+ * element named by aria-describedby); TipLayer shows it on hover and focus.
+ */
+export function Tip({ text, binding, children }) {
+  const id = useId();
+  const child = React.Children.only(children);
+  const keys = binding ? formatBinding(binding, isMac()).join(" ") : "";
+  const describedBy = [child.props["aria-describedby"], id].filter(Boolean).join(" ");
+  return (
+    <>
+      {React.cloneElement(child, { "aria-describedby": describedBy, "data-tip": id })}
+      <span hidden id={id}>
+        {text}
+        {keys ? " Shortcut: " + keys + "." : ""}
+      </span>
+    </>
+  );
+}
+
+/**
+ * One floating tooltip for every Tip on the page: shown on hover and on
+ * keyboard focus, hidden on Escape, scroll and leave. It is visual only; the
+ * same words are already the control's description.
+ */
+export function TipLayer() {
+  const [tip, setTip] = useState(null);
+  const box = useRef(null);
+  useEffect(() => {
+    const host = document;
+    let current = null;
+    const show = (el) => {
+      const text = document.getElementById(el.getAttribute("data-tip"))?.textContent;
+      if (!text) return;
+      current = el;
+      const r = el.getBoundingClientRect();
+      setTip({ text, top: r.bottom, above: r.top, left: r.left, width: r.width });
+    };
+    const hide = () => {
+      current = null;
+      setTip(null);
+    };
+    const over = (event) => {
+      const el = event.target.closest?.("[data-tip]");
+      if (el && el !== current) show(el);
+    };
+    const out = (event) => {
+      if (!current || current.contains(event.relatedTarget)) return;
+      if (current === document.activeElement && current.matches(":focus-visible")) return;
+      hide();
+    };
+    const focus = (event) => {
+      const el = event.target.closest?.("[data-tip]");
+      el ? show(el) : hide();
+    };
+    const key = (event) => event.key === "Escape" && current && hide();
+    host.addEventListener("pointerover", over);
+    host.addEventListener("pointerout", out);
+    host.addEventListener("focusin", focus);
+    host.addEventListener("focusout", hide);
+    host.addEventListener("click", hide);
+    host.addEventListener("keydown", key);
+    window.addEventListener("scroll", hide, true);
+    return () => {
+      host.removeEventListener("pointerover", over);
+      host.removeEventListener("pointerout", out);
+      host.removeEventListener("focusin", focus);
+      host.removeEventListener("focusout", hide);
+      host.removeEventListener("click", hide);
+      host.removeEventListener("keydown", key);
+      window.removeEventListener("scroll", hide, true);
+    };
+  }, []);
+  // Below the control when it fits, otherwise above; always inside the window.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || !tip) return;
+    const { width, height } = el.getBoundingClientRect();
+    const left = Math.min(Math.max(8, tip.left + tip.width / 2 - width / 2), window.innerWidth - width - 8);
+    const top = tip.top + 4 + height > window.innerHeight - 8 ? tip.above - 4 - height : tip.top + 4;
+    el.style.left = left + "px";
+    el.style.top = top + "px";
+  }, [tip]);
+  if (!tip) return null;
+  return (
+    <div ref={box} className="tooltip tip-layer" aria-hidden="true">
+      {tip.text}
+    </div>
   );
 }
 

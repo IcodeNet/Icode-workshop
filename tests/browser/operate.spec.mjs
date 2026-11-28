@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { editorText, expectEditor, fillEditor } from "./editor.mjs";
+import { editorText, expectEditor, fillEditor, moreAction, moreControl } from "./editor.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { connect } from "node:net";
@@ -252,8 +252,8 @@ test("live reload updates a clean editor and flags conflicting unsaved edits", a
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /01 Approved/ }).click();
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
-  const editor = page.getByRole("textbox", { name: "Playground code editor" });
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "Your code editor" });
   await expectEditor(page).not.toBe("");
   const original = await editorText(page);
   // Wait until the live-reload stream is connected, then an external writer
@@ -287,15 +287,11 @@ test("launch editor spawns the configured editor and keeps the VS Code fallback"
   await rm(log, { force: true });
   await page.goto("/");
   await page.getByRole("button", { name: /01 Approved/ }).click();
-  await expect(page.getByLabel("Editor", { exact: true })).toHaveValue(
+  await expect(await moreControl(page, "Editor")).toHaveValue(
     "override",
   );
-  await expect(
-    page.getByRole("button", { name: "Open in VS Code" }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Open in editor", exact: true })
-    .click();
+  await expect(await moreAction(page, "Open in VS Code")).toBeVisible();
+  await (await moreAction(page, "Open in editor")).click();
   await expect(page.getByRole("status")).toContainText(
     "Opened index.mjs in Configured editor (node)",
   );
