@@ -164,7 +164,7 @@ export function useTheme(ui) {
   return { resolved, className, style };
 }
 export const THEME_LABELS = { system: "System", light: "Light", dark: "Dark", "high-contrast": "High contrast" };
-export const DENSITY_LABELS = { comfortable: "Comfortable", compact: "Compact (smaller spacing and controls)" };
+export const DENSITY_LABELS = { comfortable: "Comfortable", compact: "Compact" };
 export const nextTheme = (theme) => THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
 
 // ---------- shortcuts ----------
@@ -347,7 +347,7 @@ const CONNECTION_TEXT = { online: "Connected", offline: "Offline (browser); work
 export function ConnectionStatus({ state, onRetry }) {
   return (
     <span className="connection-status" data-state={state} aria-live="polite">
-      <button type="button" className="status-button tip-host" data-align="end" onClick={onRetry}>
+      <button type="button" className="status-button ghost tip-host" data-align="end" onClick={onRetry}>
         <span className="dot" aria-hidden="true" />
         <span className={state === "online" ? "tooltip tooltip-read" : "status-text"}>{CONNECTION_TEXT[state]}</span>
       </button>
