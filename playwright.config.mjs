@@ -1,4 +1,10 @@
 import { defineConfig } from "@playwright/test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+// The fixture server records its course folder here for the tests. One file
+// per run (workers and the server inherit the variable), so runs on the same
+// machine never read each other's course.
+process.env.ICODE_BROWSER_ROOT_FILE ??= join(tmpdir(), "icode-browser-root-" + process.pid + ".txt");
 export default defineConfig({
   testDir: "./tests/browser",
   workers: 1,

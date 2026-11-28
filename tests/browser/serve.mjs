@@ -259,7 +259,7 @@ for (const variant of ["problem", "solution"])
   await writeFile(join(root, "exercises", "40", variant, "index.mjs"), Array.from({ length: 160 }, (_, i) => `export const line${i + 1} = ${i + 1}; // ${variant} line ${i + 1}`).join("\n") + "\n");
 course.modules.push({ id: "layout", title: "Learner layout", steps: ["40"] });
 await writeFile(join(tmpdir(), "icode-browser-code-steps.json"), JSON.stringify(codeSteps));
-await writeFile(join(tmpdir(), "icode-browser-root.txt"), root);
+await writeFile((process.env.ICODE_BROWSER_ROOT_FILE || join(tmpdir(), "icode-browser-root.txt")), root);
 await writeFile(join(root, "course.json"), JSON.stringify(course));
 for (const variant of ["problem", "solution"]) {
   await writeFile(join(root, "exercises", "06", variant, "index.html"), hostileApp);
