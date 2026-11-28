@@ -5,6 +5,7 @@
 // one select component with the geometry of the buttons beside it.
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { expectEditor } from "./editor.mjs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -137,8 +138,9 @@ for (const viewport of VIEWPORTS) {
 
       // The editor scrolls inside the workbench without moving the pane.
       await page.getByRole("tab", { name: "Playground", exact: true }).click();
-      const editor = page.getByRole("textbox", { name: "Playground code editor" });
-      await expect(editor).toHaveValue(/line160/);
+      await expectEditor(page).toMatch(/line160/);
+      // CodeMirror scrolls its own scroller element.
+      const editor = page.locator(".code-editor .cm-scroller");
       await editor.evaluate((n) => n.scrollIntoView({ block: "center" }));
       await expect(editor).toBeInViewport({ ratio: 0.6 });
       const workbenchAt = await scrollTop(workbench);
