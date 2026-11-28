@@ -118,6 +118,43 @@ test("preferences API: validated partial UI updates persist; hostile bodies are 
   }
 });
 
+test("preferences API: the pane layout is stored per viewport class, validated, behind the same checks", { timeout: 60000 }, async () => {
+  const root = await nativeCourse();
+  const api = await start(root);
+  try {
+    const layout = { laptop: { steps: 0.2, lesson: 0.5, editor: 0.45, collapsed: ["output"] } };
+    const put = await api.call("/preferences", { method: "PUT", body: { ui: { layout } } });
+    assert.equal(put.status, 200, put.text);
+    assert.deepEqual(put.body.ui.layout, layout);
+    const wide = await api.call("/preferences", { method: "PUT", body: { ui: { layout: { ...layout, wide: { lesson: 0.35 } } } } });
+    assert.deepEqual(wide.body.ui.layout.wide, { lesson: 0.35 });
+    assert.deepEqual(wide.body.ui.layout.laptop, layout.laptop);
+    assert.deepEqual(JSON.parse(await readFile(prefsFile(root), "utf8")).ui.layout.laptop, layout.laptop);
+    const before = await readFile(prefsFile(root), "utf8");
+    for (const body of [
+      '{"ui":{"layout":{"laptop":{"lesson":5}}}}',
+      '{"ui":{"layout":{"laptop":{"collapsed":["<script>"]}}}}',
+      '{"ui":{"layout":{"tablet":{}}}}',
+      '{"ui":{"layout":{"laptop":{"lesson":"calc(100%)"}}}}',
+      '{"ui":{"layout":{"__proto__":{"laptop":{}}}}}',
+    ]) {
+      const response = await raw(api.port, "/api/preferences", { method: "PUT", body });
+      assert.equal(response.status, 400, body + " → " + response.data);
+    }
+    for (const headers of [{ origin: "http://evil.example" }, { "sec-fetch-site": "cross-site" }, { origin: "http://127.0.0.1:5173", "sec-fetch-site": "same-origin" }]) {
+      const response = await raw(api.port, "/api/preferences", { method: "PUT", headers, body: JSON.stringify({ ui: { layout: {} } }) });
+      assert.equal(response.status, 403, JSON.stringify(headers));
+    }
+    assert.equal(await readFile(prefsFile(root), "utf8"), before, "file unchanged by refused writes");
+    // Reset layout: an empty object clears every class.
+    const reset = await api.call("/preferences", { method: "PUT", body: { ui: { layout: {} } } });
+    assert.deepEqual(reset.body.ui.layout, {});
+  } finally {
+    await api.stop();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("preferences API keeps the origin, Sec-Fetch-Site, session-token and mutation-gate checks", { timeout: 60000 }, async () => {
   const root = await nativeCourse({
     hooks: { postSetPlayground: "slow" },

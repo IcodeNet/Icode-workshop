@@ -10,6 +10,8 @@ Everything here is UI-side apart from four small API routes (`/api/preferences` 
 |---|---|---|
 | `web/src/ux/preferences.js` | Preference schema, defaults and `validatePreferences` (shared by the server and the UI) | `ux.test.mjs`, `preferences.integration.test.mjs` |
 | `web/src/ux/shortcuts.js` | Command ids, default bindings, binding grammar, sequence matcher, conflict checks, display labels | `ux.test.mjs` |
+| `web/src/ux/layout.js` | Pane layout model: viewport classes, defaults, minimum sizes and `validateLayout` (shared by the server and the UI) | `ux.test.mjs`, `preferences.integration.test.mjs` |
+| `web/src/panes.jsx` | `usePaneLayout`, `Splitter`, `PaneRail`, `PaneControls` | `tests/browser/panes.spec.mjs` |
 | `web/src/ux/fuzzy.js` | Fuzzy matcher with match ranges (rendered as text, never HTML) | `ux.test.mjs` |
 | `web/src/ux/contrast.js` | WCAG 2.x relative luminance and contrast ratio | `ux.test.mjs` (checks every theme's token pairs in `styles.css`) |
 | `web/src/palette.jsx` | `CommandPalette`, `ShortcutsDialog`, `useFocusTrap` (no API client) | `tests/browser/ux.spec.mjs` (with axe) |
@@ -74,6 +76,21 @@ Everything here is UI-side apart from four small API routes (`/api/preferences` 
 - `public/robots.txt` disallows indexing: the workshop is a local application.
 - PNG output (most social crawlers want PNG) and a sitemap need a hosted, read-only workshop with public URLs. Both are planned with a deployed mode.
 
+## Panes and layout
+
+The lesson view has four panes: **Steps** (the course sidebar), **Lesson**, **Workbench** (the editor) and **Output** (the drawer under the editor). The page itself never scrolls; each pane scrolls on its own beneath the fixed header.
+
+![The lesson view at 1366×768 with Steps, Lesson and Workbench side by side](screenshots/panes-default.png)
+
+- **Splitters** sit between Steps and the content, between Lesson and Workbench, and between the editor and Output. Each is a focusable `role="separator"` with `aria-orientation`, `aria-controls`, `aria-valuenow`, `aria-valuemin` and `aria-valuemax` (percentages of the space it divides). Drag with a mouse, pen or finger (pointer events). Arrow keys move 16 px, Shift+arrow 64 px, Home and End go to the limits, Enter collapses or restores the pane, and a double-click resets the default size.
+- **Minimum sizes:** Steps 180–400 px, Lesson 320 px, Workbench 420 px, editor 160 px. CSS `clamp()` holds them at any window size and interface zoom, so a stored size never squeezes a pane below its minimum.
+- **Collapse and expand:** every pane header has a collapse control (the output drawer's sits beside its tabs). A collapsed pane leaves a rail; one click restores it. Lesson and Workbench are never both collapsed. A collapsed output drawer keeps its tabs: choosing a tab, running the tests or a "Show …" panel command opens it.
+- **Maximise:** Lesson, Workbench or Output fills the lesson view with the pane's maximise button, `Ctrl/Cmd+Shift+M` (the pane with focus, or the workbench) or the palette. The same button, the shortcut or Escape restores the layout. Maximising applies to the lesson view only and lasts for the session.
+- **Palette and shortcuts** (group "Layout", all remappable): collapse or expand each pane (`Ctrl/Cmd+B` for Steps, `Ctrl/Cmd+J` for Output), maximise each pane, maximise the focused pane, and "Reset layout to the defaults for this screen size".
+- **Saved layouts:** the `layout` preference holds one entry per viewport class, `narrow` (under 900 px), `laptop` (900–1499 px) and `wide` (1500 px and up): `steps`, `lesson` and `editor` fractions and the `collapsed` panes. Fractions survive window resizes. It is stored with the other preferences (`.workshop/preferences.json` and the local mirror) through `PUT /api/preferences`, so it goes through the same Host, Origin, `Sec-Fetch-Site`, session-token and mutation-gate checks. `validateLayout` accepts only the three classes, the four pane names and fractions within fixed ranges; anything else is refused with a 400, and a bad stored entry falls back to the defaults for its class. "Reset layout" removes the entry for the current class.
+- **Laptop screens:** a 1366 px laptop at 125% browser zoom gives about 1093 px. That is the `laptop` class: Steps, Lesson and Workbench stay side by side with the output drawer under the editor, and Steps or Output collapse when more room is needed.
+- **Narrow screens** (under 900 px): Lesson and Workbench stack, each still scrolling on its own, with a horizontal splitter between them. Steps is collapsed to a rail and opens over the content; choosing a step closes it. Only screens shorter than 480 px fall back to a single scrolling page.
+
 ## Scroll restoration
 
 - Changing view (step or course page) starts at the top. The window scroll position is saved per view (step id plus course page) in `sessionStorage` when the learner leaves a view, and restored after the view has rendered. Returning to a lesson puts the learner where they were. Heading links and deep links win over the stored position. The "Restore scroll positions" preference turns it off. Positions are numbers, capped at 200 entries.
@@ -90,6 +107,7 @@ Everything here is UI-side apart from four small API routes (`/api/preferences` 
 
 - `packages/web/ux.test.mjs` (also on macOS and Windows in CI): preference schema including hostile input (CSS/HTML injection strings, `__proto__`/`constructor` keys, wrong types, oversize), per-key salvage of stored values, binding grammar, matcher, conflicts and reserved keys, fuzzy ranking, WCAG contrast of every theme token pair, OG escaping, and the palette's no-`fetch` rule.
 - `packages/web/preferences.integration.test.mjs`: the real server; validated partial writes, 400 without side effects for 13 hostile bodies, tampered files salvaged, 403 for foreign Origin/Host/`Sec-Fetch-Site` and for the UI origin without (or with a wrong) session token, 409 under the mutation gate, health, git-based warnings and the escaped OG SVG.
+- `tests/browser/panes.spec.mjs`: at 1366×768, 1366×768 at 125% zoom and 1440×900, splitters with mouse, touch and keyboard (limits, Enter, double-click reset), collapse and restore of every pane by header, rail, palette and shortcut, maximise and restore by button, Escape, shortcut and palette, layouts saved per viewport class across reloads, Reset layout, no page scroll, and axe in every theme with resized, collapsed and maximised panes; the stacked layout at 640 px.
 - `tests/browser/ux.spec.mjs` (14 tests): keyboard-only palette journey with ARIA and focus trap/restore; crafted titles and file names (`<img onerror>`, `<script>`, `<svg onload>`) shown as text with no script run; palette and `s p` cannot skip `window.confirm`, and a destructive course action from the palette still needs the typed word (the palette cannot be opened over the confirmation); shortcuts dialog, sequences, typing guard, Diff `?`, remapping with conflict/reserved errors and persistence; themes with Shiki and Mermaid following, system/contrast media, fonts, zoom and motion; hostile `localStorage` and API preferences; server-down banner and retry; warning banner; scroll restoration; offline OG and robots; axe in three themes and with reduced motion.
 - The axe checks wait for the workbench's entrance animation to finish, because faded text during the animation would count as low contrast. The Mermaid source fallback does not scroll, so it is not a non-focusable scroll region.
 

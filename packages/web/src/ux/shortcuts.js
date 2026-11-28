@@ -34,6 +34,16 @@ export const COMMANDS = [
   { id: "playground.previous", label: "Copy the previous step's playground", group: "Editor", keys: [] },
   { id: "playground.migrate", label: "Migrate edits from the previous step", group: "Editor", keys: [] },
   { id: "lesson.complete", label: "Mark this step complete or incomplete", group: "Editor", keys: [] },
+  // Layout
+  { id: "pane.steps", label: "Collapse or expand the steps pane", group: "Layout", keys: ["mod+b"] },
+  { id: "pane.lesson", label: "Collapse or expand the lesson pane", group: "Layout", keys: [] },
+  { id: "pane.workbench", label: "Collapse or expand the workbench", group: "Layout", keys: [] },
+  { id: "pane.output", label: "Collapse or expand the output drawer", group: "Layout", keys: ["mod+j"] },
+  { id: "pane.maximise", label: "Maximise the focused pane, or restore the layout", group: "Layout", keys: ["mod+shift+m"] },
+  { id: "pane.maximise.lesson", label: "Maximise the lesson pane", group: "Layout", keys: [] },
+  { id: "pane.maximise.workbench", label: "Maximise the workbench", group: "Layout", keys: [] },
+  { id: "pane.maximise.output", label: "Maximise the output drawer", group: "Layout", keys: [] },
+  { id: "layout.reset", label: "Reset layout to the defaults for this screen size", group: "Layout", keys: [] },
   // Panels
   { id: "panel.preview", label: "Show the preview panel", group: "Panels", keys: [] },
   { id: "panel.console", label: "Show the console", group: "Panels", keys: [] },

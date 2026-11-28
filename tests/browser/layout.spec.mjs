@@ -6,9 +6,6 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { expectEditor } from "./editor.mjs";
-import { readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 const UI = "http://127.0.0.1:5173";
 const VIEWPORTS = [
@@ -16,7 +13,6 @@ const VIEWPORTS = [
   { width: 1440, height: 900 },
 ];
 const THEMES = ["dark", "light", "high-contrast"];
-const courseRoot = () => readFile(join(tmpdir(), "icode-browser-root.txt"), "utf8");
 
 async function openStep(page, label) {
   await page.getByRole("button", { name: label }).first().click();
@@ -33,7 +29,7 @@ async function putPreferences(page, ui) {
     throw new Error("could not store preferences");
   }, ui);
 }
-const DEFAULT_UI = { theme: "dark", uiScale: 100, editorFont: "system-mono", editorFontSize: 12, motion: "system", restoreScroll: true, dismissedWarnings: [], shortcuts: {} };
+const DEFAULT_UI = { theme: "dark", uiScale: 100, editorFont: "system-mono", editorFontSize: 12, motion: "system", restoreScroll: true, dismissedWarnings: [], shortcuts: {}, layout: {} };
 async function resetPreferences(page) {
   await page.evaluate(() => {
     localStorage.removeItem("icode:preferences");
@@ -200,8 +196,6 @@ for (const viewport of VIEWPORTS) {
     });
 
     test(`the header keeps its place while panes scroll, and stacked banners push the panes down (${size})`, async ({ page }) => {
-      const root = await courseRoot();
-      const flag = join(root, ".icode-deployed");
       await page.goto("/");
       await openStep(page, /40 Pane layout/);
       const header = page.locator(".app-header");
@@ -211,13 +205,14 @@ for (const viewport of VIEWPORTS) {
       expect(plain.header.top).toBe(0);
       expect(plain.shell.top).toBe(plain.header.bottom);
       try {
-        await writeFile(flag, "1");
+        // The cost banner comes straight from the indicators answer: no
+        // waiting for the server to notice a file.
+        await page.route("**/api/indicators", (route) =>
+          route.fulfill({ json: { indicators: [{ path: ".icode-deployed", level: "danger", message: "Demo resources are running and incur cost." }] } }),
+        );
         const cost = page.getByRole("region", { name: "Course status" });
-        // The server reads indicator files at most every few seconds.
-        await expect(async () => {
-          await page.reload();
-          await expect(cost).toContainText("Demo resources are running and incur cost.", { timeout: 3000 });
-        }).toPass({ timeout: 30000 });
+        await page.reload();
+        await expect(cost).toContainText("Demo resources are running and incur cost.");
         await openStep(page, /40 Pane layout/);
         // A second banner stacks under the first.
         await page.route("**/api/health", (route) => route.abort());
@@ -263,7 +258,7 @@ for (const viewport of VIEWPORTS) {
         expect((await box(header)).height).toBeLessThan(stacked.header.height);
       } finally {
         await page.unroute("**/api/health").catch(() => {});
-        await rm(flag, { force: true });
+        await page.unroute("**/api/indicators").catch(() => {});
       }
       await page.reload();
       await expect(page.getByRole("region", { name: "Course status" })).toHaveCount(0);
@@ -776,8 +771,23 @@ test("text wraps without a lone last word: body text is pretty, headings and sum
   expect(await summary.evaluate((n) => getComputedStyle(n).maxWidth)).toBe("none");
 });
 
-test("small screens keep one scrolling page: the header is not fixed where space is short", async ({ page }) => {
+test("small screens do not scroll the page: the lesson and the workbench stack and each scroll on its own", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Expand steps", exact: true }).click();
+  await openStep(page, /40 Pane layout/);
+  await expectPageFixed(page);
+  for (const name of ["lesson", "workbench"]) {
+    const region = pane(page, name);
+    expect(await region.evaluate((n) => getComputedStyle(n).overflowY), name).toBe("auto");
+    expect(await region.evaluate((n) => n.scrollHeight > n.clientHeight), name + " has more than fits").toBe(true);
+  }
+  const [lesson, work] = [await box(page.locator("#pane-lesson")), await box(page.locator("#pane-workbench"))];
+  expect(lesson.bottom).toBeLessThanOrEqual(work.top);
+});
+
+test("short screens keep one scrolling page: the header is not fixed where height is short", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 440 });
   await page.goto("/");
   await openStep(page, /40 Pane layout/);
   expect(await page.evaluate(() => [document.documentElement.scrollHeight > innerHeight, document.documentElement.scrollWidth <= innerWidth])).toEqual([true, true]);

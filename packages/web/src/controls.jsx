@@ -12,6 +12,11 @@ const ICONS = {
   keyboard: "M3 4h10a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 13 12H3a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 3 4z M4.25 6.75h.01 M6.75 6.75h.01 M9.25 6.75h.01 M11.75 6.75h.01 M4.25 9.25h.01 M11.75 9.25h.01 M6.5 9.25h3",
   sections: "M2.5 4h.01 M5.5 4h8 M2.5 8h.01 M5.5 8h8 M2.5 12h.01 M5.5 12h8",
   expand: "M4 6l4 4 4-4",
+  "chevron-left": "M10 4L6 8l4 4",
+  "chevron-right": "M6 4l4 4-4 4",
+  "chevron-up": "M4 10l4-4 4 4",
+  maximise: "M3 6.5V3h3.5 M9.5 3H13v3.5 M13 9.5V13H9.5 M6.5 13H3V9.5",
+  restore: "M6.5 3v3.5H3 M13 6.5H9.5V3 M9.5 13V9.5H13 M3 9.5h3.5V13",
 };
 export function Icon({ name }) {
   return (
