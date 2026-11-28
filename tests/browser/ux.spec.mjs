@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const courseRoot = () => readFile(join(tmpdir(), "icode-browser-root.txt"), "utf8");
+const courseRoot = () => readFile((process.env.ICODE_BROWSER_ROOT_FILE || join(tmpdir(), "icode-browser-root.txt")), "utf8");
 function guard(page) {
   const problems = [];
   page.on("pageerror", (e) => problems.push("pageerror: " + e.message));
@@ -438,7 +438,10 @@ test("warning banner when course exercise files change; dismiss and don't-warn-a
   await page.goto("/");
   try {
     await writeFile(stray, "edited in the wrong folder\n");
-    await page.waitForTimeout(2200); // server-side cache
+    // Wait for the server to report the change (it caches the scan briefly),
+    // then let the page check again.
+    const listed = () => page.evaluate(async () => JSON.stringify(await (await fetch("/api/warnings", { cache: "no-store" })).json()).includes("stray-edit.txt"));
+    await expect.poll(listed, { timeout: 0 }).toBe(true);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     const banner = page.getByRole("region", { name: /Warning: Files in the course’s exercises folder changed|Warning: Files in the course's exercises folder changed/ });
     await expect(banner).toBeVisible({ timeout: 15000 });
@@ -451,9 +454,12 @@ test("warning banner when course exercise files change; dismiss and don't-warn-a
     await banner.getByRole("button", { name: "Don’t warn me again" }).click();
     await expect(banner).toHaveCount(0);
     await saved;
+    // After a reload the warnings have answered and rendered: still no banner.
+    const answered = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/warnings", { timeout: 0 });
     await page.reload();
+    await answered;
     await expect(page.getByRole("button", { name: /01 Approved/ })).toBeVisible();
-    await page.waitForTimeout(500);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     await expect(banner).toHaveCount(0);
     await page.getByRole("button", { name: "Preferences", exact: true }).click();
     await page.getByLabel("Warn when files in the course’s exercises folder change").check();
