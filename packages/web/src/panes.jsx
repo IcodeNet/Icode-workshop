@@ -288,8 +288,13 @@ export function PaneControls({ pane, panes, bindings, maximisable = true, collap
 
 /** Fractions of a container that keep each side at its minimum size. */
 export const LIMITS = {
-  steps: (w) => [MIN.steps / w, Math.max(MIN.steps, Math.min(MIN.stepsMax, w - 760)) / w],
-  lesson: (gap) => (w) => [MIN.lesson / (w - gap), Math.max(MIN.lesson, w - gap - MIN.workbench) / (w - gap)],
+  // The shell holds Steps, its 8 px splitter, the content padding (40 px), the
+  // lesson, the 12 px lesson splitter and the workbench.
+  steps: (w) => [MIN.steps / w, Math.max(MIN.steps, Math.min(MIN.stepsMax, w - 8 - 40 - MIN.lesson - 12 - MIN.workbench)) / w],
+  lesson: (gap) => (w) => {
+    const min = Math.max(0, Math.min(MIN.lesson, w - gap - MIN.workbench));
+    return [min / (w - gap), Math.max(min, w - gap - MIN.workbench) / (w - gap)];
+  },
   stacked: (gap) => (h) => [MIN.stackedLesson / (h - gap), Math.max(MIN.stackedLesson, h - gap - MIN.stackedWork) / (h - gap)],
   // The workbench pane scrolls, so the editor may take nearly all of its height.
   editor: (h) => [Math.min(1, MIN.editor / h), Math.max(MIN.editor, h - 48) / h],

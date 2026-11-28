@@ -305,6 +305,20 @@ for (const config of CONFIGS) {
       await page.getByRole("button", { name: "Maximise workbench", exact: true }).click();
       await expect(p.lesson).toBeHidden();
       await expect(p.output).toBeVisible();
+      // Escape inside the editor belongs to the editor: the pane stays maximised.
+      // Escape anywhere else restores the layout.
+      await page.getByRole("tab", { name: "Playground", exact: true }).click();
+      const code = page.getByRole("textbox", { name: "Playground code editor" });
+      await code.focus();
+      await page.keyboard.press("Escape");
+      await expect(code).toBeFocused();
+      await expect(p.lesson).toBeHidden();
+      await expect(page.getByRole("button", { name: "Restore layout", exact: true })).toBeVisible();
+      await page.getByRole("tab", { name: "Console", exact: true }).focus();
+      await page.keyboard.press("Escape");
+      await expect(p.lesson).toBeVisible();
+      await page.getByRole("button", { name: "Maximise workbench", exact: true }).click();
+      await expect(p.lesson).toBeHidden();
       // The output drawer collapses and expands inside a maximised workbench.
       await page.getByRole("button", { name: "Collapse output", exact: true }).click();
       await expect(p.notice).toBeHidden();
@@ -417,6 +431,39 @@ for (const config of CONFIGS) {
       });
   });
 }
+
+test.describe("steps at its widest leaves the workbench its minimum", () => {
+  test.use({ viewport: { width: 1093, height: 614 }, deviceScaleFactor: 1.25 });
+
+  test("at 1093 px and other laptop widths, steps and lesson at their limits never squeeze the workbench below 420 px", async ({ page }) => {
+    await start(page);
+    const s = separators(page);
+    const p = panes(page);
+    for (const width of [1093, 900, 960, 1000, 1200, 1499]) {
+      await page.setViewportSize({ width, height: 614 });
+      for (const [sep, key] of [[s.steps, "End"], [s.lesson, "Home"], [s.steps, "End"]]) {
+        await sep.focus();
+        await page.keyboard.press(key);
+      }
+      // Dragging far past the end stops at the same limit.
+      await drag(page, s.steps, 3000, 0);
+      await expect.poll(async () => Math.round((await rect(p.workbench)).width), String(width)).toBeGreaterThanOrEqual(420);
+      const [steps, lesson, work] = [await rect(p.steps), await rect(p.lesson), await rect(p.workbench)];
+      expect(Math.round(steps.width), width + " steps").toBeGreaterThanOrEqual(180);
+      expect(work.right, width + " workbench inside the window").toBeLessThanOrEqual(width);
+      // The lesson keeps 320 px wherever there is room for it beside the steps minimum.
+      if (width >= 980) expect(Math.round(lesson.width), width + " lesson").toBeGreaterThanOrEqual(320);
+      await expectPageFixed(page);
+    }
+    // At 1093 px the steps maximum is what the other minimums leave.
+    await page.setViewportSize({ width: 1093, height: 614 });
+    await s.steps.focus();
+    await page.keyboard.press("End");
+    await expect.poll(async () => Math.round((await rect(p.steps)).width)).toBeGreaterThanOrEqual(1093 - 800 - 4);
+    expect(Math.round((await rect(p.steps)).width)).toBeLessThanOrEqual(1093 - 800);
+    expect(Math.round((await rect(p.workbench)).width)).toBeGreaterThanOrEqual(420);
+  });
+});
 
 test.describe("narrow screens", () => {
   test.use({ viewport: { width: 640, height: 700 } });
