@@ -281,6 +281,7 @@ test("diffs support other lessons and transcript remains alongside the workspace
   );
   await page.getByRole("tab", { name: "Compare", exact: true }).click();
   await page.getByLabel("Compare left version").selectOption("problem");
+  await page.getByText("Other steps", { exact: true }).click();
   await page.getByLabel("Compare right step").selectOption("01");
   await expect(
     page.getByRole("region", { name: "Diff of index.mjs" }),

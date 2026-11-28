@@ -73,6 +73,7 @@ test("rich diff: deep links, lesson links, keyboard shortcuts, whitespace and sy
   await expect(page.locator(".diff-file.focused")).toHaveCount(1);
   await page.keyboard.press("n");
   await expect(page.locator('[data-hunk][aria-current="true"]')).toHaveCount(1);
+  await expect(page.getByLabel("Compare left version")).toBeEnabled();
   await page.getByLabel("Compare left version").focus();
   await page.keyboard.press("u");
   await expect(file.locator("table.diff-table.split")).toBeVisible();

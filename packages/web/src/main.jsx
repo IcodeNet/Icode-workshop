@@ -1610,7 +1610,7 @@ function App() {
                             label="More actions"
                             tip="More actions for this view: files, resets, the previous step and editors."
                             aria-expanded={menuOpen}
-                            aria-controls="workbench-menu"
+                            aria-controls={menuOpen ? "workbench-menu" : undefined}
                             onClick={() => setMenuOpen((open) => !open)}
                           />
                           {menuOpen && (
@@ -1738,7 +1738,7 @@ function App() {
                     </div>
                     <div className="editor-footer">
                       <span>
-                        {tab === "playground" ? (dirty ? "Edited · not saved yet" : "Saved") : "Read-only"}
+                        {tab === "playground" ? (dirty ? "Unsaved changes" : "Saved") : "Read-only"}
                       </span>
                       <span>{exercise.runtime}</span>
                     </div>

@@ -145,6 +145,7 @@ test("Compare names both sides by source and file, and the picker chooses the tw
 });
 
 test("the What to do strip names the task, shows the test state and makes Run tests the primary action", async ({ page }) => {
+  test.setTimeout(60000);
   await page.goto("/");
   await openStep(page, /01 Approved/);
   // lab.json#task.

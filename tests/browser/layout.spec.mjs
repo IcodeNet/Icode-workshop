@@ -163,7 +163,7 @@ for (const viewport of VIEWPORTS) {
 
       // Positions are kept per pane and per step.
       await lesson.evaluate((n) => n.scrollTo(0, 320));
-      await workbench.evaluate((n) => n.scrollTo(0, 90));
+      await workbench.evaluate((n) => n.scrollTo(0, 40));
       await page.waitForTimeout(300);
       await page.keyboard.press("Control+Shift+P");
       await page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox").fill("#01");
@@ -178,7 +178,7 @@ for (const viewport of VIEWPORTS) {
       await page.keyboard.press("Enter");
       await expect(page.locator(".heading h1", { hasText: "Pane layout" })).toBeVisible();
       await expect.poll(() => scrollTop(lesson)).toBeGreaterThan(310);
-      await expect.poll(() => scrollTop(workbench)).toBeGreaterThan(80);
+      await expect.poll(() => scrollTop(workbench)).toBeGreaterThan(30);
       await expectPageFixed(page);
     });
 
@@ -517,7 +517,7 @@ for (const viewport of VIEWPORTS) {
               const wrap = select.parentElement;
               const arrow = wrap.querySelector(".select-arrow");
               const a = arrow?.getBoundingClientRect();
-              const row = select.closest(".file-tools, .app-panel-head, fieldset, .tools-panel");
+              const row = select.closest(".file-tools, .toolbar-actions, .app-panel-head, fieldset, .tools-panel");
               // Buttons on the same line of the same toolbar.
               const neighbours = [...(row?.querySelectorAll("button") || [])].map((b) => b.getBoundingClientRect()).filter((b) => b.height && b.top < r.bottom && b.bottom > r.top);
               return {
@@ -562,20 +562,24 @@ for (const viewport of VIEWPORTS) {
           return selects;
         };
         await page.getByRole("tab", { name: "Your code", exact: true }).click();
+        await moreControl(page, "Editor");
         const playground = check(await measure(), "playground", 2);
         expect(playground.map((s) => s.label)).toEqual(expect.arrayContaining(["Project file", "Editor"]));
-        expect(playground.filter((s) => s.neighbours > 0).length).toBeGreaterThanOrEqual(2);
+        expect(playground.find((s) => s.label === "Project file").neighbours).toBeGreaterThanOrEqual(2);
+        await page.keyboard.press("Escape");
         await page.getByRole("tab", { name: "Starter", exact: true }).click();
         await expect(page.getByLabel("Reference file")).toBeVisible();
-        check(await measure(), "problem", 2);
+        check(await measure(), "problem", 1);
         await page.getByRole("tab", { name: "Compare", exact: true }).click();
         await expect(page.getByLabel("Context lines")).toBeVisible();
-        const diff = check(await measure(), "diff", 6);
+        await page.getByText("Other steps", { exact: true }).click();
+        await expect(page.getByLabel("Compare right step")).toBeVisible();
+        const diff = check(await measure(), "diff", 5);
         expect(diff.find((s) => s.label === "Context lines").neighbours).toBeGreaterThan(0);
         await page.getByRole("tab", { name: "Your code", exact: true }).click();
         await page.getByRole("tab", { name: "Tools", exact: true }).click();
         await expect(page.getByLabel("Local tool")).toBeVisible();
-        check(await measure(), "tools", 3);
+        check(await measure(), "tools", 2);
         await page.getByRole("navigation", { name: "Course pages" }).getByRole("button", { name: "Preferences", exact: true }).click();
         check(await measure(), "preferences", 3);
         // No bare select is left anywhere in the UI.

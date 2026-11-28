@@ -1,5 +1,5 @@
 // Workbench code: highlighted read-only views (Problem, Solution, Diff), the
-// CodeMirror Playground editor (typing, Save, Run tests, Reset, undo, search,
+// CodeMirror editor for Your code (typing, Save, Run tests, Reset, undo, search,
 // soft wrap, keyboard focus) and the large-file fallback, with axe in every
 // theme. Step 09 carries one file per language (tests/browser/serve.mjs).
 import { test, expect } from "@playwright/test";
@@ -83,7 +83,7 @@ test("large files fall back to plain text in read-only views and the editor", as
   expect(await page.locator(".code-editor [class*='tok-']").count()).toBe(0);
 });
 
-test("Playground editor: highlighting, typing, undo, search, soft wrap, Save, Run tests and Reset", async ({ page }) => {
+test("Your code editor: highlighting, typing, undo, search, soft wrap, Save, Run tests and Reset", async ({ page }) => {
   await openStep09(page);
   await openPlaygroundFile(page, "sample.ts");
   await expect(page.locator(".code-editor")).toHaveAttribute("data-language", "TypeScript");
@@ -172,13 +172,14 @@ for (const theme of ["dark", "light", "high-contrast"])
 test("the editor and its languages load only when needed", async ({ page }) => {
   const scripts = [];
   page.on("request", (r) => r.resourceType() === "script" && scripts.push(r.url()));
-  await openStep09(page);
-  await page.getByRole("tab", { name: "Starter", exact: true }).click();
-  await expect(page.locator("pre.code.highlighted")).toHaveAttribute("data-language", /./);
-  expect(scripts.filter((u) => /code-editor|codemirror|lezer|language-data/i.test(u)), "nothing of the editor before the Playground opens").toEqual([]);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /^09 Code samples/ }).first()).toBeVisible();
+  expect(scripts.filter((u) => /code-editor|codemirror|lezer|language-data/i.test(u)), "nothing of the editor before a step opens").toEqual([]);
+  await page.getByRole("button", { name: /^09 Code samples/ }).first().click();
+  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
   await openPlaygroundFile(page, "sample.ts");
   await expect(page.locator(".code-editor .tok-keyword").first()).toBeVisible();
-  expect(scripts.some((u) => /code-editor/.test(u)), "the editor module loads with the Playground").toBe(true);
+  expect(scripts.some((u) => /code-editor/.test(u)), "the editor module loads with Your code").toBe(true);
   // A language loads when a file of that language first opens, and only then.
   let before = scripts.length;
   await page.getByLabel("Project file").selectOption("sample.py");
