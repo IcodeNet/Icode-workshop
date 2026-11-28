@@ -35,11 +35,14 @@ test("preferences: defaults, valid partial updates and full validation", () => {
     editorFont: "consolas",
     editorFontSize: 18,
     motion: "reduce",
+    density: "compact",
     restoreScroll: false,
     dismissedWarnings: ["exercises-changed", "exercises-changed"],
     shortcuts: { "palette.open": "mod+p", "nav.next": "j j", "theme.cycle": "" },
   });
   assert.equal(full.theme, "high-contrast");
+  assert.equal(full.density, "compact");
+  assert.equal(DEFAULT_UI.density, "comfortable");
   assert.deepEqual(full.dismissedWarnings, ["exercises-changed"]);
   assert.equal(full.shortcuts["nav.next"], "j j");
 });
@@ -59,6 +62,8 @@ test("preferences: hostile input is refused (injection, prototype keys, types, s
     { editorFontSize: 1000 },
     { restoreScroll: "true" },
     { motion: "fast" },
+    { density: "tiny" },
+    { density: "compact; zoom: 9" },
     { dismissedWarnings: ["../../etc/passwd"] },
     { dismissedWarnings: "exercises-changed" },
     { shortcuts: { "palette.open": "<script>" } },
@@ -236,13 +241,15 @@ function tokens(css, selector) {
   return found;
 }
 test("theme: WCAG AA contrast for every theme's text, links, focus and borders", async () => {
-  const css = await read("./src/styles.css");
+  // Focus and control-state colours live with the design tokens.
+  const css = (await read("./src/tokens.css")) + "\n" + (await read("./src/styles.css"));
   const dark = tokens(css, ".app");
   const themes = { dark, light: { ...dark, ...tokens(css, ".app.theme-light") }, hc: { ...dark, ...tokens(css, ".app.theme-hc") } };
   const textPairs = [
     ["ink", "bg"], ["soft", "bg"], ["muted", "bg"], ["ink", "panel"], ["soft", "panel"], ["control-ink", "panel"], ["control-ink", "panel-2"],
     ["accent", "bg"], ["accent-ink", "panel-2"], ["link", "bg"], ["on-accent", "accent"], ["ink", "wall"], ["soft", "wall"],
     ["danger-ink", "bg"], ["success", "bg"], ["add-ink", "bg"], ["del-ink", "bg"], ["accent", "panel"], ["soft", "panel-2"],
+    ["control-ink", "control-hover-bg"], ["control-ink", "control-active-bg"], ["on-accent", "accent-hover"],
   ];
   const uiPairs = [["focus", "bg"], ["focus", "panel"], ["control-border", "bg"], ["accent", "bg"], ["warning", "bg"], ["danger", "bg"], ["info", "bg"]];
   for (const [name, t] of Object.entries(themes)) {
