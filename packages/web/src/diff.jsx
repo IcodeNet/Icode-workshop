@@ -3,7 +3,7 @@
 // deep links, keyboard shortcuts and per-file sync into a playground.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { TokenLine, lineTokens, useTokens } from "./highlighted.jsx";
-import { Select } from "./controls.jsx";
+import { Button, Select } from "./controls.jsx";
 
 const request = async (path, options) => {
   const response = await fetch("/api" + path, {
@@ -347,7 +347,7 @@ export function DiffView({ catalog, selected, initial, dirty, busy, onOpenFile, 
             <option value="all">Whole file</option>
           </Select>
         </label>
-        <button onClick={load} disabled={loading}>Refresh diff</button>
+        <Button onClick={load} loading={loading}>Refresh diff</Button>
         <button onClick={copyLink}>Copy link</button>
         <button aria-expanded={help} onClick={() => setHelp((h) => !h)}>Shortcuts</button>
       </div>

@@ -1,0 +1,127 @@
+/* Design tokens: the one place for type, spacing, radii, borders, elevation,
+   motion, control sizes and focus colours. Component stylesheets use these
+   custom properties instead of raw lengths (styles-audit.test.mjs checks this).
+
+   Density: "comfortable" is the default; ".density-compact" on the app keeps
+   the same token names with smaller steps. Code text follows the editor font
+   size preference and never changes with density. */
+:root,
+.app {
+  /* Type: one scale of six steps, three weights. */
+  --font-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-xs: 11px; /* eyebrows, badges, keyboard chips */
+  --leading-xs: 16px;
+  --text-sm: 12px; /* metadata, hints, status text */
+  --leading-sm: 16px;
+  --text-ui: 13px; /* every control: buttons, selects, tabs, inputs, rows */
+  --leading-ui: 20px;
+  --text-body: 15px; /* lesson prose, question prompts */
+  --leading-body: 24px;
+  --text-lg: 18px; /* lesson h2 */
+  --leading-lg: 24px;
+  --text-xl: 20px; /* page and step titles */
+  --leading-xl: 28px;
+  --weight-regular: 400;
+  --weight-medium: 600;
+  --weight-bold: 700;
+
+  /* Spacing: a 4 px grid. */
+  --space-0: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 40px;
+
+  /* Radii: controls, panels, pills. */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-pill: 999px;
+
+  /* Borders. */
+  --border-width: 1px;
+  --border-strong-width: 2px;
+
+  /* Elevation. */
+  --elevation-1: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --elevation-2: 0 6px 20px rgba(0, 0, 0, 0.35);
+  --elevation-3: 0 20px 60px rgba(0, 0, 0, 0.5);
+
+  /* Motion. Reduced-motion rules set these to 0ms. */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 800ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Controls. */
+  --control-h: 32px;
+  --control-h-compact: 28px;
+  --control-h-small: 24px;
+  --control-pad: var(--space-3);
+
+  /* Page layout. */
+  --page-header-gap: var(--space-5);
+  --pane-pad: var(--space-4);
+}
+
+.app.density-compact {
+  --text-body: 14px;
+  --leading-body: 22px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --control-h: 28px;
+  --control-pad: var(--space-2);
+  --page-header-gap: var(--space-5);
+}
+
+/* The interface text size; lesson prose sets --text-body. */
+.app {
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+}
+
+/* Focus ring and control-state colours per theme. Every pair meets WCAG AA
+   against the surfaces it sits on (checked with axe in every theme). */
+.app {
+  --focus: #7dd3fc;
+  --control-hover-bg: #273449;
+  --control-active-bg: #334155;
+  --accent-hover: #fed7aa;
+  --danger-hover-bg: rgba(248, 113, 113, 0.2);
+}
+.app.theme-light {
+  --focus: #1d4ed8;
+  --control-hover-bg: #dbe4ee;
+  --control-active-bg: #cbd5e1;
+  --accent-hover: #7c2d12;
+  --danger-hover-bg: rgba(185, 28, 28, 0.1);
+  --elevation-1: 0 1px 2px rgba(15, 23, 42, 0.12);
+  --elevation-2: 0 6px 20px rgba(15, 23, 42, 0.16);
+  --elevation-3: 0 20px 50px rgba(15, 23, 42, 0.2);
+}
+.app.theme-hc {
+  --focus: #00e5ff;
+  --control-hover-bg: #1a1a1a;
+  --control-active-bg: #333333;
+  --accent-hover: #ffffff;
+  --danger-hover-bg: #1a0000;
+  --elevation-1: none;
+  --elevation-2: none;
+  --elevation-3: none;
+}
+.app.motion-reduce {
+  --duration-fast: 0ms;
+  --duration-base: 0ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app:not(.motion-allow) {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+  }
+}

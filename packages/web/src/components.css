@@ -1,0 +1,224 @@
+/* Base components on the design tokens (tokens.css): Button, Badge, Card and
+   PageHeader. The Select lives with the other controls in styles.css. */
+
+/* ---------- Button ----------
+   Every <button> is a Button. Secondary is the default; .primary, .ghost,
+   .danger and .icon-button pick the other variants, and .compact the
+   28 px size. Rows, tabs, tree items and inline links are their own
+   components and are left out here. The selector has the weight of a type
+   selector, so a component class always wins. */
+:where(.app) button:not(:where(.tab, .exercise, .link-button, .toc-toggle, .copy-code, .diff-toggle, .touched-open, .pane-rail, .status-button, .review-list button, .project-tree button, .check-question button)) {
+  --btn-bg: var(--panel);
+  --btn-ink: var(--control-ink);
+  --btn-border: var(--control-border);
+  --btn-hover-bg: var(--control-hover-bg);
+  --btn-hover-border: var(--control-ink);
+  --btn-active-bg: var(--control-active-bg);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  min-height: var(--control-h);
+  margin: 0;
+  padding: 0 var(--control-pad);
+  font-family: inherit;
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+  font-weight: var(--weight-regular);
+  color: var(--btn-ink);
+  background: var(--btn-bg);
+  border: var(--border-width) solid var(--btn-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+:where(.app) button:not(:where(.tab, .exercise, .link-button, .toc-toggle, .copy-code, .diff-toggle, .touched-open, .pane-rail, .status-button, .review-list button, .project-tree button, .check-question button)):hover:not(:disabled) {
+  background: var(--btn-hover-bg);
+  border-color: var(--btn-hover-border);
+}
+:where(.app) button:not(:where(.tab, .exercise, .link-button, .toc-toggle, .copy-code, .diff-toggle, .touched-open, .pane-rail, .status-button, .review-list button, .project-tree button, .check-question button)):active:not(:disabled) {
+  background: var(--btn-active-bg);
+}
+:where(.app) .primary {
+  --btn-bg: var(--accent);
+  --btn-ink: var(--on-accent);
+  --btn-border: var(--accent);
+  --btn-hover-bg: var(--accent-hover);
+  --btn-hover-border: var(--accent-hover);
+  --btn-active-bg: var(--accent-ink);
+  font-weight: var(--weight-medium);
+}
+:where(.app) .ghost,
+:where(.app) .status-button {
+  --btn-bg: transparent;
+  --btn-border: transparent;
+  --btn-hover-border: var(--line);
+}
+:where(.app) .danger {
+  --btn-bg: transparent;
+  --btn-ink: var(--danger-ink);
+  --btn-border: var(--danger);
+  --btn-hover-bg: var(--danger-hover-bg);
+  --btn-hover-border: var(--danger);
+  --btn-active-bg: var(--danger-hover-bg);
+}
+/* A destructive primary action: filled, in the danger colour. */
+:where(.app) .primary.danger {
+  --btn-bg: var(--danger);
+  --btn-ink: var(--on-accent);
+  --btn-border: var(--danger);
+  --btn-hover-bg: var(--danger-ink);
+  --btn-hover-border: var(--danger-ink);
+}
+:where(.app) .icon-button {
+  width: var(--control-h);
+  padding: 0;
+}
+:where(.app) .compact,
+:where(.app) .pane-controls .icon-button {
+  --control-h: var(--control-h-compact);
+}
+:where(.app) button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+/* Loading: the label stays for screen readers, a spinner replaces it on screen. */
+:where(.app) button[aria-busy="true"] {
+  color: transparent;
+  cursor: progress;
+}
+:where(.app) button[aria-busy="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: var(--space-4);
+  height: var(--space-4);
+  border: var(--border-strong-width) solid var(--btn-ink);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: button-spin var(--duration-slow) linear infinite;
+}
+.app.motion-reduce button[aria-busy="true"]::after {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app:not(.motion-allow) button[aria-busy="true"]::after {
+    animation: none;
+  }
+}
+@keyframes button-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* High contrast: a solid border on every control. */
+.app.theme-hc button:not(:where(.tab, .link-button)) {
+  border: var(--border-width) solid var(--control-border);
+}
+
+/* ---------- Badge ----------
+   One badge with five tones. Text is --text-xs, upper-case labels are left
+   to the content. */
+:where(.app) .badge {
+  --badge-ink: var(--soft);
+  --badge-border: var(--line);
+  --badge-bg: transparent;
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.04em;
+  color: var(--badge-ink);
+  background: var(--badge-bg);
+  border: var(--border-width) solid var(--badge-border);
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+:where(.app) .badge[data-tone="accent"] {
+  --badge-ink: var(--accent);
+  --badge-border: var(--accent-border);
+  --badge-bg: var(--accent-tint);
+}
+:where(.app) .badge[data-tone="info"] {
+  --badge-ink: var(--info);
+  --badge-border: var(--info);
+  --badge-bg: var(--info-tint);
+}
+:where(.app) .badge[data-tone="success"] {
+  --badge-ink: var(--success);
+  --badge-border: var(--success);
+  --badge-bg: var(--success-tint);
+}
+:where(.app) .badge[data-tone="warning"] {
+  --badge-ink: var(--warning);
+  --badge-border: var(--warning);
+  --badge-bg: var(--warning-tint);
+}
+:where(.app) .badge[data-tone="danger"],
+:where(.app) .badge.danger {
+  --badge-ink: var(--danger-ink);
+  --badge-border: var(--danger);
+  --badge-bg: var(--danger-tint);
+}
+
+/* ---------- Card ----------
+   A bordered surface for a page or a group of settings. */
+:where(.app) .card {
+  background: var(--surface);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--pane-pad) var(--space-5);
+}
+
+/* ---------- PageHeader ----------
+   Badges, title and actions on one row, actions aligned with the title, an
+   optional description below, and one gap to the content that follows. */
+:where(.app) .page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--page-header-gap);
+  padding: 0;
+}
+:where(.app) .page-header-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+:where(.app) .page-header-main > :is(h1, h2) {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0;
+}
+:where(.app) .page-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  margin-left: auto;
+}
+:where(.app) .page-header-description {
+  flex: 1 0 100%;
+  margin: 0;
+  max-width: none;
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+  color: var(--soft);
+}
