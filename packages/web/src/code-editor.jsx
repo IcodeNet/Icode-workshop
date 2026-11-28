@@ -86,7 +86,8 @@ export default function CodeEditor({ value, onChange, fileName, disabled, softWr
       syntaxHighlighting(highlighter),
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
       theme,
-      EditorView.contentAttributes.of({ "aria-label": label }),
+      // Focusable even while read-only, so a long file can be scrolled by keyboard.
+      EditorView.contentAttributes.of({ "aria-label": label, tabindex: "0" }),
       replaceSelectionOnInput,
       EditorView.updateListener.of((u) => {
         if (u.docChanged) change.current?.(u.state.doc.toString());

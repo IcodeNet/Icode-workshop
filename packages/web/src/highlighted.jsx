@@ -91,7 +91,7 @@ export function useTokens(side, path, code, version) {
   return { lines: data.lines, lang: data.lang, plain: "" };
 }
 
-export function HighlightedCode({ side, path, code, empty }) {
+export function HighlightedCode({ side, path, code, empty, label }) {
   const { lines, lang, plain } = useTokens(side, path, code);
   return (
     <>
@@ -100,7 +100,7 @@ export function HighlightedCode({ side, path, code, empty }) {
           {plain}
         </p>
       )}
-      <pre className="code highlighted" data-language={lines ? lang : "plain"}>
+      <pre className="code highlighted" tabIndex={0} role="group" aria-label={label} data-language={lines ? lang : "plain"}>
         {!code
           ? empty
           : lines

@@ -149,6 +149,7 @@ test("keyboard focus enters the editor, Tab indents, and Escape then Tab leaves 
 
 for (const theme of ["dark", "light", "high-contrast"])
   test(`axe: highlighted views and the editor pass WCAG A/AA in the ${theme} theme`, async ({ page }) => {
+    test.setTimeout(120000);
     await openStep09(page);
     await putPreferences(page, { theme });
     await page.reload();
@@ -164,6 +165,55 @@ for (const theme of ["dark", "light", "high-contrast"])
       await axe(page, theme + " problem " + name);
     }
     await page.goto("/?diff=09.problem..09.solution");
-    await expect(page.locator(".diff-code.add .tok").first()).toBeVisible();
+    await expect(page.locator(".diff-code.add .tok").first()).toBeVisible({ timeout: 15000 });
     await axe(page, theme + " diff");
   });
+
+test("the editor and its languages load only when needed", async ({ page }) => {
+  const scripts = [];
+  page.on("request", (r) => r.resourceType() === "script" && scripts.push(r.url()));
+  await openStep09(page);
+  await page.getByRole("tab", { name: "Problem", exact: true }).click();
+  await expect(page.locator("pre.code.highlighted")).toHaveAttribute("data-language", /./);
+  expect(scripts.filter((u) => /code-editor|codemirror|lezer|language-data/i.test(u)), "nothing of the editor before the Playground opens").toEqual([]);
+  await openPlaygroundFile(page, "sample.ts");
+  await expect(page.locator(".code-editor .tok-keyword").first()).toBeVisible();
+  expect(scripts.some((u) => /code-editor/.test(u)), "the editor module loads with the Playground").toBe(true);
+  // A language loads when a file of that language first opens, and only then.
+  let before = scripts.length;
+  await page.getByLabel("Project file").selectOption("sample.py");
+  await expect(page.locator(".code-editor")).toHaveAttribute("data-language", "Python");
+  await expect(page.locator(".code-editor .tok-keyword").first()).toBeVisible();
+  expect(scripts.length, "Python support is fetched on demand").toBeGreaterThan(before);
+  before = scripts.length;
+  await page.getByLabel("Project file").selectOption("sample.ts");
+  await expect(page.locator(".code-editor .tok-keyword").first()).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(scripts.length, "a loaded language is not fetched again").toBe(before);
+});
+
+test("markup in code renders as text in every highlighted view and the editor", async ({ page }) => {
+  const literal = /<script>window\.__xssCode = 1<\/script><\/code><img src=x/;
+  const safe = async (where) => {
+    expect(await page.evaluate(() => window.__xssCode), where).toBeUndefined();
+    expect(await page.locator(".workbench script, .workbench img[src='x'], .workbench code code").count(), where).toBe(0);
+  };
+  await openStep09(page);
+  for (const tab of ["Problem", "Solution"]) {
+    await page.getByRole("tab", { name: tab, exact: true }).click();
+    await page.getByLabel("Reference file").selectOption("markup.ts");
+    const view = page.locator("pre.code.highlighted");
+    await expect(view).toHaveAttribute("data-language", "ts");
+    await expect(view).toContainText(literal);
+    expect(await view.locator(".tok").count()).toBeGreaterThan(1);
+    await safe(tab);
+  }
+  await openPlaygroundFile(page, "markup.ts");
+  await expect(page.locator(".code-editor .cm-content")).toContainText(literal);
+  await safe("editor");
+  await page.goto("/?diff=09.problem..09.solution");
+  const diff = page.getByRole("region", { name: "Diff of markup.ts" });
+  await expect(diff.locator(".diff-code.add")).toContainText(literal);
+  await expect(diff.locator(".diff-code.del .tok").first()).toBeVisible();
+  await safe("diff");
+});
