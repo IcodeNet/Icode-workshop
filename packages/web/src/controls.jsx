@@ -17,6 +17,8 @@ const ICONS = {
   "chevron-up": "M4 10l4-4 4 4",
   maximise: "M3 6.5V3h3.5 M9.5 3H13v3.5 M13 9.5V13H9.5 M6.5 13H3V9.5",
   restore: "M6.5 3v3.5H3 M13 6.5H9.5V3 M9.5 13V9.5H13 M3 9.5h3.5V13",
+  skip: "M3.5 4l5 4-5 4z M12.5 4v8",
+  download: "M8 2.5v8 M4.5 7L8 10.5 11.5 7 M3 13.5h10",
 };
 export function Icon({ name }) {
   return (

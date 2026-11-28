@@ -138,7 +138,6 @@ async function load(id) {
     // Sanitised, highlighted HTML of the main lesson.
     lesson: main ? { path: main.path, html: main.html, toc: main.toc, warnings: main.warnings } : null,
     documents,
-    topic: "AI engineering",
     problem: await readProjectFile(root, id, config.entry, "problem"),
     solution: await readProjectFile(root, id, config.entry, "solution"),
   };
