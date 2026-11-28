@@ -62,11 +62,53 @@ function Highlighted({ text, ranges }) {
 
 // ARIA id references are space-separated lists: ids must have no spaces.
 export const slug = (text) => "sg-" + String(text).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-const KIND_LABEL = { command: "Command", lesson: "Lesson", file: "File", review: "Review" };
+const GROUP_LABEL = { recent: "Recent", command: "Commands", lesson: "Lessons", review: "Review again", file: "Files" };
+
+// The keys of the last few items run from the palette, newest first. They are
+// palette keys only ("lesson:01", "command:nav.next"), kept in this browser.
+const RECENT_KEY = "icode.palette.recent";
+const RECENT_MAX = 5;
+function readRecent() {
+  try {
+    const value = JSON.parse(globalThis.localStorage?.getItem(RECENT_KEY) || "[]");
+    return Array.isArray(value) ? value.filter((key) => typeof key === "string" && key.length < 300).slice(0, RECENT_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+function remember(key) {
+  try {
+    globalThis.localStorage?.setItem(RECENT_KEY, JSON.stringify([key, ...readRecent().filter((k) => k !== key)].slice(0, RECENT_MAX)));
+  } catch {
+    // Storage can be full or blocked: the palette works without it.
+  }
+}
 
 /**
- * items: [{ key, kind: "command"|"lesson"|"file", label, detail?, keywords?,
- * disabled?: string (the reason), binding?, run() }]
+ * Group ranked results under section headers. Groups appear in the order of
+ * their best result, so the first row is still the best match. Unavailable
+ * rows sort last inside their group. `recent` rows (only for an empty query)
+ * come first and are not repeated in their own group.
+ */
+export function groupResults(results, recent = []) {
+  const groups = new Map();
+  const add = (id, row) => {
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(row);
+  };
+  const recentKeys = new Set(recent.map((row) => row.item.key));
+  for (const row of recent) add("recent", row);
+  for (const row of results) if (!recentKeys.has(row.item.key)) add(row.item.kind, row);
+  return [...groups].map(([id, rows]) => ({
+    id,
+    label: GROUP_LABEL[id] || id,
+    rows: [...rows.filter((r) => !r.item.disabled), ...rows.filter((r) => r.item.disabled)],
+  }));
+}
+
+/**
+ * items: [{ key, kind: "command"|"lesson"|"review"|"file", label, detail?,
+ * keywords?, disabled?: string (the reason), binding?, run() }]
  */
 export function CommandPalette({ items, onClose }) {
   const [raw, setRaw] = useState("");
@@ -75,9 +117,17 @@ export function CommandPalette({ items, onClose }) {
   const input = useRef(null);
   const list = useRef(null);
   const ids = useId();
+  const recentKeys = useMemo(readRecent, []);
   useFocusTrap(dialog, true, input);
   const { kind, query } = parseQuery(raw);
-  const results = useMemo(() => search(query, kind ? items.filter((i) => i.kind === kind) : items, 50), [items, kind, query]);
+  const groups = useMemo(() => {
+    const pool = kind ? items.filter((i) => i.kind === kind) : items;
+    const recent = raw.trim()
+      ? []
+      : recentKeys.map((key) => pool.find((i) => i.key === key)).filter((i) => i && !i.disabled).map((item) => ({ item, ranges: [] }));
+    return groupResults(search(query, pool, 50), recent);
+  }, [items, kind, query, raw, recentKeys]);
+  const results = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   useEffect(() => setActive(0), [raw]);
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" });
@@ -86,6 +136,7 @@ export function CommandPalette({ items, onClose }) {
   function runAt(index) {
     const result = results[index];
     if (!result || result.item.disabled) return;
+    remember(result.item.key);
     onClose();
     // After the dialog has closed and focus is back on the opener, so that a
     // confirmation the command opens gets focus and the opener gets it back.
@@ -108,6 +159,8 @@ export function CommandPalette({ items, onClose }) {
       onClose();
     }
   }
+  const current = results[active]?.item;
+  let index = 0;
   return (
     <div className="dialog-backdrop palette-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={dialog} className="dialog palette" role="dialog" aria-modal="true" aria-label="Command palette" onKeyDown={onKeyDown}>
@@ -121,45 +174,64 @@ export function CommandPalette({ items, onClose }) {
           aria-activedescendant={results.length ? optionId(active) : undefined}
           aria-label="Search commands, lessons and files"
           aria-describedby={ids + "-hint"}
-          placeholder="Search commands, lessons and files…"
+          placeholder="Search, or type > commands, # lessons, @ files"
           autoComplete="off"
           spellCheck="false"
           maxLength={200}
           value={raw}
           onChange={(e) => setRaw(e.target.value)}
         />
-        <p id={ids + "-hint"} className="palette-hint">
-          Type to search. <kbd>&gt;</kbd> commands · <kbd>#</kbd> lessons · <kbd>@</kbd> files · <kbd>↑</kbd>
-          <kbd>↓</kbd> move · <kbd>Enter</kbd> run · <kbd>Esc</kbd> close
-        </p>
-        <ul ref={list} id={ids + "-list"} className="palette-list" role="listbox" aria-label="Results">
-          {results.map(({ item, ranges }, i) => (
-            <li
-              key={item.key}
-              id={optionId(i)}
-              role="option"
-              className="palette-option"
-              aria-selected={i === active}
-              aria-disabled={item.disabled ? "true" : undefined}
-              data-kind={item.kind}
-              onMouseMove={() => setActive(i)}
-              onClick={() => runAt(i)}
-            >
-              <span className="label">
-                <Highlighted text={item.label} ranges={ranges} />
-              </span>
-              <span className="detail">
-                {KIND_LABEL[item.kind]}
-                {item.detail ? " · " + item.detail : ""}
-                {item.disabled ? " · Unavailable: " + item.disabled : ""}
-              </span>
-              {item.binding && <Keys binding={item.binding} />}
-            </li>
+        <div ref={list} id={ids + "-list"} className="palette-list" role="listbox" aria-label="Results">
+          {groups.map((group) => (
+            <div key={group.id} className="palette-group" role="group" aria-labelledby={ids + "-group-" + group.id}>
+              <div id={ids + "-group-" + group.id} className="palette-group-label" role="presentation">
+                {group.label}
+              </div>
+              {group.rows.map(({ item, ranges }) => {
+                const i = index++;
+                const detail = item.disabled ? "Unavailable: " + item.disabled : item.detail;
+                return (
+                  <div
+                    key={item.key}
+                    id={optionId(i)}
+                    role="option"
+                    className="palette-option"
+                    aria-selected={i === active}
+                    aria-disabled={item.disabled ? "true" : undefined}
+                    data-kind={item.kind}
+                    title={item.disabled ? "Unavailable: " + item.disabled : undefined}
+                    onMouseMove={() => setActive(i)}
+                    onClick={() => runAt(i)}
+                  >
+                    <span className="label">
+                      <Highlighted text={item.label} ranges={ranges} />
+                    </span>
+                    {detail ? <span className="detail">{detail}</span> : <span className="detail" aria-hidden="true" />}
+                    {item.binding && <Keys binding={item.binding} />}
+                  </div>
+                );
+              })}
+            </div>
           ))}
-        </ul>
+        </div>
         {!results.length && <p className="palette-empty">No results for “{query}”.</p>}
+        <p id={ids + "-hint"} className="palette-footer">
+          <span>
+            <kbd>↑</kbd>
+            <kbd>↓</kbd> move
+          </span>
+          <span>
+            <kbd>Enter</kbd> run
+          </span>
+          <span>
+            <kbd>Esc</kbd> close
+          </span>
+        </p>
         <p className="visually-hidden" aria-live="polite">
           {results.length} {results.length === 1 ? "result" : "results"}
+        </p>
+        <p className="visually-hidden" aria-live="polite">
+          {current?.disabled ? current.label + ". Unavailable: " + current.disabled : ""}
         </p>
       </div>
     </div>

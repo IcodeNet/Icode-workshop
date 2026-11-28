@@ -134,7 +134,7 @@ test("palette: keyboard-only search across lessons, commands and files, ARIA com
   const files = await openPalette(page);
   await files.getByRole("combobox").fill("@main");
   await expect(files.getByRole("option").first()).toContainText("main.py");
-  await expect(files.getByRole("option").first()).toContainText("File");
+  await expect(files.getByRole("group", { name: "Files" }).getByRole("option").first()).toContainText("main.py");
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Project file")).toHaveValue("main.py");
   await runFromPalette(page, ">show test results", "Show test results");
