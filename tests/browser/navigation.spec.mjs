@@ -158,6 +158,43 @@ test("the arrow keys move through the step list; Enter opens a step; Left and Ri
   expect(await nav.locator('button[tabindex="0"]').count()).toBe(1);
 });
 
+test("the step list keeps exactly one Tab stop when the current step's module is closed", async ({ page }) => {
+  await openStep(page, /^02 Python/);
+  const nav = steps(page);
+  const stops = nav.locator('button[tabindex="0"]');
+  await expect(stops).toHaveCount(1);
+  await expect(stops).toHaveAttribute("aria-current", "step");
+  const toggle = nav.getByRole("button", { name: /01 · Trusted retrieval/ });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  // The closed module's header takes the stop, and Tab reaches it.
+  await expect(stops).toHaveCount(1);
+  await expect(stops).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("navigation", { name: "Course pages" }).getByRole("button", { name: "Preferences", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(stops).toHaveCount(1);
+  await expect(stops).toHaveAttribute("aria-current", "step");
+});
+
+test("module counts and step states come from one source and agree", async ({ page }) => {
+  await openStep(page, /^01 Approved/);
+  await page.locator(".lesson-nav").getByRole("button", { name: "Mark complete" }).click();
+  await expect(page.locator(".lesson-nav").getByRole("button", { name: "Mark incomplete" })).toBeVisible();
+  const nav = steps(page);
+  for (const section of await nav.locator("section.course-module").all()) {
+    const names = await section.locator("button.exercise").evaluateAll((list) => list.map((n) => n.textContent));
+    const complete = names.filter((n) => n.endsWith(", Complete")).length;
+    await expect(section.locator(".module-progress [aria-hidden]")).toHaveText(`${complete}/${names.length}`);
+  }
+  await expect(nav.getByRole("button", { name: /01 · Trusted retrieval/ })).toContainText("1/2");
+  await expect(nav.getByRole("button", { name: /^01 Approved/ })).toHaveAccessibleName(/Complete$/);
+  // Mark it incomplete again so other tests start from a clean course.
+  await page.locator(".lesson-nav").getByRole("button", { name: "Mark incomplete" }).click();
+  await expect(nav.getByRole("button", { name: /01 · Trusted retrieval/ })).toContainText("0/2");
+});
+
 for (const theme of THEMES)
   test(`axe: the step header and the sidebar have no WCAG A/AA violations in the ${theme} theme`, async ({ page }) => {
     await putPreferences(page, { theme });

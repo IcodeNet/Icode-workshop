@@ -151,9 +151,12 @@ export function StepList({ course, ids, catalog, completed, selected, busy, onCh
     nav.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: "nearest" });
   }, [selected, closed]);
   const title = (id) => catalog.find((item) => item.id === id)?.title || "Step " + id;
-  const known = { completed, state, progress };
-  // One tab stop for the list: the current step, else the first row.
-  const tabStop = ids.includes(selected) ? selected : ids[0];
+  // One source for step state: the rows and the module counts both read it.
+  const statuses = Object.fromEntries(ids.map((id) => [id, statusOf(id, { completed, state, progress })]));
+  // Exactly one tab stop for the list: the current step, or its module's
+  // header when that module is closed; with no current step, the first module.
+  const stopModule = current || modules[0];
+  const stopRow = current && !closed.includes(current.id) ? selected : !current && stopModule && !closed.includes(stopModule.id) ? moduleSteps(stopModule)[0] : null;
 
   function onKeyDown(event) {
     const items = visibleItems(nav.current);
@@ -194,14 +197,14 @@ export function StepList({ course, ids, catalog, completed, selected, busy, onCh
       {modules.map((module) => {
         const steps = moduleSteps(module);
         const open = !closed.includes(module.id);
-        const done = steps.filter((id) => statusOf(id, known) === "complete").length;
+        const done = steps.filter((id) => statuses[id] === "complete").length;
         return (
           <section key={module.id} className="course-module" data-module={module.id}>
             <h3>
               <button
                 type="button"
                 className="module-toggle"
-                tabIndex={-1}
+                tabIndex={!stopRow && module === stopModule ? 0 : -1}
                 aria-expanded={open}
                 aria-controls={"module-steps-" + module.id}
                 onClick={() => stepStore.setCollapsed(module.id, open)}
@@ -222,13 +225,13 @@ export function StepList({ course, ids, catalog, completed, selected, busy, onCh
                   <div key={group.id} className="exercise-group">
                     {label && <h4>{label}</h4>}
                     {group.steps.map((id) => {
-                      const status = statusOf(id, known);
+                      const status = statuses[id];
                       return (
                         <button
                           type="button"
                           key={id}
                           disabled={busy}
-                          tabIndex={id === tabStop ? 0 : -1}
+                          tabIndex={id === stopRow ? 0 : -1}
                           className={id === selected ? "exercise active" : "exercise"}
                           aria-current={id === selected ? "step" : undefined}
                           onPointerEnter={(event) => titleIfTruncated(event, title(id))}
