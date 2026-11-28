@@ -1,7 +1,9 @@
 import "./session.js";
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
+import "./tokens.css";
 import "./styles.css";
+import "./components.css";
 import {
   AnsiOutput,
   ActionsPanel,
@@ -48,7 +50,7 @@ import {
   useWarnings,
 } from "./ux.jsx";
 import { StepHeader, StepList, StepListActions, stepStore } from "./steps.jsx";
-import { ExternalLink, Prose, Select, TipButton, shortBinding } from "./controls.jsx";
+import { Badge, ExternalLink, PageHeader, Prose, Select, TipButton, shortBinding } from "./controls.jsx";
 import { COMMANDS, resolveBindings } from "./ux/shortcuts.js";
 import { THEMES } from "./ux/preferences.js";
 import { DEFAULT_LAYOUTS } from "./ux/layout.js";
@@ -2034,11 +2036,12 @@ function App() {
             </>
           ) : (
             <>
-              <div className="heading">
-                <span className="pill">Get started</span>
-                <h1>Choose a lab</h1>
-                <p>Select a lab on the left to create an editable playground.</p>
-              </div>
+              <PageHeader
+                className="heading"
+                badges={<Badge tone="accent">Get started</Badge>}
+                title="Choose a lab"
+                description="Select a lab on the left to create an editable playground."
+              />
               {ids.length > 0 && (
                 <CoursePage
                   name="intro"

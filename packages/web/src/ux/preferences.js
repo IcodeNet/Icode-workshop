@@ -9,6 +9,8 @@ export const THEMES = ["system", "light", "dark", "high-contrast"];
 export const MOTION = ["system", "reduce", "allow"];
 export const EDITOR_FONTS = ["system-mono", "menlo", "consolas", "courier", "ui"];
 export const UI_SCALES = [87.5, 100, 112.5, 125, 150];
+// Spacing and control height; code text keeps the editor font size.
+export const DENSITIES = ["comfortable", "compact"];
 export const WARNING_IDS = ["exercises-changed"];
 export const MAX_SHORTCUTS = 64;
 export const MAX_BYTES = 4096;
@@ -16,6 +18,7 @@ export const MAX_BYTES = 4096;
 export const DEFAULT_UI = Object.freeze({
   theme: "dark",
   uiScale: 100,
+  density: "comfortable",
   editorFont: "system-mono",
   editorFontSize: 12,
   softWrap: false,
@@ -70,6 +73,9 @@ export function validatePreferences(input, { partial = false } = {}) {
         break;
       case "editorFont":
         if (!EDITOR_FONTS.includes(value)) fail(key);
+        break;
+      case "density":
+        if (!DENSITIES.includes(value)) fail(key);
         break;
       case "uiScale":
         if (!UI_SCALES.includes(value)) fail(key);

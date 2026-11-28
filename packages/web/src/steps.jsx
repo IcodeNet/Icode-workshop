@@ -2,7 +2,7 @@
 // the sidebar. Each step appears once, as a compact row with its state;
 // modules collapse and remember it; the arrow keys move through the list.
 import React, { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { Icon, TipButton, shortBinding } from "./controls.jsx";
+import { Badge, Icon, PageHeader, TipButton, shortBinding } from "./controls.jsx";
 import { isChecked, useQuestionProgress } from "./questions.jsx";
 
 // ---------- per-step state, kept in this browser ----------
@@ -95,31 +95,35 @@ export function StepHeader({ course, ids, selected, exercise, busy, bindings, on
   const checked = questions.filter((q) => isChecked(progress[selected]?.[q.id])).length;
   const prev = index > 0 ? ids[index - 1] : null;
   const next = index >= 0 && index < ids.length - 1 ? ids[index + 1] : null;
+  const testsLabel = tests === "not-run" ? "not run" : tests;
   return (
-    <div className="heading step-heading">
-      <div className="step-heading-row">
-        <div className="step-heading-title">
-          <span className="step-position">
+    <PageHeader
+      className="heading step-heading"
+      badges={
+        <>
+          <Badge className="step-position">
             {module ? module.title + " · " : ""}step {steps.indexOf(selected) + 1} of {steps.length}
-          </span>
-          <h1>{exercise.title}</h1>
-        </div>
-        <span className={"step-tests step-tests-" + tests}>
-          <StatusMark status={tests === "passing" ? "tests-passing" : tests === "failing" ? "failing" : "not-started"} />
-          Tests: {tests === "not-run" ? "not run" : tests}
-        </span>
-        {questions.length > 0 && (
-          <span className={"step-questions" + (checked >= questions.length ? " done" : "")}>
-            Questions {checked}/{questions.length}
-          </span>
-        )}
-        <span className="step-nav">
+          </Badge>
+          {exercise.topic && <Badge tone="accent">{exercise.topic}</Badge>}
+        </>
+      }
+      title={exercise.title}
+      actions={
+        <>
+          <Badge className={"step-tests step-tests-" + tests} tone={tests === "passing" ? "success" : tests === "failing" ? "danger" : "neutral"}>
+            Tests: {testsLabel}
+          </Badge>
+          {questions.length > 0 && (
+            <Badge className={"step-questions" + (checked >= questions.length ? " done" : "")} tone={checked >= questions.length ? "success" : "neutral"}>
+              Questions {checked}/{questions.length}
+            </Badge>
+          )}
           <TipButton iconOnly icon="chevron-left" label="Previous step" align="end" tip="Previous step" binding={shortBinding(bindings["nav.prev"])} disabled={busy || !prev} onClick={() => onChoose(prev)} />
           <TipButton iconOnly icon="chevron-right" label="Next step" align="end" tip="Next step" binding={shortBinding(bindings["nav.next"])} disabled={busy || !next} onClick={() => onChoose(next)} />
-        </span>
-      </div>
-      {exercise.description && <p>{exercise.description}</p>}
-    </div>
+        </>
+      }
+      description={exercise.description}
+    />
   );
 }
 

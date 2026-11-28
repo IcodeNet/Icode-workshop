@@ -73,6 +73,73 @@ export function Select({ className = "", children, ...props }) {
   );
 }
 
+// ---------- base components (styles: components.css) ----------
+export const BUTTON_VARIANTS = ["primary", "secondary", "ghost", "danger", "icon"];
+
+/**
+ * The workshop's button. `variant` is one of BUTTON_VARIANTS; `compact` is
+ * the 28 px size; `loading` keeps the label for assistive technology, shows
+ * a spinner and disables the button. An icon variant needs a `label`, which
+ * becomes its accessible name and tooltip.
+ */
+export function Button({ variant = "secondary", compact = false, loading = false, icon, label, className = "", disabled, type = "button", children, ...props }) {
+  const classes = [variant === "icon" ? "icon-button" : variant === "secondary" ? "" : variant, compact ? "compact" : "", className].filter(Boolean).join(" ");
+  return (
+    <button
+      {...props}
+      type={type}
+      className={classes || undefined}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      aria-label={variant === "icon" ? label : props["aria-label"]}
+      title={variant === "icon" ? props.title ?? label : props.title}
+    >
+      {icon && <Icon name={icon} />}
+      {variant !== "icon" && (children ?? label)}
+    </button>
+  );
+}
+
+/** A short label with a tone: neutral, accent, info, success, warning or danger. */
+export function Badge({ tone = "neutral", className = "", children, ...props }) {
+  return (
+    <span {...props} className={("badge " + className).trim()} data-tone={tone}>
+      {children}
+    </span>
+  );
+}
+
+/** A bordered surface. `as` picks the element (section, article, div). */
+export function Card({ as: Tag = "div", className = "", children, ...props }) {
+  return (
+    <Tag {...props} className={("card " + className).trim()}>
+      {children}
+    </Tag>
+  );
+}
+
+/**
+ * The header at the top of every page: badges and title on one row, actions
+ * aligned with them on the right, an optional description, and the
+ * --page-header-gap below it.
+ */
+export function PageHeader({ title, titleId, titleRef, badges, actions, description, className = "" }) {
+  return (
+    <div className={("page-header " + className).trim()}>
+      <div className="page-header-main">
+        {badges}
+        {title != null && (
+          <h1 id={titleId} ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
+            {title}
+          </h1>
+        )}
+      </div>
+      {actions && <div className="page-header-actions">{actions}</div>}
+      {description && <p className="page-header-description">{description}</p>}
+    </div>
+  );
+}
+
 /** Same wording as the lesson sanitiser (markdown.mjs, NEW_TAB_HINT). */
 export const NEW_TAB_HINT = " (opens in a new tab)";
 
