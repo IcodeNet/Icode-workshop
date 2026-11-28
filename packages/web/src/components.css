@@ -7,12 +7,12 @@
    28 px size. Rows, tabs, tree items and inline links are their own
    components and are left out here. The selector has the weight of a type
    selector, so a component class always wins. */
-:where(.app) button:not(:where(.tab, .exercise, .link-button, .toc-toggle, .copy-code, .diff-toggle, .touched-open, .pane-rail, .status-button, .review-list button, .project-tree button, .check-question button)) {
+:where(.app) button:not(:where(.tab, .exercise, .link-button, .toc-toggle, .copy-code, .diff-toggle, .touched-open, .pane-rail, .tree-item, .review-list button, .check-question button)) {
   --btn-bg: var(--panel);
   --btn-ink: var(--control-ink);
   --btn-border: var(--control-border);
   --btn-hover-bg: var(--control-hover-bg);
-  --btn-hover-border: var(--control-ink);
+  --btn-hover-border: var(--control-hover-border);
   --btn-active-bg: var(--control-active-bg);
   position: relative;
   display: inline-flex;
@@ -37,11 +37,12 @@
     border-color var(--duration-fast) var(--ease-standard),
     color var(--duration-fast) var(--ease-standard);
 }
-:where(.app) button:not(:where(.tab, .exercise, .link-button, .toc-toggle, .copy-code, .diff-toggle, .touched-open, .pane-rail, .status-button, .review-list button, .project-tree button, .check-question button)):hover:not(:disabled) {
+:where(.app) button:not(:where(.tab, .exercise, .link-button, .toc-toggle, .copy-code, .diff-toggle, .touched-open, .pane-rail, .tree-item, .review-list button, .check-question button)):hover:not(:disabled) {
+  color: var(--btn-hover-ink, var(--btn-ink));
   background: var(--btn-hover-bg);
   border-color: var(--btn-hover-border);
 }
-:where(.app) button:not(:where(.tab, .exercise, .link-button, .toc-toggle, .copy-code, .diff-toggle, .touched-open, .pane-rail, .status-button, .review-list button, .project-tree button, .check-question button)):active:not(:disabled) {
+:where(.app) button:not(:where(.tab, .exercise, .link-button, .toc-toggle, .copy-code, .diff-toggle, .touched-open, .pane-rail, .tree-item, .review-list button, .check-question button)):active:not(:disabled) {
   background: var(--btn-active-bg);
 }
 :where(.app) .primary {
@@ -50,30 +51,31 @@
   --btn-border: var(--accent);
   --btn-hover-bg: var(--accent-hover);
   --btn-hover-border: var(--accent-hover);
-  --btn-active-bg: var(--accent-ink);
+  --btn-active-bg: var(--accent-pressed);
   font-weight: var(--weight-medium);
 }
-:where(.app) .ghost,
-:where(.app) .status-button {
+:where(.app) .ghost {
   --btn-bg: transparent;
   --btn-border: transparent;
-  --btn-hover-border: var(--line);
 }
 :where(.app) .danger {
   --btn-bg: transparent;
   --btn-ink: var(--danger-ink);
   --btn-border: var(--danger);
-  --btn-hover-bg: var(--danger-hover-bg);
+  /* Hover and pressed fill the button in the danger colour. */
+  --btn-hover-ink: var(--on-accent);
+  --btn-hover-bg: var(--danger);
   --btn-hover-border: var(--danger);
-  --btn-active-bg: var(--danger-hover-bg);
+  --btn-active-bg: var(--danger-pressed);
 }
 /* A destructive primary action: filled, in the danger colour. */
 :where(.app) .primary.danger {
   --btn-bg: var(--danger);
   --btn-ink: var(--on-accent);
   --btn-border: var(--danger);
-  --btn-hover-bg: var(--danger-ink);
-  --btn-hover-border: var(--danger-ink);
+  --btn-hover-bg: var(--danger-pressed);
+  --btn-hover-border: var(--danger-pressed);
+  --btn-active-bg: var(--danger-ink);
 }
 :where(.app) .icon-button {
   width: var(--control-h);
@@ -117,8 +119,11 @@
     transform: rotate(360deg);
   }
 }
-/* High contrast: a solid border on every control. */
-.app.theme-hc button:not(:where(.tab, .link-button)) {
+/* High contrast: a solid border on every control; the hover border stays visible. */
+.app.theme-hc button:not(:where(.tab, .link-button, .tree-item, .primary, .danger)) {
+  --btn-border: var(--control-border);
+}
+.app.theme-hc :is(.exercise, .toc-toggle, .copy-code, .diff-toggle, .touched-open, .pane-rail, .review-list button, .check-question button) {
   border: var(--border-width) solid var(--control-border);
 }
 
@@ -221,4 +226,87 @@
   font-size: var(--text-ui);
   line-height: var(--leading-ui);
   color: var(--soft);
+}
+
+/* ---------- Tabs ----------
+   One tab row: control height, one line, a 2 px underline on the selected
+   tab, and the same hover and pressed fills as buttons. */
+:where(.app) .tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border-bottom: var(--border-width) solid var(--line);
+  overflow-x: auto;
+}
+:where(.app) .tab {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: var(--control-h);
+  margin: 0;
+  padding: 0 var(--control-pad);
+  font-family: inherit;
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  color: var(--soft);
+  background: transparent;
+  border: 0;
+  border-bottom: var(--border-strong-width) solid transparent;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+:where(.app) .tab:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--control-hover-bg);
+}
+:where(.app) .tab:active:not(:disabled) {
+  background: var(--control-active-bg);
+}
+:where(.app) .tab.selected {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+/* ---------- Tree items ----------
+   A file in the project tree: a small row with hover and a marked current file. */
+:where(.app) .tree-item {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h-small);
+  margin: 0;
+  padding: 0 var(--space-2);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--soft);
+  background: transparent;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+:where(.app) .tree-item:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--control-hover-bg);
+}
+:where(.app) .tree-item:active:not(:disabled) {
+  background: var(--control-active-bg);
+}
+:where(.app) .tree-item[aria-current="true"] {
+  color: var(--accent-ink);
+  text-decoration: underline;
+}
+.app.theme-hc .tree-item:hover:not(:disabled) {
+  border-color: var(--control-hover-border);
+}
+.app.theme-hc .tab:hover:not(:disabled):not(.selected) {
+  border-bottom-color: var(--control-hover-border);
 }

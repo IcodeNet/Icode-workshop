@@ -50,7 +50,7 @@ import {
   useWarnings,
 } from "./ux.jsx";
 import { StepHeader, StepList, StepListActions, stepStore } from "./steps.jsx";
-import { Badge, ExternalLink, PageHeader, Prose, Select, TipButton, shortBinding } from "./controls.jsx";
+import { Badge, ExternalLink, PageHeader, Prose, Select, Tab, TipButton, shortBinding } from "./controls.jsx";
 import { COMMANDS, resolveBindings } from "./ux/shortcuts.js";
 import { THEMES } from "./ux/preferences.js";
 import { DEFAULT_LAYOUTS } from "./ux/layout.js";
@@ -84,6 +84,7 @@ function FileTree({ names, selected, busy, onSelect }) {
         <li key={name}>
           {typeof value === "string" ? (
             <button
+              className="tree-item"
               disabled={busy}
               aria-current={selected === value ? "true" : undefined}
               onClick={() => onSelect(value)}
@@ -1421,11 +1422,9 @@ function App() {
                         "solution",
                         "diff",
                       ].map((item) => (
-                        <button
+                        <Tab
                           key={item}
-                          role="tab"
-                          aria-selected={tab === item}
-                          className={tab === item ? "tab selected" : "tab"}
+                          selected={tab === item}
                           disabled={busy}
                           onClick={() =>
                             item === "diff" ? openDiff() : setTab(item)
@@ -1438,7 +1437,7 @@ function App() {
                               : item === "diff"
                                 ? "Diff"
                                 : item[0].toUpperCase() + item.slice(1)}
-                        </button>
+                        </Tab>
                       ))}
                     </div>
                     {["problem", "solution"].includes(tab) ? (
@@ -1710,11 +1709,9 @@ function App() {
                     >
                       {["preview", "tools", "console", "tests", "actions", "processes", "saved", "update", "tutor"].map(
                         (item) => (
-                          <button
+                          <Tab
                             key={item}
-                            role="tab"
-                            aria-selected={panel === item}
-                            className={panel === item ? "tab selected" : "tab"}
+                            selected={panel === item}
                             onClick={() => {
                               setPanel(item);
                               if (panes.view.output) panes.setCollapsed("output", false);
@@ -1727,7 +1724,7 @@ function App() {
                               : item === "actions" && actions.running
                                 ? "Actions ●"
                                 : item[0].toUpperCase() + item.slice(1)}
-                          </button>
+                          </Tab>
                         ),
                       )}
                     </div>
