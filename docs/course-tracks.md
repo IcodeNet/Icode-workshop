@@ -2,6 +2,8 @@
 
 A course can offer the same lessons in several languages or stacks, called tracks. Concepts, theory and check questions are shared; each track has its own hands-on code and test runner. A course without a `tracks` key works exactly as before.
 
+The engine reads and validates the declaration and the track folders (`workshop validate`). Learners still see the shared step folders only; choosing a track and running a track's code are not part of the workbench.
+
 ## Declaring tracks
 
 `course.json#tracks` is a list of 1–20 tracks:
@@ -12,9 +14,9 @@ A course can offer the same lessons in several languages or stacks, called track
   "title": "Search labs",
   "tracks": [
     { "id": "node", "title": "Node.js", "language": "JavaScript", "runtime": "node" },
-    { "id": "python", "title": "Python", "language": "Python", "runtime": "python", "testScript": "test:python", "exclude": ["07"] }
+    { "id": "python", "title": "Python", "language": "Python", "runtime": "python", "testScript": "test:python" }
   ],
-  "modules": [{ "id": "basics", "title": "Basics", "steps": ["01", "02"] }]
+  "modules": [{ "id": "basics", "title": "Basics", "steps": ["01", "02", "08"] }]
 }
 ```
 
@@ -53,7 +55,7 @@ exercises/
       node/    lab.json  problem/  solution/
       python/  lab.json  problem/  solution/
 tracks/
-  python/exercises/07/      a step only the python track has
+  python/exercises/08/      a step only the python track has
 ```
 
 ### Lab manifests
@@ -71,9 +73,9 @@ For track hands-on and track-own steps, `runtime` defaults to the track's `runti
 - the declaration (the rules above);
 - folders under `exercises/NN/tracks/` or `tracks/` that name an undeclared track;
 - references: a registered runtime adapter, the `setup`, `doctor` and `testScript` scripts in `package.json`, and `modules`, `steps` and `exclude` naming modules and steps that exist;
-- gaps: a step the track includes but has no code for, with the folders that fix it;
+- gaps: a shared step folder (`exercises/NN`) the track includes but has no code for, or a step the track lists in `steps` or through `modules` that has no code for it, with the folders that fix it. A step that exists only as another track's own step is not a gap for a track that does not list it;
 - contradictions: a step the track leaves out but has a folder for, or a step that is both track-own and track hands-on;
-- per track and step: `problem/` and `solution/` both exist, both hold the entry file, and both hold the same test files;
+- per track and step: `problem/` and `solution/` both exist, both hold the entry file and the same test files, and every file the editor lists is text of at most 100,000 bytes (symlinks are refused);
 - tracks with no steps, and steps no track provides.
 
 `workshop validate --track <id>` limits the per-step checks to one track. `workshop validate --json` prints `{ valid, errors?, tracks, ... }` with each track's steps (`shared`, `track` or `own`), excluded steps and gaps. Tracks need the native layout (`exercises/NN`).

@@ -222,8 +222,10 @@ export function trackMatrix(root) {
       }
       if (own && handsOn) conflicts.push({ id, message: "is both a track-own step (tracks/" + track.id + "/exercises/" + id + ") and track hands-on (exercises/" + id + "/tracks/" + track.id + ")" });
       if (found) steps.push(found);
-      // A step that exists only as other tracks' own step is not a gap.
-      else if (isDirectory(join(root, "exercises", id))) gaps.push(id);
+      // A gap: a shared step folder without code for the track, or a step the
+      // track lists explicitly (steps, modules). A step that exists only as
+      // other tracks' own step, and that the track does not list, is not one.
+      else if (isDirectory(join(root, "exercises", id)) || track.steps?.includes(id) || track.modules?.some((module) => moduleSteps.get(module)?.includes(id))) gaps.push(id);
     }
     report[track.id] = { steps, excluded, gaps, conflicts };
   }

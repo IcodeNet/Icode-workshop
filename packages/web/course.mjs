@@ -8,10 +8,12 @@ import { assertSafePath } from "./files.mjs";
 import { courseTracks, trackMatrix } from "../core/tracks.mjs";
 
 export async function courseConfig(root) {
-  const ids = await listExercises(root);
   // Validates course.json#tracks (throws on an invalid declaration). With
-  // tracks, modules may name every step of the course, track-own steps too.
-  const universe = courseTracks(root).length ? trackMatrix(root).ids : ids;
+  // tracks, modules may name every step of the course, track-own steps too,
+  // and a course may have no shared exercises/ folder at all.
+  const tracked = courseTracks(root).length > 0;
+  const ids = tracked ? await listExercises(root).catch((error) => (error.code === "ENOENT" ? [] : Promise.reject(error))) : await listExercises(root);
+  const universe = tracked ? trackMatrix(root).ids : ids;
   let course;
   try {
     course = JSON.parse(await readFile(join(root, "course.json"), "utf8"));

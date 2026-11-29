@@ -8,7 +8,12 @@ import { courseTracks, findTrack, trackLabManifest, trackMatrix, trackStep } fro
 import { courseConfig } from "./course.mjs";
 import { validateTrackCourse } from "./track-validate.mjs";
 import { tracksCourse } from "./test-support/tracks-course.mjs";
-import { nativeCourse, appsCourse } from "./test-support/workspace-course.mjs";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { nativeCourse, appsCourse, writeTree } from "./test-support/workspace-course.mjs";
+
+const nativeCourseWithout = async () => writeTree(await realpath(await mkdtemp(join(tmpdir(), "icode-no-ex-"))), { "course.json": { schemaVersion: 1, title: "Empty", modules: [] } });
 
 const bin = fileURLToPath(new URL("../cli/bin.mjs", import.meta.url));
 const cli = (root, ...args) => {
@@ -93,6 +98,14 @@ test("validation: a sound course passes; gaps, stray folders and contradictions 
     assert.match(declaration.join("\n"), message);
   assert.deepEqual(await errorsOf({ course: { tracks: [{ id: "../x", title: "X", runtime: "node" }] } }), ["Invalid track id: use lower-case letters, digits and hyphens (at most 32 characters)"]);
   assert.deepEqual(await errorsOf({ course: { tracks: [{ id: "x", title: "X", runtime: "node", language: "" }] } }), ["Invalid language in track x"]);
+  // A step the track lists explicitly is a gap even when only another track has it.
+  const listed = await errorsOf({ course: { tracks: [{ id: "alpha", title: "Alpha", runtime: "node", steps: ["01", "02", "03", "04"] }, { id: "beta", title: "Beta", runtime: "node", exclude: ["03"] }] } });
+  assert.match(listed.join("\n"), /track alpha: step 04 has no hands-on for this track/);
+  // Every file the editor lists must open: size and text.
+  const big = await errorsOf({ files: { "exercises/01/problem/data.txt": "x".repeat(100001) } });
+  assert.match(big.join("\n"), /track alpha: step 01: problem\/data\.txt exceeds the editor limit/);
+  assert.match((await errorsOf({ files: { "tracks/beta/exercises/04/solution/blob.bin": "a\0b" } })).join("\n"), /track beta: step 04: solution\/blob\.bin is a binary file/);
+  assert.deepEqual(await errorsOf({ files: { "exercises/01/problem/small.txt": "x".repeat(100000), "exercises/01/problem/app.db": "\0" } }), [], "files the editor does not list are not checked");
   const empty = await errorsOf({ course: { tracks: [...base.map((t) => (t.id === "beta" ? { ...t, exclude: ["03"] } : t)), { id: "gamma", title: "Gamma", runtime: "node", steps: [] }] } });
   assert.match(empty.join("\n"), /track gamma: has no steps/);
   assert.deepEqual((await validateTrackCourse(await tracksCourse(), { only: "gamma" })).errors, ["Unknown track: gamma"]);
@@ -107,6 +120,17 @@ test("the course outline accepts track steps and refuses an invalid declaration"
   const course = await courseConfig(await tracksCourse());
   assert.equal("tracks" in course, false, "the raw declaration is not part of the outline");
   assert.deepEqual(course.ids, ["01", "02", "03"]);
+  // Every step can be a track's own: no shared exercises/ folder at all.
+  const ownOnly = await tracksCourse({ course: { tracks: [{ id: "alpha", title: "Alpha", runtime: "node" }], modules: [{ id: "all", title: "All", steps: ["01"] }] } });
+  await rm(join(ownOnly, "exercises"), { recursive: true });
+  await writeTree(ownOnly, { "tracks/alpha/exercises/01/lab.json": { schemaVersion: 1, title: "Own" }, "tracks/alpha/exercises/01/problem/index.mjs": "", "tracks/alpha/exercises/01/solution/index.mjs": "" });
+  await rm(join(ownOnly, "tracks", "beta"), { recursive: true });
+  assert.deepEqual((await courseConfig(ownOnly)).ids, []);
+  assert.deepEqual((await validateTrackCourse(ownOnly)).errors, []);
+  const validOwn = cli(ownOnly, "validate");
+  assert.equal(validOwn.code, 0, validOwn.err);
+  assert.match(validOwn.out, /tracks: alpha 1 step;/);
+  await assert.rejects(courseConfig(await nativeCourseWithout()), /ENOENT/, "a course without tracks still needs exercises/");
   await assert.rejects(courseConfig(await tracksCourse({ course: { tracks: [{ id: "Bad", title: "X", runtime: "node" }] } })), /Invalid track id/);
   await assert.rejects(courseConfig(await tracksCourse({ course: { modules: [{ id: "basics", title: "Basics", steps: ["01", "02", "03"] }] } })), /Every exercise must belong to a course module/);
 });

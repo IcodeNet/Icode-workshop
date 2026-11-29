@@ -5,18 +5,23 @@ import { join, resolve } from "node:path";
 import { hostConfig } from "../core/layout.mjs";
 import { courseManifest, trackLabManifest, trackMatrix } from "../core/tracks.mjs";
 import { registry } from "./runtime.mjs";
+import { isQuestionLessonFile } from "./files.mjs";
 
 const SKIP = new Set(["node_modules", "__pycache__", "target", "bin", "obj"]);
+const EDITOR_LIMIT = 100000;
 const ENTRY = /^[a-zA-Z0-9_/-]+\.[a-zA-Z0-9]+$/;
 const isTestFile = (runtime, path) => {
   const name = path.split("/").at(-1);
   return runtime === "python" ? /^test_.*\.py$|^.*_test\.py$/.test(name) : /(?:^test.*|.*\.test|.*\.spec|.*Tests?)\.[a-zA-Z0-9]+$/.test(name);
 };
+// The files the workbench lists for a project folder (the same rules as listFiles).
 async function filesOf(dir) {
   const files = [];
   async function walk(path, prefix) {
     for (const item of await readdir(path, { withFileTypes: true })) {
-      if (item.name.startsWith(".") || SKIP.has(item.name) || item.isSymbolicLink()) continue;
+      if (item.name.startsWith(".") || /\.(sqlite|db)(-wal|-shm)?$/.test(item.name) || SKIP.has(item.name)) continue;
+      if (item.isSymbolicLink()) throw new Error(prefix + item.name + " is a symlink");
+      if (!prefix && item.isFile() && isQuestionLessonFile(join(path, item.name), item.name)) continue;
       if (item.isDirectory()) await walk(join(path, item.name), prefix + item.name + "/");
       else if (item.isFile()) files.push(prefix + item.name);
       if (files.length > 1000) throw new Error("project exceeds 1000 files");
@@ -66,6 +71,12 @@ async function stepParity(step, track, errors, where) {
       return;
     }
     if (!files[variant].includes(entry)) errors.push(where + "missing entry " + entry + " in " + variant);
+    // The editor opens every listed file: the same size and text rules as readProjectFile.
+    for (const name of files[variant]) {
+      const path = join(step[variant], ...name.split("/"));
+      if ((await lstat(path)).size > EDITOR_LIMIT) errors.push(where + variant + "/" + name + " exceeds the editor limit (100000 bytes)");
+      else if ((await readFile(path, "utf8")).includes("\0")) errors.push(where + variant + "/" + name + " is a binary file, which the editor cannot open");
+    }
   }
   const tests = (variant) => files[variant].filter((name) => isTestFile(runtime, name));
   const [problem, solution] = [tests("problem"), tests("solution")];

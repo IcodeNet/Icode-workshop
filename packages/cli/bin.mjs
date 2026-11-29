@@ -99,7 +99,7 @@ async function main() {
       "Valid course: " +
         course.title +
         " (" +
-        (listed ? "tracks: " + listed.map(([track, info]) => track + " " + info.steps.length + " steps").join(", ") + "; " : course.ids.length + " steps, ") +
+        (listed ? "tracks: " + listed.map(([track, info]) => track + " " + info.steps.length + (info.steps.length === 1 ? " step" : " steps")).join(", ") + "; " : course.ids.length + " steps, ") +
         operations.actions.length +
         " actions, " +
         operations.indicators.length +
