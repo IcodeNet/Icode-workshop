@@ -13,6 +13,8 @@ const ICONS = {
   keyboard: "M3 4h10a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 13 12H3a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 3 4z M4.25 6.75h.01 M6.75 6.75h.01 M9.25 6.75h.01 M11.75 6.75h.01 M4.25 9.25h.01 M11.75 9.25h.01 M6.5 9.25h3",
   sections: "M2.5 4h.01 M5.5 4h8 M2.5 8h.01 M5.5 8h8 M2.5 12h.01 M5.5 12h8",
   expand: "M4 6l4 4 4-4",
+  "expand-all": "M4 3.5l4 4 4-4 M4 8.5l4 4 4-4",
+  "collapse-all": "M4 7.5l4-4 4 4 M4 12.5l4-4 4 4",
   "chevron-left": "M10 4L6 8l4 4",
   "chevron-right": "M6 4l4 4-4 4",
   "chevron-up": "M4 10l4-4 4 4",
