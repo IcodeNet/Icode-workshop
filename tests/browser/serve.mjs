@@ -295,6 +295,30 @@ for (const variant of ["problem", "solution"]) {
 }
 // Step 40 stays the course's last step.
 course.modules.push({ id: "wide", number: "W1", title: "Wide content", steps: ["41"] });
+// UI references (step 42, module U1, before the last module): links to workshop controls, written as ui: links
+// and as bold labels that link themselves.
+await mkdir(join(root, "exercises", "42", "problem"), { recursive: true });
+await mkdir(join(root, "exercises", "42", "solution"), { recursive: true });
+await writeFile(join(root, "exercises", "42", "lab.json"), JSON.stringify({ schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "UI references", description: "Lesson text that points at the workshop's controls." }));
+await writeFile(
+  join(root, "exercises", "42", "README.md"),
+  [
+    "# UI references",
+    "Write the function in [Your code](ui:your-code), then press **Run tests**. Read the result in [Test results](ui:test-results).",
+    "The [Starter](ui:starter) is where you began; [Reset your code to the starter](ui:reset) starts again. The [Solution](ui:solution) and [Compare](ui:compare) show a reference answer.",
+    "Course scripts run from the [Actions](ui:actions) tab. A red [cost banner](ui:cost-banner) appears while resources cost money.",
+    "Move on with [Next step](ui:next-step), or find any step in [Steps](ui:steps). The [Commands](ui:palette) button opens the palette. Answer the [check questions](ui:check-questions) below.",
+    "**Tools** here means the tools a model calls, and stays plain bold. [Nowhere](ui:nowhere) is not a control.",
+    "Controls that change something: [Save](ui:save), [Replace your code with the solution](ui:replace-with-solution), [More actions](ui:more-actions), [Next incomplete step](ui:next-incomplete), [Export progress](ui:export-progress), [Shortcuts](ui:shortcuts), [Preferences](ui:preferences) and [Previous step](ui:previous-step).",
+    "## Check questions",
+    "```question\nid: ui-refs\nprompt: Where do the tests run?\noptions:\n  - In the workshop, with Run tests\n  - Nowhere\nanswer: 0\nexplanation: Run tests runs them.\n```",
+  ].join("\n\n") + "\n",
+);
+for (const variant of ["problem", "solution"]) {
+  await writeFile(join(root, "exercises", "42", variant, "index.mjs"), "export const value = 1;\n");
+  await writeFile(join(root, "exercises", "42", variant, "index.test.mjs"), "import test from 'node:test'\nimport assert from 'node:assert/strict'\nimport { value } from './index.mjs'\ntest('value', () => assert.equal(value, 1))\n");
+}
+course.modules.push({ id: "ui", number: "U1", title: "UI references", steps: ["42"] });
 course.modules.push({ id: "layout", title: "Learner layout", steps: ["40"] });
 await writeFile(join(tmpdir(), "icode-browser-code-steps.json"), JSON.stringify(codeSteps));
 await writeFile((process.env.ICODE_BROWSER_ROOT_FILE || join(tmpdir(), "icode-browser-root.txt")), root);

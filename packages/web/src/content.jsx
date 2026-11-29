@@ -383,6 +383,12 @@ export function handleContentLink(event, handlers) {
     handlers.course?.(decodeURIComponent(href.slice(8)));
     return true;
   }
+  if (href.startsWith("#ui=")) {
+    event.preventDefault();
+    // A click with no pointer (detail 0) comes from the keyboard.
+    handlers.ui?.(decodeURIComponent(href.slice(4)), anchor, { fromKeyboard: event.detail === 0 });
+    return true;
+  }
   if (href.startsWith("#step=")) {
     event.preventDefault();
     handlers.step?.(decodeURIComponent(href.slice(6)));

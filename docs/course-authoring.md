@@ -113,6 +113,63 @@ The streamed output regions are not live regions, so screen readers announce onl
 
 See `local-tools-and-ai-courses.md` for `tools` configuration. An embed/external link is not a managed Langfuse or Cosmos deployment, authentication integration or verified live connection. Those services must be supplied and independently tested.
 
+## Pointing at the workshop's controls
+
+A lesson can point at a control with a link whose URL is `ui:` followed by a target id:
+
+```md
+Press [Run tests](ui:run-tests), then read the [Test results](ui:test-results).
+```
+
+In the workshop the link is drawn like a small button. Clicking it reveals the control:
+- the control's pane opens if it is collapsed, and a maximised layout that hides it is restored;
+- the right code view or output panel is selected;
+- the control scrolls into view, is highlighted briefly and receives focus.
+
+The highlight pulse respects the learner's motion preference. A disabled control is marked, with a note on why. A control that is not on the page (for example the cost banner while nothing costs money) gets a short note beside the link instead. In other Markdown renderers the link reads as its text.
+
+`workshop validate` warns about `ui:` links to unknown targets, with the file and line. An unknown target renders as bold text.
+
+**Bold labels link themselves.** Bold text that is exactly one of the labels marked "auto" below, such as `**Run tests**` or `**Your code**`, becomes a UI reference too. Matching is case-sensitive. Bold text inside headings, links and code is never linked. Labels that are also everyday words (Tools, Preview, Console, Steps, Lesson) never link themselves: write a `ui:` link when you mean the control. To turn automatic linking off for a course, set this in `course.json`:
+
+```json
+{ "uiReferences": { "autoLink": false } }
+```
+
+| Target id | Label | Where it is | Links itself when bold |
+|---|---|---|---|
+| `run-tests` | Run tests | workbench | yes |
+| `your-code` | Your code | workbench | yes |
+| `starter` | Starter | workbench | yes |
+| `solution` | Solution | workbench | yes |
+| `compare` | Compare | workbench | yes |
+| `save` | Save | workbench, Your code view | no |
+| `reset` | Reset your code to the starter | workbench, Starter view | yes |
+| `replace-with-solution` | Replace your code with the solution | workbench, Solution view | yes |
+| `more-actions` | More actions | workbench | yes |
+| `what-to-do` | What to do | workbench | yes |
+| `test-results` | Test results | output panel, its tab | yes |
+| `console` | Console | output panel, its tab | no |
+| `preview` | Preview | output panel, its tab | no |
+| `tools` | Tools | output panel, its tab | no |
+| `actions` | Actions | output panel, its tab | yes |
+| `processes` | Processes | output panel, its tab | no |
+| `saved` | Saved | output panel, its tab | no |
+| `tutor` | Tutor | output panel, its tab | no |
+| `cost-banner` | cost banner | header | yes |
+| `step-header` | step header | header | no |
+| `next-step` | Next step | header | yes |
+| `previous-step` | Previous step | header | yes |
+| `steps` | Steps | steps pane | no |
+| `next-incomplete` | Next incomplete step | steps pane | yes |
+| `export-progress` | Export progress | steps pane | yes |
+| `lesson` | Lesson | lesson pane | no |
+| `check-questions` | Check questions | lesson pane | yes |
+| `palette` | Commands | header | yes |
+| `shortcuts` | Shortcuts | header | yes |
+| `preferences` | Preferences | steps pane | yes |
+
+
 ## Lessons, apps and pages
 
 Lessons can use GFM, callout elements (`<callout-warning>`) and GFM alerts (`> [!TIP]`), `<InlineFile>`, `<LinkToApp>`, the diff links, highlighted code (a `js filename=app.js {2}` fence) and Mermaid. A step can declare a workshop-served app with `lab.json#app` (`{"type": "simple" | "export", "browserTests": [...]}`). The course can add `subtitle`, `instructor`, `repository`, `forms`, `notifications`, `support`, `community` and `pages` to `course.json`. Every field is optional. See [Stage 3: content](content.md) for the schema and the security model (sanitiser, URL policy, sandbox origin).

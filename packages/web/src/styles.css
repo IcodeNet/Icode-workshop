@@ -1981,6 +1981,37 @@ html, body { height: 100%; }
 .app .step-list-actions a.icon-button:hover { background: var(--control-hover-bg); }
 .app .task-step { flex: none; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--soft); font-variant-numeric: tabular-nums; }
 
+/* ---------- UI references in lessons: [Run tests](ui:run-tests) ---------- */
+.app .lesson-html a.ui-ref {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1);
+  font-weight: var(--weight-medium);
+  color: var(--control-ink);
+  text-decoration: none;
+  background: var(--panel);
+  border: var(--border-width) solid var(--control-border);
+  border-radius: var(--radius-sm);
+}
+.app .lesson-html a.ui-ref:hover { background: var(--control-hover-bg); border-color: var(--control-ink); }
+.app .lesson-html a.ui-ref strong { font-weight: inherit; }
+/* The control a reference reveals: a ring that holds, and a pulse only when motion is allowed. */
+.app .ui-highlight { outline: var(--border-strong-width) solid var(--accent) !important; outline-offset: var(--space-0) !important; box-shadow: 0 0 0 var(--space-1) var(--accent-tint); animation: ui-pulse 600ms var(--ease-standard) 2; }
+@keyframes ui-pulse { from { box-shadow: 0 0 0 0 var(--accent-border); } to { box-shadow: 0 0 0 var(--space-3) transparent; } }
+.ui-notice-region { position: fixed; inset: 0 auto auto 0; width: 0; height: 0; z-index: 60; }
+.app .ui-notice-region .ui-notice { position: absolute; width: max-content; }
+.app .ui-notice, .ui-notice {
+  max-width: 320px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--ink);
+  background: var(--panel);
+  border: var(--border-width) solid var(--control-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--elevation-2);
+}
 /* ---------- Guided tour (tour.jsx) ----------
    A small popover beside the highlighted control; no backdrop, so the page
    stays usable. The highlight pulses only when motion is allowed. */

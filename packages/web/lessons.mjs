@@ -4,10 +4,22 @@ import { stepLayout } from "../core/layout.mjs";
 import { APPS_VIDEO_TAG } from "../core/apps-layout.mjs";
 import { renderCached } from "./markdown.mjs";
 import { assertSafePath } from "./files.mjs";
-import { questionProblems } from "./markdown.mjs";
+import { questionProblems, uiReferenceProblems } from "./markdown.mjs";
 import { readFile as readText } from "node:fs/promises";
 
 const posixRel = (root, path) => relative(root, path).replaceAll("\\", "/");
+/**
+ * Course setting `uiReferences.autoLink` (default true): bold text that is
+ * exactly a UI label, such as **Run tests**, links to that control.
+ */
+export async function uiAutoLink(root) {
+  try {
+    const course = JSON.parse(await readFile(join(root, "course.json"), "utf8"));
+    return course?.uiReferences?.autoLink !== false;
+  } catch {
+    return true;
+  }
+}
 /**
  * Render one course document. `stepId` is null on course pages,
  * where diff links become inactive instead of failing.
@@ -18,8 +30,10 @@ export async function renderDocument(root, path, { stepId = null, sandboxOrigin 
   if (!info.isFile()) throw Object.assign(new Error("Not a file"), { code: "ENOENT" });
   const source = await readFile(path, "utf8");
   const rel = posixRel(root, path);
-  const key = [root, rel, info.mtimeMs, info.size, stepId, sandboxOrigin, docPath ?? rel].join("|");
+  const autoLink = await uiAutoLink(root);
+  const key = [root, rel, info.mtimeMs, info.size, stepId, sandboxOrigin, docPath ?? rel, autoLink].join("|");
   const rendered = await renderCached(key, source, {
+    autoLink,
     mdx: path.endsWith(".mdx"),
     stepId,
     docPath: docPath ?? rel,
@@ -153,4 +167,23 @@ export async function validateQuestions(root, ids, extraPaths = []) {
     problems.push(...result.problems);
   }
   return { count, problems };
+}
+
+/** Lesson `ui:` references to unknown targets, with file and line (warnings). */
+export async function validateUiReferences(root, ids, extraPaths = []) {
+  const paths = new Set();
+  for (const id of ids) for (const [, path] of lessonCandidates(root, stepLayout(root, id))) paths.add(path);
+  for (const path of extraPaths) paths.add(path);
+  const problems = [];
+  for (const path of paths) {
+    let source;
+    try {
+      source = await readText(await assertSafePath(path), "utf8");
+    } catch (e) {
+      if (e.code === "ENOENT") continue;
+      throw e;
+    }
+    problems.push(...uiReferenceProblems(source, posixRel(root, path)));
+  }
+  return problems;
 }

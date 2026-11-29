@@ -54,6 +54,7 @@ import {
 } from "./ux.jsx";
 import { StepHeader, StepList, StepListActions, StepSummary, stepStore } from "./steps.jsx";
 import { stepNumber, stepNumbers } from "./ux/step-numbers.js";
+import { UiNotice, useUiReveal } from "./ui-reveal.jsx";
 import { Badge, Button, ExternalLink, Icon, PageHeader, Prose, Select, Tab, TabList, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
 import { taskLine } from "./ux/task.js";
 import { COMMANDS, formatBinding, resolveBindings } from "./ux/shortcuts.js";
@@ -254,6 +255,15 @@ function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // Pane shell: sizes, collapsed and maximised panes (panes.jsx).
   const panes = usePaneLayout(prefs);
+  // Lesson UI references ([Run tests](ui:run-tests)) reveal their control.
+  const ui = useUiReveal({
+    panes,
+    exercise,
+    setPage,
+    setTab,
+    setPanel,
+    openPane: (name) => panes.view[name] && panes.setCollapsed(name, false),
+  });
   const shellRef = useRef(null);
   const layoutRef = useRef(null);
   const workRef = useRef(null);
@@ -1110,6 +1120,7 @@ function App() {
   // Engine links: #app=, #course=, #h- headings.
   function contentClick(event) {
     return handleContentLink(event, {
+      ui: (id, anchor, options) => ui.reveal(id, anchor, options),
       app: (path) => {
         setPage(null);
         setPanel("preview");
@@ -1374,6 +1385,7 @@ function App() {
             binding={shortBinding(bindings["palette.open"])}
             align="end"
             className="commands-button"
+            data-ui="palette"
             onClick={() => setPaletteOpen(true)}
             aria-keyshortcuts="Control+Shift+P Meta+Shift+P Control+K Meta+K"
           />
@@ -1385,6 +1397,7 @@ function App() {
             binding={shortBinding(bindings["shortcuts.open"])}
             align="end"
             className="commands-button"
+            data-ui="shortcuts"
             onClick={() => setShortcutsOpen(true)}
             aria-keyshortcuts="Shift+?"
           />
@@ -1429,6 +1442,7 @@ function App() {
         <Notifications sandboxOrigin={sandboxOrigin} />
       </div>
       </header>
+      <UiNotice notice={ui.notice} onDismiss={ui.dismiss} />
       {paletteOpen && (
         <PanelBoundary name="command palette">
           <CommandPalette items={paletteItems} onClose={() => setPaletteOpen(false)} />
@@ -1489,7 +1503,7 @@ function App() {
               <button disabled={busy} aria-current={page === "support" ? "page" : undefined} onClick={() => setPage("support")}>Support</button>
             )}
             <button disabled={busy} aria-current={page === "finished" ? "page" : undefined} onClick={() => setPage("finished")}>Finish</button>
-            <button disabled={busy} aria-current={page === "preferences" ? "page" : undefined} onClick={() => setPage("preferences")}>Preferences</button>
+            <button disabled={busy} data-ui="preferences" aria-current={page === "preferences" ? "page" : undefined} onClick={() => setPage("preferences")}>Preferences</button>
           </nav>
           <StepList course={course} ids={ids} catalog={catalog} completed={completed} selected={selected} busy={busy} onChoose={choose} labels={stepLabels} />
           <ReviewList disabled={busy} items={reviewItems} onOpen={openQuestion} labels={stepLabels} />
@@ -1677,7 +1691,7 @@ function App() {
                         </Tip>
                       )}
                       <Tip text={runTip} binding={bindings["tests.run"]?.[0]}>
-                        <Button variant={next === "run" ? "primary" : "secondary"} disabled={busy} onClick={test} data-tour="run">
+                        <Button variant={next === "run" ? "primary" : "secondary"} disabled={busy} onClick={test} data-ui="run-tests" data-tour="run">
                           Run tests
                         </Button>
                       </Tip>
@@ -1688,6 +1702,7 @@ function App() {
                           <Tip key={item} text={VIEWS[item].tip}>
                             <Tab
                               selected={tab === item}
+                              data-ui={{ playground: "your-code", problem: "starter", solution: "solution", diff: "compare" }[item]}
                               aria-controls="workbench-view"
                               disabled={busy}
                               onClick={() => {
@@ -1712,13 +1727,13 @@ function App() {
                             </Tip>
                             {tab === "problem" ? (
                               <Tip text="Replaces all your files for this step with the starter. Destructive: asks first, and keeps a backup of your current code.">
-                                <Button variant="danger" disabled={busy} onClick={reset}>
+                                <Button variant="danger" disabled={busy} onClick={reset} data-ui="reset">
                                   Reset your code to the starter
                                 </Button>
                               </Tip>
                             ) : (
                               <Tip text="Copies the solution over your code, so you can run it or move on. Destructive: asks first, and keeps a backup of your current code.">
-                                <Button variant="danger" disabled={busy} onClick={() => replaceFrom(selected, "solution")}>
+                                <Button variant="danger" disabled={busy} onClick={() => replaceFrom(selected, "solution")} data-ui="replace-with-solution">
                                   Replace your code with the solution
                                 </Button>
                               </Tip>
@@ -1734,7 +1749,7 @@ function App() {
                               </Select>
                             </Tip>
                             <Tip text={dirty ? "Saves this file to your course folder. Run tests also saves first." : "Nothing to save: this file matches your course folder."} binding={bindings["file.save"]?.[0]}>
-                              <Button disabled={busy || !dirty || !file} onClick={save}>
+                              <Button disabled={busy || !dirty || !file} onClick={save} data-ui="save">
                                 Save
                               </Button>
                             </Tip>
@@ -1747,6 +1762,7 @@ function App() {
                               icon="more"
                               label="More actions"
                               title=""
+                              data-ui="more-actions"
                               aria-expanded={menuOpen}
                               aria-controls={menuOpen ? "workbench-menu" : undefined}
                               onClick={() => setMenuOpen((open) => !open)}
@@ -1933,6 +1949,7 @@ function App() {
                           <Tip key={item} text={OUTPUT_TIPS[item] + " Changes nothing."} binding={bindings["panel." + item]?.[0]}>
                             <Tab
                               selected={panel === item}
+                              data-ui={item === "tests" ? "test-results" : item}
                               onClick={() => {
                                 setPanel(item);
                                 if (panes.view.output) panes.setCollapsed("output", false);
