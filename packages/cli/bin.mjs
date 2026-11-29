@@ -19,6 +19,7 @@ import { diffSides, ignorePatterns, compileIgnore } from "../web/diff.mjs";
 import { updateStatus, checkForUpdates, applyUpdate } from "../web/update.mjs";
 import { contentConfig } from "../web/content-config.mjs";
 import { validateQuestions, validateUiReferences } from "../web/lessons.mjs";
+import { validateTrackCourse } from "../web/track-validate.mjs";
 const args = process.argv.slice(2),
   command = args[0],
   contentFlag = args.indexOf("--content");
@@ -45,8 +46,20 @@ async function main() {
     return;
   }
   if (command === "validate") {
+    const trackFlag = args.indexOf("--track");
+    const only = trackFlag < 0 ? undefined : args[trackFlag + 1];
+    if (trackFlag >= 0 && (!only || only.startsWith("--"))) throw new Error("--track needs a track id");
+    // Courses with tracks: declaration, folders and per-track problem/solution parity.
+    const tracks = await validateTrackCourse(content, { only });
+    if (!tracks.report && only !== undefined && !tracks.errors.length) throw new Error("This course declares no tracks; validate it without --track");
+    if (tracks.errors.length) {
+      if (args.includes("--json")) console.log(JSON.stringify({ valid: false, errors: tracks.errors, tracks: tracks.report }, null, 2));
+      for (const message of tracks.errors) console.error(message);
+      throw new Error(tracks.errors.length + " track problem" + (tracks.errors.length === 1 ? "" : "s") + " found");
+    }
     const course = await courseConfig(content);
-    for (const step of course.ids) {
+    // The track check covers the entry and test files of every track's steps.
+    if (!tracks.report) for (const step of course.ids) {
       const config = await labConfig(content, step);
       for (const variant of ["problem", "solution"]) {
         const files = await listFiles(content, step, variant);
@@ -64,7 +77,8 @@ async function main() {
     validateBackupConfig(manifest.backups);
     if (manifest.uiReferences !== undefined && (typeof manifest.uiReferences !== "object" || manifest.uiReferences === null || !["boolean", "undefined"].includes(typeof manifest.uiReferences.autoLink)))
       console.warn('Content warning: uiReferences must be an object such as { "autoLink": false }; bold UI labels link automatically.');
-    await outputPatterns(content, course.ids);
+    // With tracks, a step's runtime depends on the track: the course's buildOutput is checked here.
+    await outputPatterns(content, tracks.report ? [] : course.ids);
     compileIgnore(await ignorePatterns(content, []));
     // Content settings are optional: invalid ones are dropped, reported here.
     const contentSettings = await contentConfig(content);
@@ -78,12 +92,14 @@ async function main() {
       for (const p of questions.problems) console.error(`${p.file}:${p.line}: invalid check question: ${p.message}`);
       throw new Error(questions.problems.length + " check question problem" + (questions.problems.length === 1 ? "" : "s") + " found");
     }
+    if (args.includes("--json"))
+      return console.log(JSON.stringify({ valid: true, title: course.title, steps: course.ids.length, ...(tracks.report ? { tracks: tracks.report } : {}), actions: operations.actions.length, indicators: operations.indicators.length, sidecars: operations.sidecars.length, questions: questions.count }, null, 2));
+    const listed = tracks.report && Object.entries(tracks.report).filter(([track]) => !only || track === only);
     return console.log(
       "Valid course: " +
         course.title +
         " (" +
-        course.ids.length +
-        " steps, " +
+        (listed ? "tracks: " + listed.map(([track, info]) => track + " " + info.steps.length + " steps").join(", ") + "; " : course.ids.length + " steps, ") +
         operations.actions.length +
         " actions, " +
         operations.indicators.length +
@@ -191,7 +207,7 @@ async function main() {
     return;
   }
   throw new Error(
-    "Usage: workshop setup [--json]|doctor [--json]|list|set <id>|reset <id>|test <id>|diff <id>|diff <side> <side>|saved <id> [list|save|restore <savedId>]|update [--offline|--apply --confirm update [--stash]]|progress|validate|start --content <path>",
+    "Usage: workshop setup [--json]|doctor [--json]|list|set <id>|reset <id>|test <id>|diff <id>|diff <side> <side>|saved <id> [list|save|restore <savedId>]|update [--offline|--apply --confirm update [--stash]]|progress|validate [--track <id>] [--json]|start --content <path>",
   );
 }
 main().catch((error) => {
