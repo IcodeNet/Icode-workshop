@@ -270,3 +270,104 @@ for (const [width, height] of [[600, 800], [390, 844]])
       await dialog.getByRole("button", { name: i === TITLES.length - 1 ? "Finish" : "Next", exact: true }).click();
     }
   });
+
+// The hippo in the corner of the tour and of the help dialog.
+const mark = (scope) => scope.locator(".hippo-mark");
+async function openHelp(page) {
+  await page.locator(".heading h1").click();
+  await page.keyboard.press("?");
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(help).toBeVisible();
+  return help;
+}
+
+test("the hippo sits in the tour and in help, hidden from assistive technology and never focusable", async ({ page }) => {
+  await fresh(page);
+  await openStep(page);
+  const dialog = tour(page);
+  await expect(dialog).toHaveAttribute("data-placed", "true");
+  for (const scope of [dialog]) {
+    await expect(mark(scope)).toBeVisible();
+    await expect(mark(scope)).toHaveAttribute("aria-hidden", "true");
+    await expect(mark(scope).locator("img")).toHaveAttribute("alt", "");
+    await expect(scope.getByRole("img")).toHaveCount(0);
+  }
+  // Top-left corner: left of and level with the stop count.
+  const [m, count, box] = [await mark(dialog).boundingBox(), await dialog.locator(".tour-count").boundingBox(), await dialog.boundingBox()];
+  expect(m.x - box.x).toBeLessThan(24);
+  expect(m.y - box.y).toBeLessThan(24);
+  expect(m.x + m.width).toBeLessThanOrEqual(count.x);
+  // Never a Tab stop: Tab from the title goes to a button.
+  await dialog.locator("#tour-title").focus();
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => Boolean(document.activeElement.closest(".hippo-mark")))).toBe(false);
+  }
+  await dialog.getByRole("button", { name: "Skip tour", exact: true }).click();
+  const help = await openHelp(page);
+  await expect(mark(help)).toBeVisible();
+  await expect(mark(help)).toHaveAttribute("aria-hidden", "true");
+  await expect(help.getByRole("img")).toHaveCount(0);
+  // The accessibility tree of both shows no image.
+  expect(await help.ariaSnapshot()).not.toMatch(/img/);
+});
+
+test("the hippo blinks when the stop changes and on hover, and is pleased on the last stop", async ({ page }) => {
+  await fresh(page, { motion: "allow" });
+  await openStep(page);
+  const dialog = tour(page);
+  const hippo = mark(dialog);
+  await expect(hippo).toHaveAttribute("data-motion", "animated");
+  // A record of every animation the mark plays.
+  await hippo.evaluate((n) => {
+    window.__hippo = [];
+    new MutationObserver(() => n.dataset.anim && window.__hippo.push(n.dataset.anim)).observe(n, { attributes: true, attributeFilter: ["data-anim"] });
+  });
+  const played = () => page.evaluate(() => window.__hippo.slice());
+  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await expect.poll(played).toContain("blink");
+  await page.evaluate(() => (window.__hippo.length = 0));
+  await page.mouse.move(0, 0);
+  await dialog.hover();
+  await expect.poll(played).toContain("blink");
+  for (let i = 2; i < 7; i++) await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(dialog).toContainText("7 of 7");
+  await expect.poll(played).toContain("happy");
+});
+
+test("with reduced motion the hippo is still: no animation on hover or a new stop", async ({ page }) => {
+  await fresh(page, { motion: "reduce" });
+  await openStep(page);
+  const dialog = tour(page);
+  const hippo = mark(dialog);
+  await expect(hippo).toHaveAttribute("data-motion", "static");
+  await expect(hippo.locator("svg")).toBeHidden();
+  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await dialog.hover();
+  await page.waitForTimeout(300);
+  await expect(hippo).not.toHaveAttribute("data-anim", /./);
+  expect(await hippo.evaluate((n) => getComputedStyle(n).animationName)).toBe("none");
+  await dialog.getByRole("button", { name: "Skip tour", exact: true }).click();
+  const help = await openHelp(page);
+  await expect(mark(help)).toHaveAttribute("data-motion", "static");
+});
+
+test("at 390 px the hippo fits: no overflow in the tour or in help", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fresh(page, { layout: {} });
+  await page.waitForFunction(() => document.querySelector("#pane-steps button.exercise"));
+  const row = page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /^1\.1 Approved/ });
+  await expect(async () => {
+    if (!(await row.isVisible())) await page.getByRole("button", { name: "Expand steps", exact: true }).click();
+    await row.click({ timeout: 2000 });
+    await expect(page.locator(".heading h1")).toHaveText("Approved documents only", { timeout: 2000 });
+  }).toPass({ timeout: 20000 });
+  const dialog = tour(page);
+  await expect(dialog).toHaveAttribute("data-placed", "true");
+  const fits = (scope) => scope.evaluate((n) => [n.scrollWidth <= n.clientWidth, n.getBoundingClientRect().right <= innerWidth, document.documentElement.scrollWidth <= innerWidth]);
+  expect(await fits(dialog)).toEqual([true, true, true]);
+  expect(await mark(dialog).evaluate((n, d) => n.getBoundingClientRect().right <= d.getBoundingClientRect().right, await dialog.elementHandle())).toBe(true);
+  await dialog.getByRole("button", { name: "Skip tour", exact: true }).click();
+  const help = await openHelp(page);
+  expect(await fits(help)).toEqual([true, true, true]);
+});
