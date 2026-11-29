@@ -507,7 +507,8 @@ test("scroll restoration returns the lesson pane to its position in the stacked 
   await putPreferences(page, { restoreScroll: true });
   await page.reload();
   await page.getByRole("button", { name: "Expand steps", exact: true }).click();
-  await openStep(page, /6\.1 Pane layout/);
+  await page.getByRole("button", { name: /^6\.1 Pane layout/ }).click();
+  await expect(page.locator(".heading h1")).toHaveText("Pane layout");
   const lesson = page.locator('[data-scroll-pane="lesson"]');
   // The page itself has nothing to scroll; the lesson pane scrolls on its own.
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);

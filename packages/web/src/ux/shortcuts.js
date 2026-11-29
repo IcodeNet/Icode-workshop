@@ -37,6 +37,9 @@ export const COMMANDS = [
   { id: "playground.migrate", label: "Migrate edits from the previous step", group: "Editor", keys: [] },
   { id: "lesson.complete", label: "Mark this step complete or incomplete", group: "Editor", keys: [] },
   // Layout
+  { id: "pane.show.lesson", label: "Show the lesson (Lesson tab on narrow screens)", group: "Layout", keys: ["1"] },
+  { id: "pane.show.code", label: "Show your code (Your code tab on narrow screens)", group: "Layout", keys: ["2"] },
+  { id: "pane.show.output", label: "Show the output (Output tab on narrow screens)", group: "Layout", keys: ["3"] },
   { id: "pane.steps", label: "Collapse or expand the steps pane", group: "Layout", keys: ["mod+b"] },
   { id: "pane.lesson", label: "Collapse or expand the lesson pane", group: "Layout", keys: [] },
   { id: "pane.workbench", label: "Collapse or expand the workbench", group: "Layout", keys: [] },

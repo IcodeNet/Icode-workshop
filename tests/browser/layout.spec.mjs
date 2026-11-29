@@ -800,19 +800,20 @@ test("text wraps without a lone last word: body text is pretty, headings and sum
   expect(await summary.evaluate((n) => getComputedStyle(n).maxWidth)).toBe("none");
 });
 
-test("small screens do not scroll the page: the lesson and the workbench stack and each scroll on its own", async ({ page }) => {
+test("small screens do not scroll the page: one pane at a time behind a tab bar, each scrolling on its own", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.getByRole("button", { name: "Expand steps", exact: true }).click();
-  await openStep(page, /6\.1 Pane layout/);
+  await page.getByRole("button", { name: /6\.1 Pane layout/ }).click();
+  await expect(page.locator(".heading h1")).toHaveText("Pane layout");
   await expectPageFixed(page);
-  for (const name of ["lesson", "workbench"]) {
+  for (const [tab, name] of [["Lesson", "lesson"], ["Your code", "workbench"]]) {
+    await page.getByRole("tablist", { name: "Panes" }).getByRole("tab", { name: new RegExp("^" + tab) }).click();
     const region = pane(page, name);
     expect(await region.evaluate((n) => getComputedStyle(n).overflowY), name).toBe("auto");
     expect(await region.evaluate((n) => n.scrollHeight > n.clientHeight), name + " has more than fits").toBe(true);
   }
-  const [lesson, work] = [await box(page.locator("#pane-lesson")), await box(page.locator("#pane-workbench"))];
-  expect(lesson.bottom).toBeLessThanOrEqual(work.top);
+  await expectPageFixed(page);
 });
 
 test("short screens keep one scrolling page: the header is not fixed where height is short", async ({ page }) => {
