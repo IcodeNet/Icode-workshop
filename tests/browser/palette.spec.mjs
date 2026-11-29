@@ -268,3 +268,17 @@ for (const theme of THEMES)
     await check("mixed groups");
     await page.keyboard.press("Escape");
   });
+
+test("an empty query shows each section's first 50 rows and says to type to search the rest", async ({ page }) => {
+  await home(page);
+  const dialog = await openPalette(page);
+  const commands = dialog.getByRole("group", { name: "Commands", exact: true });
+  await expect(commands.getByRole("option")).toHaveCount(50);
+  await expect(dialog.locator(".palette-footer")).toContainText(/Type to search all \d+/);
+  // Typing searches every row: a command past the first 50 is found.
+  const all = await page.evaluate(() => document.querySelectorAll("[role=dialog] [role=option]").length);
+  expect(all).toBeLessThanOrEqual(150);
+  await dialog.getByRole("combobox").fill(">tutor");
+  await expect(dialog.getByRole("option", { name: /tutor/i }).first()).toBeVisible();
+  await expect(dialog.locator(".palette-more")).toHaveCount(0);
+});

@@ -225,3 +225,26 @@ test("focus: each stop takes it, Ctrl/Cmd+. brings it back, and ending the tour 
   await expect(page.getByRole("region", { name: "What to do" }).getByRole("button", { name: "Run tests", exact: true })).toBeFocused();
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 });
+
+for (const [width, height] of [[600, 800], [390, 844]])
+  test(`on a narrow screen (${width}×${height}) every stop opens its tab and highlights a visible target beside the popover`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await fresh(page);
+    await page.waitForFunction(() => document.querySelector("#pane-steps button.exercise"));
+    await page.getByRole("button", { name: "Expand steps", exact: true }).click();
+    await page.getByRole("button", { name: /1\.1 Approved/ }).first().click();
+    await expect(page.locator(".heading h1")).toHaveText("Approved documents only");
+    const dialog = tour(page);
+    await expect(dialog).toBeVisible();
+    const tabs = page.getByRole("tablist", { name: "Panes" });
+    const expectedTab = ["Lesson", "Your code", "Your code", "Your code", "Output", "Your code", null];
+    for (const [i, title] of TITLES.entries()) {
+      await expect(dialog.getByRole("heading", { level: 2 })).toHaveText(title);
+      if (expectedTab[i]) await expect(tabs.getByRole("tab", { name: new RegExp("^" + expectedTab[i]) })).toHaveAttribute("aria-selected", "true");
+      const target = page.locator(".tour-target");
+      await expect(target, title).toHaveCount(1);
+      await expect(target, title).toBeVisible();
+      await expect(target, title).toBeInViewport();
+      await dialog.getByRole("button", { name: i === TITLES.length - 1 ? "Finish" : "Next", exact: true }).click();
+    }
+  });

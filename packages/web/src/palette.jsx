@@ -3,6 +3,7 @@
 // commands are callbacks supplied by main.jsx, the same functions the buttons
 // call, so they keep every confirmation the buttons have (ux.test.mjs checks
 // that no fetch appears here).
+import { SECTION_CAP, groupResults } from "./ux/palette-groups.js";
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { search, highlightParts, parseQuery } from "./ux/fuzzy.js";
 import { COMMANDS, FIXED_SHORTCUTS, formatBinding } from "./ux/shortcuts.js";
@@ -62,7 +63,6 @@ function Highlighted({ text, ranges }) {
 
 // ARIA id references are space-separated lists: ids must have no spaces.
 export const slug = (text) => "sg-" + String(text).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-const GROUP_LABEL = { recent: "Recent", command: "Commands", lesson: "Lessons", review: "Review again", file: "Files" };
 
 // The keys of the last few items run from the palette, newest first. They are
 // palette keys only ("lesson:01", "command:nav.next"), kept in this browser.
@@ -85,28 +85,6 @@ function remember(key) {
 }
 
 /**
- * Group ranked results under section headers. Groups appear in the order of
- * their best result, so the first row is still the best match. Unavailable
- * rows sort last inside their group. `recent` rows (only for an empty query)
- * come first and are not repeated in their own group.
- */
-export function groupResults(results, recent = []) {
-  const groups = new Map();
-  const add = (id, row) => {
-    if (!groups.has(id)) groups.set(id, []);
-    groups.get(id).push(row);
-  };
-  const recentKeys = new Set(recent.map((row) => row.item.key));
-  for (const row of recent) add("recent", row);
-  for (const row of results) if (!recentKeys.has(row.item.key)) add(row.item.kind, row);
-  return [...groups].map(([id, rows]) => ({
-    id,
-    label: GROUP_LABEL[id] || id,
-    rows: [...rows.filter((r) => !r.item.disabled), ...rows.filter((r) => r.item.disabled)],
-  }));
-}
-
-/**
  * items: [{ key, kind: "command"|"lesson"|"review"|"file", label, detail?,
  * keywords?, disabled?: string (the reason), binding?, run() }]
  */
@@ -125,7 +103,7 @@ export function CommandPalette({ items, onClose }) {
     const recent = raw.trim()
       ? []
       : recentKeys.map((key) => pool.find((i) => i.key === key)).filter((i) => i && !i.disabled).map((item) => ({ item, ranges: [] }));
-    return groupResults(search(query, pool, query.trim() ? 50 : pool.length), recent);
+    return groupResults(search(query, pool, query.trim() ? 50 : pool.length), recent, { cap: query.trim() ? Infinity : SECTION_CAP });
   }, [items, kind, query, raw, recentKeys]);
   const results = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   useEffect(() => setActive(0), [raw]);
@@ -184,8 +162,9 @@ export function CommandPalette({ items, onClose }) {
         <div ref={list} id={ids + "-list"} className="palette-list" role="listbox" aria-label="Results">
           {groups.map((group) => (
             <div key={group.id} className="palette-group" role="group" aria-labelledby={ids + "-group-" + group.id}>
-              <div id={ids + "-group-" + group.id} className="palette-group-label" aria-hidden="true">
-                {group.label}
+              <div className="palette-group-label" aria-hidden="true">
+                <span id={ids + "-group-" + group.id}>{group.label}</span>
+                {group.total > group.rows.length && <span className="palette-group-count"> · {group.rows.length} of {group.total}</span>}
               </div>
               {group.rows.map(({ item, ranges }) => {
                 const i = index++;
@@ -227,6 +206,9 @@ export function CommandPalette({ items, onClose }) {
           <span>
             <kbd>Esc</kbd> close
           </span>
+          {groups.some((g) => g.total > g.rows.length) && (
+            <span className="palette-more">Type to search all {groups.reduce((n, g) => n + (g.id === "recent" ? 0 : g.total), 0)}</span>
+          )}
         </p>
         <p className="visually-hidden" aria-live="polite">
           {results.length} {results.length === 1 ? "result" : "results"}

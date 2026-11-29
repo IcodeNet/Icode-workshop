@@ -2051,3 +2051,21 @@ html, body { height: 100%; }
 @keyframes tour-pulse {
   50% { box-shadow: 0 0 0 10px var(--accent-tint); }
 }
+
+/* ---------- Narrow screens: Lesson, Your code and Output behind one tab bar ---------- */
+.narrow-tabs { flex: none; display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0 0 var(--space-2); border-bottom: var(--border-width) solid var(--line); }
+.app .narrow-tab { flex: 1 1 0; min-width: 0; display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); text-align: left; }
+.narrow-tab-label { font-weight: var(--weight-medium); }
+.narrow-tab-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); color: var(--soft); }
+.narrow-tab-key { margin-left: auto; }
+@media (max-width: 599px) { .narrow-tab-key { display: none; } }
+.learning-layout[data-tab] { gap: 0; }
+.learning-layout[data-tab] > .pane { min-height: 0; }
+/* The tab bar names the pane: its own bar and the collapse controls step aside. */
+.learning-layout[data-tab] > .pane > .pane-bar, .learning-layout[data-tab] .output-head .pane-controls { display: none; }
+.palette-more { margin-left: auto; }
+.palette-group-count { font-weight: var(--weight-regular); text-transform: none; letter-spacing: 0; }
+/* On a short screen the page scrolls as a whole: the tab bar stays at the top. */
+@media (max-height: 480px) {
+  .narrow-tabs { position: sticky; top: 0; z-index: 5; background: var(--wall); }
+}

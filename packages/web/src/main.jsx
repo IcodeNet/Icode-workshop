@@ -1,5 +1,5 @@
 import "./session.js";
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState, useRef } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./tokens.css";
 import "./styles.css";
@@ -20,7 +20,8 @@ import { DiffView, resolveDiffLink } from "./diff.jsx";
 import { HighlightedCode } from "./highlighted.jsx";
 // The editor and its languages load on demand, outside the first bundle.
 const CodeEditor = lazy(() => import("./code-editor.jsx"));
-import { QuestionSummary, ReviewList, questionStore, focusQuestion, useReviewItems } from "./questions.jsx";
+import { QuestionSummary, ReviewList, questionStore, focusQuestion, useQuestionProgress, useReviewItems } from "./questions.jsx";
+import { NarrowTabs } from "./narrow-tabs.jsx";
 import { SavedPanel, TouchedFiles, UpdateBanner, UpdatePanel, operationSummary } from "./workspace.jsx";
 import {
   AppBrowser,
@@ -194,6 +195,17 @@ function App() {
   const [busy, setBusy] = useState(false);
   // The last test run of this step ("What to do" strip): passed, status, variant, edited since.
   const [run, setRun] = useState(null);
+  // Narrow screens show one pane at a time behind a tab bar; each pane keeps
+  // its own scroll position.
+  const [narrowTab, setNarrowTab] = useState(() => {
+    try {
+      return ["lesson", "code", "output"].includes(sessionStorage.getItem("icode:narrow-tab")) ? sessionStorage.getItem("icode:narrow-tab") : "lesson";
+    } catch {
+      return "lesson";
+    }
+  });
+  const tabScroll = useRef({});
+  const questionProgress = useQuestionProgress();
   const [menuOpen, setMenuOpen] = useState(false);
   // Guided tour: the open stop, or null. It starts once, on the first step a
   // learner opens, until it is finished or skipped (preference tourDone; the
@@ -1189,6 +1201,21 @@ function App() {
     "playground.previous": lessonOnly(() => replaceFrom(ids[index - 1], "playground"), index < 1 ? "this is the first step" : ""),
     "playground.migrate": lessonOnly(migrate, index < 1 ? "this is the first step" : ""),
     "lesson.complete": lessonOnly(toggleComplete),
+    // One key per pane: on narrow screens they switch tabs, elsewhere they open and focus the pane.
+    ...Object.fromEntries(
+      [["lesson", "lesson", "pane-lesson"], ["code", "workbench", "pane-workbench"], ["output", "output", "pane-output"]].map(([name, pane, id]) => [
+        "pane.show." + name,
+        {
+          disabled: noStep,
+          run: () => {
+            setPage(null);
+            if (tabbed) return showNarrowTab(name);
+            if (panes.view[pane]) panes.setCollapsed(pane, false);
+            requestAnimationFrame(() => document.getElementById(id)?.querySelector("[data-scroll-pane], .tabs, button")?.focus?.());
+          },
+        },
+      ]),
+    ),
     "pane.steps": { run: () => panes.setCollapsed("steps") },
     ...Object.fromEntries(
       ["lesson", "workbench", "output"].flatMap((name) => [
@@ -1231,7 +1258,9 @@ function App() {
   // Skip links: open the pane if it is collapsed, then move focus into it.
   const skipTo = (pane) => {
     const name = pane === "lesson" ? "lesson" : "workbench";
-    if (panes.view[name] || panes.maximised && panes.maximised !== name) panes.setCollapsed(name, false);
+    // On a narrow screen the skip link opens its tab.
+    if (tabbed) showNarrowTab(pane === "lesson" ? "lesson" : "code");
+    else if (panes.view[name] || panes.maximised && panes.maximised !== name) panes.setCollapsed(name, false);
     if (pane === "code" && tab !== "playground") setTab("playground");
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
@@ -1322,6 +1351,36 @@ function App() {
   // Grid tracks for the panes: CSS clamps each to its minimum size, so the
   // stored fractions apply at any window size and interface zoom.
   const narrow = panes.vclass === "narrow";
+  const tabbed = narrow && !page && Boolean(exercise);
+  const outputFull = panes.maximised === "output" || (tabbed && narrowTab === "output");
+  const editorHidden = panes.view.editorHidden || (tabbed && narrowTab === "output");
+  const lessonQuestions = exercise?.documents?.flatMap((doc) => doc.questions || []) || [];
+  // Each tab keeps its scroll position: its pane's own, or the page's when a
+  // short screen scrolls the page as a whole.
+  const tabScroller = (name) => document.querySelector(name === "lesson" ? '[data-scroll-pane="lesson"]' : '[data-scroll-pane="workbench"]');
+  const ownsScroll = (node) => node && /(auto|scroll)/.test(getComputedStyle(node).overflowY);
+  function showNarrowTab(name) {
+    if (name === narrowTab) return;
+    const node = tabScroller(narrowTab);
+    tabScroll.current[narrowTab] = ownsScroll(node) ? { pane: node.scrollTop } : { page: document.scrollingElement.scrollTop };
+    setNarrowTab(name);
+    try {
+      sessionStorage.setItem("icode:narrow-tab", name);
+    } catch {}
+  }
+  useLayoutEffect(() => {
+    if (!tabbed) return;
+    const saved = tabScroll.current[narrowTab] || { pane: 0, page: 0 };
+    const node = tabScroller(narrowTab);
+    const apply = () => {
+      if (ownsScroll(node)) node.scrollTop = saved.pane ?? 0;
+      else document.scrollingElement.scrollTop = saved.page ?? 0;
+    };
+    apply();
+    // Once more after the browser's own focus and scroll handling for the click.
+    requestAnimationFrame(apply);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [narrowTab, tabbed]);
   const shellColumns = panes.view.stepsHidden
     ? "minmax(0, 1fr)"
     : narrow
@@ -1332,7 +1391,7 @@ function App() {
         // lesson (320), the lesson splitter (12) and the workbench (420).
         `clamp(180px, ${(panes.layout.steps * 100).toFixed(2)}%, min(400px, 100% - 800px)) 8px minmax(0, 1fr)`;
   const f = panes.layout.lesson.toFixed(4);
-  const learningStyle = panes.maximised
+  const learningStyle = panes.maximised || tabbed
     ? { gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: "minmax(0, 1fr)" }
     : narrow
       ? {
@@ -1355,7 +1414,7 @@ function App() {
   let workStyle;
   if (workH > 0) {
     const editor = panes.view.output ? Math.max(160, workH - 190) : Math.round(Math.min(Math.max(panes.layout.editor * workH, 160), Math.max(160, workH - 48)));
-    const output = panes.maximised === "output" ? Math.max(160, workH - 70) : Math.max(110, Math.round(workH - editor - 96));
+    const output = outputFull ? Math.max(160, workH - 70) : Math.max(110, Math.round(workH - editor - 96));
     workStyle = { "--editor-h": editor + "px", "--output-h": output + "px" };
   }
   return (
@@ -1463,6 +1522,9 @@ function App() {
           focusKeys={bindings["tour.focus"]?.[0] ? formatBinding(bindings["tour.focus"][0], isMac()).join(" ") : ""}
           onShow={(stop) => {
             if (stop.view && tab !== stop.view) setTab(stop.view);
+            // On a narrow screen each stop opens the tab that holds its target.
+            const narrowTabFor = { lesson: "lesson", code: "code", strip: "code", run: "code", views: "code", output: "output" }[stop.id];
+            if (tabbed && narrowTabFor) showNarrowTab(narrowTabFor);
             if (stop.id === "lesson" && panes.view.lesson) panes.setCollapsed("lesson", false);
             if (["code", "strip", "run", "views"].includes(stop.id) && panes.view.workbench) panes.setCollapsed("workbench", false);
             if (stop.id === "output" && panes.view.output) panes.setCollapsed("output", false);
@@ -1556,9 +1618,21 @@ function App() {
           {page ? null : exercise ? (
             <>
               <StepHeader course={course} ids={ids} selected={selected} exercise={exercise} busy={busy} bindings={bindings} onChoose={choose} labels={stepLabels} />
-              <div className="learning-layout" ref={layoutRef} data-stacked={narrow || undefined} style={learningStyle}>
-                {panes.view.lesson && <PaneRail pane="lesson" binding={shortBinding(bindings["pane.lesson"])} onExpand={() => panes.setCollapsed("lesson", false)} />}
-                <section id="pane-lesson" className={"pane lesson-pane" + (panes.view.lesson || panes.view.lessonHidden ? " pane-hidden" : "")} aria-label="Lesson">
+              {tabbed && (
+                <NarrowTabs
+                  current={narrowTab}
+                  onSelect={showNarrowTab}
+                  bindings={bindings}
+                  status={{
+                    lesson: lessonQuestions.length ? "Questions " + lessonQuestions.filter((q) => questionProgress[selected]?.[q.id]?.status).length + "/" + lessonQuestions.length : "",
+                    code: dirty ? "Unsaved" : "",
+                    output: run ? runStatus : "",
+                  }}
+                />
+              )}
+              <div className="learning-layout" ref={layoutRef} data-stacked={narrow || undefined} data-tab={tabbed ? narrowTab : undefined} style={learningStyle}>
+                {!tabbed && panes.view.lesson && <PaneRail pane="lesson" binding={shortBinding(bindings["pane.lesson"])} onExpand={() => panes.setCollapsed("lesson", false)} />}
+                <section id="pane-lesson" className={"pane lesson-pane" + ((tabbed ? narrowTab !== "lesson" : panes.view.lesson || panes.view.lessonHidden) ? " pane-hidden" : "")} aria-label="Lesson" {...(tabbed ? { role: "tabpanel", "aria-labelledby": "narrow-tab-lesson" } : {})}>
                 <div className="pane-bar">
                   <span className="pane-title">Lesson</span>
                   <PaneControls pane="lesson" panes={panes} bindings={bindings} />
@@ -1650,7 +1724,7 @@ function App() {
                 </article>
                 </PanelBoundary>
                 </section>
-                {!panes.maximised && (
+                {!panes.maximised && !tabbed && (
                   <Splitter
                     orientation={narrow ? "horizontal" : "vertical"}
                     label="Resize the lesson and the workbench"
@@ -1665,14 +1739,14 @@ function App() {
                     onReset={() => panes.setSize("lesson", DEFAULT_LAYOUTS[panes.vclass].lesson, true)}
                   />
                 )}
-                <section id="pane-workbench" className={"pane work-pane" + (panes.view.workbench || panes.view.workHidden ? " pane-hidden" : "")} aria-label="Workbench">
+                <section id="pane-workbench" className={"pane work-pane" + ((tabbed ? narrowTab === "lesson" : panes.view.workbench || panes.view.workHidden) ? " pane-hidden" : "")} aria-label="Workbench" {...(tabbed ? { role: "tabpanel", "aria-labelledby": "narrow-tab-" + (narrowTab === "output" ? "output" : "code") } : {})}>
                 <div className="pane-bar">
                   <span className="pane-title">Workbench</span>
                   <PaneControls pane="workbench" panes={panes} bindings={bindings} />
                 </div>
                 <div className="workspace-column" data-scroll-pane="workbench" ref={workColumn} style={workStyle}>
                   <PanelBoundary name="code workbench" resetKey={selected}>
-                  <section className={"workbench" + (panes.view.editorHidden ? " pane-hidden" : "")} data-live-reload={liveReload}>
+                  <section className={"workbench" + (editorHidden ? " pane-hidden" : "")} data-live-reload={liveReload}>
                     <section className="task-strip" aria-label="What to do" data-tour="strip">
                       <span className="task-label">What to do</span>
                       <span className="task-step">Step {stepNumber(stepLabels, selected)}</span>
@@ -1926,7 +2000,7 @@ function App() {
                     <CloudLinks cloud={appInfo?.cloud} />
                   </section>
                   </PanelBoundary>
-                  {!panes.view.editorHidden && (
+                  {!editorHidden && !tabbed && (
                     <Splitter
                       orientation="horizontal"
                       label="Resize the editor and the output"
@@ -1941,7 +2015,7 @@ function App() {
                     />
                   )}
                   <PanelBoundary name="output panel" resetKey={selected}>
-                  <section id="pane-output" className={"output-panel" + (panes.view.output ? " output-collapsed" : "") + (panes.maximised === "output" ? " output-maximised" : "")} aria-label="Output">
+                  <section id="pane-output" className={"output-panel" + (tabbed ? (narrowTab === "code" ? " pane-hidden" : "") : panes.view.output ? " output-collapsed" : "") + (outputFull ? " output-maximised" : "")} aria-label="Output">
                     <div className="output-head">
                     <TabList aria-label="Output panels">
                       {["preview", "tools", "console", "tests", "actions", "processes", "saved", "update", "tutor"].map(
@@ -2282,7 +2356,7 @@ function App() {
                   </section>
                 </div>
                 </section>
-                {panes.view.workbench && <PaneRail pane="workbench" side="right" binding={shortBinding(bindings["pane.workbench"])} onExpand={() => panes.setCollapsed("workbench", false)} />}
+                {!tabbed && panes.view.workbench && <PaneRail pane="workbench" side="right" binding={shortBinding(bindings["pane.workbench"])} onExpand={() => panes.setCollapsed("workbench", false)} />}
               </div>
             </>
           ) : (

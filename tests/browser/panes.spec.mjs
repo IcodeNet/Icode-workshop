@@ -468,7 +468,7 @@ test.describe("steps at its widest leaves the workbench its minimum", () => {
 test.describe("narrow screens", () => {
   test.use({ viewport: { width: 640, height: 700 } });
 
-  test("below 900 px the lesson and the workbench stack, each scrolling on its own, and the steps open over the content", async ({ page }) => {
+  test("below 900 px one pane shows at a time behind a tab bar, each scrolling on its own, and the steps open over the content", async ({ page }) => {
     await page.goto("/");
     await resetPreferences(page);
     await page.reload();
@@ -476,31 +476,22 @@ test.describe("narrow screens", () => {
     await expect(steps).toBeHidden();
     await page.getByRole("button", { name: "Expand steps", exact: true }).click();
     await expect(steps).toBeVisible();
-    await openStep(page);
+    await page.getByRole("button", { name: /^6\.1 Pane layout/ }).click();
+    await expect(page.locator(".heading h1")).toHaveText("Pane layout");
     // Choosing a step closes the overlay.
     await expect(steps).toBeHidden();
-    const [lesson, work] = [await rect(page.locator("#pane-lesson")), await rect(page.locator("#pane-workbench"))];
-    expect(lesson.bottom).toBeLessThanOrEqual(work.top);
-    for (const name of ["lesson", "workbench"]) {
-      const pane = page.locator(`[data-scroll-pane="${name}"]`);
-      expect(await pane.evaluate((n) => getComputedStyle(n).overflowY)).toBe("auto");
-      expect(await pane.evaluate((n) => n.scrollHeight > n.clientHeight)).toBe(true);
-    }
-    await page.locator('[data-scroll-pane="lesson"]').evaluate((n) => n.scrollTo(0, 400));
-    expect(await page.locator('[data-scroll-pane="workbench"]').evaluate((n) => n.scrollTop)).toBe(0);
-    await expectPageFixed(page);
-    // The stacked splitter is horizontal and resizes the lesson's height.
-    const sep = page.getByRole("separator", { name: "Resize the lesson and the workbench" });
-    await expect(sep).toHaveAttribute("aria-orientation", "horizontal");
-    const share = async () => {
-      const [l, w] = [await rect(page.locator("#pane-lesson")), await rect(page.locator("#pane-workbench"))];
-      return l.height / (l.height + w.height);
-    };
-    const [v, before] = [await value(sep), await share()];
-    await sep.focus();
-    await page.keyboard.press("Shift+ArrowDown");
-    await expect.poll(() => value(sep)).toBeGreaterThan(v);
-    expect(await share()).toBeGreaterThan(before + 0.05);
+    const tabs = page.getByRole("tablist", { name: "Panes" });
+    await expect(tabs.getByRole("tab")).toHaveText([/^Lesson/, /^Your code/, /^Output/]);
+    await expect(page.locator("#pane-lesson")).toBeVisible();
+    await expect(page.locator("#pane-workbench")).toBeHidden();
+    const lesson = page.locator('[data-scroll-pane="lesson"]');
+    expect(await lesson.evaluate((n) => getComputedStyle(n).overflowY)).toBe("auto");
+    expect(await lesson.evaluate((n) => n.scrollHeight > n.clientHeight)).toBe(true);
+    await tabs.getByRole("tab", { name: /^Your code/ }).click();
+    await expect(page.locator("#pane-lesson")).toBeHidden();
+    await expect(page.locator('[data-scroll-pane="workbench"]')).toBeVisible();
+    // No splitter between panes that never show together.
+    await expect(page.getByRole("separator", { name: "Resize the lesson and the workbench" })).toHaveCount(0);
     await expectPageFixed(page);
   });
 });

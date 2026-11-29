@@ -1,5 +1,5 @@
 // In the browser: hooks, touched files, rich diffs (deep links,
-// shortcuts, sync), saved playgrounds and the workshop update.
+// shortcuts, sync), saved versions of your code and the workshop update.
 import { test, expect } from "@playwright/test";
 import { expectEditor, fillEditor, moreAction, moreControl } from "./editor.mjs";
 import { readFile } from "node:fs/promises";
@@ -115,7 +115,7 @@ test("rich diff: deep links, lesson links, keyboard shortcuts, whitespace and sy
   expect(errors).toEqual([]);
 });
 
-test("saved playgrounds: save, restore exactly, diff, pin and delete", async ({ page }) => {
+test("saved versions of your code: save, restore exactly, compare, pin and delete", async ({ page }) => {
   await page.goto("/");
   await openLesson(page, /1\.1 Approved/);
   await resetPlayground(page);
@@ -124,9 +124,9 @@ test("saved playgrounds: save, restore exactly, diff, pin and delete", async ({ 
   await fillEditor(page, "export const approvedOnly = (d) => d // attempt one\n");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("tab", { name: "Saved", exact: true }).click();
-  await page.getByLabel("Saved playground label").fill("attempt one");
-  await page.getByRole("button", { name: "Save playground", exact: true }).click();
-  const table = page.getByRole("table", { name: "Saved playgrounds" });
+  await page.getByLabel("Saved version label").fill("attempt one");
+  await page.getByRole("button", { name: "Save your code", exact: true }).click();
+  const table = page.getByRole("table", { name: "Saved versions of your code" });
   await expect(table.getByRole("row").filter({ hasText: "attempt one" })).toContainText("manual");
 
   await page.getByRole("tab", { name: "Your code", exact: true }).click();
@@ -134,8 +134,8 @@ test("saved playgrounds: save, restore exactly, diff, pin and delete", async ({ 
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("tab", { name: "Saved", exact: true }).click();
   page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "Restore saved playground attempt one" }).click();
-  await expect(page.getByLabel("Saved playground status")).toContainText("Restored.");
+  await page.getByRole("button", { name: "Restore saved version attempt one" }).click();
+  await expect(page.getByLabel("Saved versions status")).toContainText("Restored.");
   await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await page.getByLabel("Project file").selectOption("index.mjs");
   await expectEditor(page).toBe("export const approvedOnly = (d) => d // attempt one\n");
@@ -143,7 +143,7 @@ test("saved playgrounds: save, restore exactly, diff, pin and delete", async ({ 
   // The broken version was saved automatically before the restore; diff it.
   await page.getByRole("tab", { name: "Saved", exact: true }).click();
   const restoreRow = table.getByRole("row").filter({ hasText: "restore" }).first();
-  await restoreRow.getByRole("button", { name: /^Diff saved playground/ }).click();
+  await restoreRow.getByRole("button", { name: /^Compare saved version/ }).click();
   await expect(page.getByLabel("Compare left version")).toHaveValue(/^saved\./);
   await expect(page.getByRole("region", { name: "Diff of index.mjs" })).toContainText("'broken'");
 
@@ -151,11 +151,11 @@ test("saved playgrounds: save, restore exactly, diff, pin and delete", async ({ 
   await page.getByRole("button", { name: "Pin attempt one" }).click();
   await expect(page.getByRole("button", { name: "Unpin attempt one" })).toBeVisible();
   page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "Delete saved playground attempt one" }).click();
+  await page.getByRole("button", { name: "Delete saved version attempt one" }).click();
   await expect(table.getByRole("row").filter({ hasText: "attempt one" })).toHaveCount(0);
-  const auto = page.getByLabel("Save automatically before replacing the playground");
+  const auto = page.getByLabel("Save automatically before replacing your code");
   await auto.uncheck();
-  await expect(page.getByLabel("Saved playground status")).toContainText("Automatic saves off.");
+  await expect(page.getByLabel("Saved versions status")).toContainText("Automatic saves off.");
   await auto.check();
   await expect(auto).toBeChecked();
 });
