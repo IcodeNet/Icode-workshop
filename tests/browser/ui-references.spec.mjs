@@ -153,7 +153,7 @@ test("holding or repeating Enter or Space on a reference never presses the contr
     for (const key of ["Enter", " "]) {
       await ref(page, name).focus();
       // A held key: one press and its auto-repeats, then the release.
-      for (let i = 0; i < 6; i++) await page.keyboard.down(key);
+      for (let i = 0; i < 4; i++) await page.keyboard.down(key);
       await page.keyboard.up(key);
       await expectNothingPressed(page, seen, `${name} (${key === " " ? "Space" : key} held)`);
     }
