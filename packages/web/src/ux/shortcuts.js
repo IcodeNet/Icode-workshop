@@ -11,6 +11,8 @@ export const COMMANDS = [
   { id: "shortcuts.open", label: "Show keyboard shortcuts", group: "General", keys: ["?", "mod+/"] },
   { id: "preferences.open", label: "Open preferences", group: "General", keys: ["g ,"] },
   { id: "theme.cycle", label: "Cycle theme (system, light, dark, high contrast)", group: "General", keys: [] },
+  { id: "tour.start", label: "Start the tour", group: "General", keys: [] },
+  { id: "tour.focus", label: "Return focus to the guided tour", group: "General", keys: ["mod+."] },
   { id: "connection.retry", label: "Check the workshop server connection now", group: "General", keys: [] },
   // Navigation (g-sequences)
   { id: "nav.home", label: "Go to course home", group: "Navigation", keys: ["g h"] },
