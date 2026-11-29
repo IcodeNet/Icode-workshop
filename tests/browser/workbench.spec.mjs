@@ -218,8 +218,8 @@ test("reset, previous-step and replace actions ask first, name unsaved edits and
   answer(false);
   await page.getByRole("button", { name: "Replace your code with the solution", exact: true }).click();
   expect(dialogs.pop()).toMatch(/^Replace your code with the solution\? Your current files are backed up first\.$/);
-  // Bring your code from the previous step asks first (step 02 follows 01).
-  await openStep(page, /02 /);
+  // Bring your code from the previous step asks first (step 1.2 follows 1.1).
+  await openStep(page, /^1\.2 /);
   answer(false);
   await (await moreAction(page, "Bring your code from the previous step")).click();
   expect(dialogs.pop()).toMatch(/^Bring your code from the previous step\?/);
