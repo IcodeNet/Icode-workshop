@@ -97,6 +97,18 @@ The Compare tab compares saved files of any two versions (Your code, Starter, So
 
 A script asks for confirmation by printing `::icode-confirm:<ICODE_CONFIRM_TOKEN>::{"expected":"deploy-prod","message":"…"}`, using the per-run token from its environment; the UI requires the learner to type `expected` and sends it to the script's stdin (Cancel sends an empty line), and the script re-checks it. Runs are detached from the browser: reloading or closing the tab never cancels them, the UI re-attaches, and only an explicit Cancel stops a run (SIGINT first, SIGKILL after `cancelGraceSeconds`, default 30). See [running and operating a course](course-operations.md) for the full protocol, validation rules, the Processes view, port freeing, live reload, editor launch and the install check.
 
+## Hooks for course tests
+
+Course browser tests can rely on these hooks. They stay stable across engine releases:
+
+| Hook | Element | Contents |
+|---|---|---|
+| `[data-testid="test-output"]` | The output text of the Output panel: a region named "Output messages" | Workspace messages, and the test run as it streams. A finished run starts with `PASS · <view>` or `FAIL · <view>` |
+| `[data-testid="action-output"]` | A course action's output: a region named "Action output" | The action's output as it streams |
+| `#results-live` | A polite live region, visually hidden | The summary of the last finished test run or action, announced once (for example "3 of 8 tests failing") |
+
+The streamed output regions are not live regions, so screen readers announce only the summary. Locate them with these hooks, not with ARIA roles.
+
 ## Embedded services
 
 See `local-tools-and-ai-courses.md` for `tools` configuration. An embed/external link is not a managed Langfuse or Cosmos deployment, authentication integration or verified live connection. Those services must be supplied and independently tested.

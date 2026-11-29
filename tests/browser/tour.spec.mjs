@@ -36,7 +36,7 @@ async function fresh(page, ui = {}) {
 }
 async function openStep(page, label = /1\.1 Approved/) {
   await page.getByRole("button", { name: label }).first().click();
-  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
 }
 const tour = (page) => page.getByRole("dialog", { name: /./ }).filter({ has: page.locator("#tour-title") });
 

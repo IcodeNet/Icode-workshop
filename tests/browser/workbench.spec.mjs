@@ -11,7 +11,7 @@ test.use({ viewport: { width: 1366, height: 768 } });
 
 async function openStep(page, label) {
   await page.getByRole("button", { name: label }).first().click();
-  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
 }
 async function putPreferences(page, ui) {
   await page.evaluate(async (ui) => {
@@ -211,7 +211,7 @@ test("reset, previous-step and replace actions ask first, name unsaved edits and
   expect(dialogs.pop()).toBe(fromMenu);
   await expect(page.getByRole("tab", { name: "Your code", exact: true })).toHaveAttribute("aria-selected", "true");
   await expectEditor(page).toMatch(/TODO: filter to approved documents/);
-  await expect(page.getByRole("status").first()).toContainText("Backup:");
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("Backup:");
   expect(resets).toEqual(["/api/reset"]);
   // Replace your code with the solution asks first, in the same words as its button.
   await page.getByRole("tab", { name: "Solution", exact: true }).click();

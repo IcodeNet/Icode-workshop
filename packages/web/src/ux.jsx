@@ -612,7 +612,7 @@ export function PreferencesPage({ prefs, resolvedTheme, onClose }) {
         </label>
         <label>
           <input type="checkbox" checked={ui.softWrap} onChange={(e) => update({ softWrap: e.target.checked })} />
-          Wrap long lines in the Playground editor
+          Wrap long lines in the code editor
         </label>
       </fieldset>
       <fieldset>
@@ -627,12 +627,16 @@ export function PreferencesPage({ prefs, resolvedTheme, onClose }) {
           <input type="checkbox" checked={ui.restoreScroll} onChange={(e) => update({ restoreScroll: e.target.checked })} />
           Restore scroll positions when returning to a lesson
         </label>
+        <label>
+          <input type="checkbox" checked={ui.logoAnimation} onChange={(e) => update({ logoAnimation: e.target.checked })} />
+          Animate the logo (an occasional shine and blink)
+        </label>
       </fieldset>
       <fieldset>
-        <legend>Playgrounds and warnings</legend>
+        <legend>Saved copies and warnings</legend>
         <label>
           <input type="checkbox" checked={savePlaygrounds !== false} disabled={savePlaygrounds === null} onChange={(e) => setSavePlaygrounds(e.target.checked)} />
-          Save the playground automatically before it is replaced
+          Save a copy of your code automatically before it is replaced
         </label>
         <label>
           <input
