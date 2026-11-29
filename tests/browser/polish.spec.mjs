@@ -148,7 +148,8 @@ test("skip links are the first Tab stops and move focus to the lesson and to you
   await expect(links.first()).toBeInViewport();
   await page.keyboard.press("Enter");
   await expect(page.locator("#pane-lesson .lesson-panel")).toBeFocused();
-  // The lesson scrolls with the keyboard once it has focus.
+  // The editor has loaded its language support before focus moves into it.
+  await expect(page.locator("#workbench-view .cm-content")).toHaveAttribute("data-language", /./);
   await links.nth(1).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#workbench-view .cm-content")).toBeFocused();
@@ -228,6 +229,8 @@ for (const theme of ["dark", "light", "high-contrast"])
   test(`axe: a step with the skip links showing passes in the ${theme} theme`, async ({ page }) => {
     await start(page, { theme });
     await page.getByRole("link", { name: "Skip to lesson" }).focus();
+    // Theme colours ease in; measure once every transition has finished.
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.target?.closest?.(".hippo-logo")));
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).options({ iframes: false }).analyze();
     expect(results.violations.map((v) => v.id + ": " + v.nodes.map((n) => n.target).join(", "))).toEqual([]);
   });
