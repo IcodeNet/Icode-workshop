@@ -34,6 +34,7 @@ import {
   useContentConfig,
 } from "./content.jsx";
 import { CommandPalette, ShortcutsDialog } from "./palette.jsx";
+import { Tour } from "./tour.jsx";
 import {
   ConnectionBanner,
   ConnectionStatus,
@@ -133,6 +134,15 @@ const OUTPUT_TIPS = {
   tutor: "Ask the configured model about this step.",
 };
 
+const TOUR_KEY = "icode.tour";
+const tourSeen = () => {
+  try {
+    return localStorage.getItem(TOUR_KEY) === "done";
+  } catch {
+    return false;
+  }
+};
+
 function App() {
   const [preview, setPreview] = useState(null);
   const [integrations, setIntegrations] = useState([]);
@@ -172,6 +182,16 @@ function App() {
   // The last test run of this step ("What to do" strip): passed, status, variant, edited since.
   const [run, setRun] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Guided tour: the open stop, or null. It starts once, on the first step a
+  // learner opens, until it is finished or skipped (preference tourDone; the
+  // same flag is kept in this browser so it never flashes before preferences load).
+  const [tourIndex, setTourIndex] = useState(null);
+  const tourStarted = useRef(false);
+  const startTour = () => {
+    tourStarted.current = true;
+    setMenuOpen(false);
+    setTourIndex(0);
+  };
   // The More actions menu closes on Escape and on a click outside it.
   useEffect(() => {
     if (!menuOpen) return;
@@ -226,6 +246,12 @@ function App() {
   const connection = useConnection();
   const warnings = useWarnings(workspaceKey);
   useScrollRestore(page ? "page:" + page : selected ? "step:" + selected : "home", prefs.ui.restoreScroll);
+  // The first step a learner opens starts the tour, once.
+  useEffect(() => {
+    if (!exercise || page || !prefs.loaded || tourStarted.current) return;
+    tourStarted.current = true;
+    if (!prefs.ui.tourDone && !tourSeen()) setTourIndex(0);
+  }, [exercise, page, prefs.loaded, prefs.ui.tourDone]);
   useEffect(() => {
     if (course?.title) document.title = course.title + " · Icode Workshop";
   }, [course?.title]);
@@ -1024,10 +1050,18 @@ function App() {
   const index = ids.indexOf(selected);
   const wait = busy ? "wait for the current operation to finish" : "";
   const noStep = exercise ? "" : "open a lesson first";
+  function endTour() {
+    setTourIndex(null);
+    prefs.update({ tourDone: true });
+    try {
+      localStorage.setItem(TOUR_KEY, "done");
+    } catch {}
+  }
   const lessonOnly = (run, extra = "") => ({ disabled: noStep || wait || extra, run: () => (setPage(null), run()) });
   const commandTable = {
     "palette.open": { run: () => setPaletteOpen(true) },
     "shortcuts.open": { run: () => setShortcutsOpen(true) },
+    "tour.start": lessonOnly(startTour),
     "preferences.open": { disabled: wait, run: () => setPage("preferences") },
     "theme.cycle": { run: () => prefs.update({ theme: nextTheme(prefs.ui.theme) }) },
     "connection.retry": { run: () => connection.retry() },
@@ -1286,7 +1320,26 @@ function App() {
           <CommandPalette items={paletteItems} onClose={() => setPaletteOpen(false)} />
         </PanelBoundary>
       )}
-      {shortcutsOpen && <ShortcutsDialog bindings={bindings} onClose={() => setShortcutsOpen(false)} />}
+      {shortcutsOpen && (
+        <ShortcutsDialog
+          bindings={bindings}
+          onClose={() => setShortcutsOpen(false)}
+          onTour={exercise ? () => (setShortcutsOpen(false), startTour()) : undefined}
+        />
+      )}
+      {tourIndex !== null && exercise && (
+        <Tour
+          index={tourIndex}
+          onIndex={setTourIndex}
+          onClose={endTour}
+          onShow={(stop) => {
+            if (stop.view && tab !== stop.view) setTab(stop.view);
+            if (stop.id === "lesson" && panes.view.lesson) panes.setCollapsed("lesson", false);
+            if (["code", "strip", "run", "views"].includes(stop.id) && panes.view.workbench) panes.setCollapsed("workbench", false);
+            if (stop.id === "output" && panes.view.output) panes.setCollapsed("output", false);
+          }}
+        />
+      )}
       {actions.confirm && (
         <ConfirmDialog
           title={"Confirm: " + (actions.run?.label || "course action")}
@@ -1492,7 +1545,7 @@ function App() {
                 <div className="workspace-column" data-scroll-pane="workbench" ref={workColumn} style={workStyle}>
                   <PanelBoundary name="code workbench" resetKey={selected}>
                   <section className={"workbench" + (panes.view.editorHidden ? " pane-hidden" : "")} data-live-reload={liveReload}>
-                    <section className="task-strip" aria-label="What to do">
+                    <section className="task-strip" aria-label="What to do" data-tour="strip">
                       <span className="task-label">What to do</span>
                       <Tip text={(task?.text ?? "") + " This is the task for this step."}>
                         <p className="task-line">{task?.text}</p>
@@ -1509,13 +1562,13 @@ function App() {
                         </Tip>
                       )}
                       <Tip text={runTip} binding={bindings["tests.run"]?.[0]}>
-                        <Button variant={next === "run" ? "primary" : "secondary"} disabled={busy} onClick={test}>
+                        <Button variant={next === "run" ? "primary" : "secondary"} disabled={busy} onClick={test} data-tour="run">
                           Run tests
                         </Button>
                       </Tip>
                     </section>
                     <div className="workbench-toolbar">
-                      <div className="tabs" role="tablist" aria-label="Code view">
+                      <div className="tabs" role="tablist" aria-label="Code view" data-tour="views">
                         {["playground", "problem", "solution", "diff"].map((item) => (
                           <Tip key={item} text={VIEWS[item].tip}>
                             <Tab
@@ -1661,7 +1714,7 @@ function App() {
                         </Tip>
                       </div>
                     )}
-                    <div id="workbench-view" role="tabpanel" aria-label={VIEWS[tab]?.label} aria-describedby="workbench-view-description">
+                    <div id="workbench-view" role="tabpanel" aria-label={VIEWS[tab]?.label} aria-describedby="workbench-view-description" data-tour={tab === "playground" ? "code" : undefined}>
                     {tab === "playground" ? (
                       <Suspense fallback={<div className="code">Loading the editor…</div>}>
                         <CodeEditor

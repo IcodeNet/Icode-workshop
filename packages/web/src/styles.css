@@ -1946,3 +1946,41 @@ html, body { height: 100%; }
 .step-mark-tests-passing, .step-mark-questions-done { border-color: var(--success); background: linear-gradient(90deg, var(--success) 50%, transparent 50%); }
 .step-mark-complete { border-color: var(--success); background: var(--success); }
 .step-mark-failing { border-color: var(--danger); border-radius: var(--radius-sm); }
+
+/* ---------- Guided tour (tour.jsx) ----------
+   A small popover beside the highlighted control; no backdrop, so the page
+   stays usable. The highlight pulses only when motion is allowed. */
+.tour {
+  position: fixed;
+  z-index: 900;
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - var(--space-4)));
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+  color: var(--ink);
+  background: var(--panel);
+  border: var(--border-strong-width) solid var(--focus);
+  border-radius: var(--radius-md);
+  box-shadow: var(--elevation-3);
+}
+.tour h2 { margin: 0 0 var(--space-1); font-size: var(--text-lg); line-height: var(--leading-lg); }
+.tour h2:focus { outline: none; }
+.tour h2:focus-visible { outline: var(--ring); outline-offset: var(--ring-offset); }
+.tour p { margin: 0 0 var(--space-2); }
+.tour .tour-count { margin: 0 0 var(--space-1); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--soft); }
+.tour .tour-actions { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
+.tour .tour-spacer { flex: 1 1 auto; }
+.tour-target {
+  outline: var(--border-strong-width) solid var(--focus) !important;
+  outline-offset: var(--space-0) !important;
+  box-shadow: 0 0 0 6px var(--accent-tint);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.motion-reduce) .tour-target { animation: tour-pulse 1.6s var(--ease-standard) 2; }
+}
+.app.motion-allow .tour-target { animation: tour-pulse 1.6s var(--ease-standard) 2; }
+@keyframes tour-pulse {
+  50% { box-shadow: 0 0 0 10px var(--accent-tint); }
+}

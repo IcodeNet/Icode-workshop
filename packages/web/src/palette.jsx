@@ -239,7 +239,7 @@ export function CommandPalette({ items, onClose }) {
   );
 }
 
-export function ShortcutsDialog({ bindings, onClose }) {
+export function ShortcutsDialog({ bindings, onClose, onTour }) {
   const dialog = useRef(null);
   const close = useRef(null);
   useFocusTrap(dialog, true, close);
@@ -275,6 +275,14 @@ export function ShortcutsDialog({ bindings, onClose }) {
         <p className="muted">
           Letter shortcuts work when focus is not in a text field. Every command is also in the palette, and you can change these keys in Preferences.
         </p>
+        {onTour && (
+          <p>
+            <button className="link-button" onClick={onTour}>
+              Start the tour
+            </button>{" "}
+            <span className="muted">A short walk through the lesson, your code, the tests and Compare.</span>
+          </p>
+        )}
         <div className="shortcut-groups">
           {[...groups].map(([group, entries]) => (
             <section key={group} aria-labelledby={slug(group)}>
