@@ -53,18 +53,25 @@ test("the tour starts on the first step, highlights each stop, and moves with th
   for (const [i, title] of TITLES.entries()) {
     await expect(dialog.getByRole("heading", { level: 2 })).toHaveText(title);
     await expect(dialog).toContainText(i + 1 + " of 7");
+    // Measured once the popover is placed against its settled target.
+    await expect(dialog).toHaveAttribute("data-placed", "true");
     // Focus is on the stop, so it is announced and Enter works at once.
     await expect(dialog.locator("#tour-title")).toBeFocused();
     // Exactly one target is highlighted, it is on screen, and the popover does not cover it.
     const target = page.locator(".tour-target");
     await expect(target).toHaveCount(1);
     await expect(target).toBeInViewport();
-    const [t, d] = [await target.boundingBox(), await dialog.boundingBox()];
-    expect(d.x >= 0 && d.y >= 0 && d.x + d.width <= 1366 && d.y + d.height <= 768, title + ": popover inside the window").toBe(true);
-    if (t.width < 900 && t.height < 500) {
-      const overlap = !(d.x >= t.x + t.width || d.x + d.width <= t.x || d.y >= t.y + t.height || d.y + d.height <= t.y);
-      expect(overlap, title + ": popover beside its target").toBe(false);
-    }
+    // Polled: a notice that arrives in the header moves the target, and the
+    // popover follows a frame later (data-placed is false meanwhile).
+    await expect
+      .poll(async () => {
+        if ((await dialog.getAttribute("data-placed")) !== "true") return "placing";
+        const [t, d] = [await target.boundingBox(), await dialog.boundingBox()];
+        if (!(d.x >= 0 && d.y >= 0 && d.x + d.width <= 1366 && d.y + d.height <= 768)) return "outside the window";
+        if (t.width < 900 && t.height < 500 && !(d.x >= t.x + t.width || d.x + d.width <= t.x || d.y >= t.y + t.height || d.y + d.height <= t.y)) return "covers its target";
+        return "beside";
+      }, { message: title + ": popover inside the window and beside its target" })
+      .toBe("beside");
     if (i === 1) await expect(page.getByRole("tab", { name: "Your code", exact: true })).toHaveAttribute("aria-selected", "true");
     if (i === 3) await expect(target).toHaveText("Run tests");
     if (i === 2) await page.screenshot({ path: "docs/screenshots/tour-1366.png" });
@@ -227,24 +234,39 @@ test("focus: each stop takes it, Ctrl/Cmd+. brings it back, and ending the tour 
 });
 
 for (const [width, height] of [[600, 800], [390, 844]])
-  test(`on a narrow screen (${width}×${height}) every stop opens its tab and highlights a visible target beside the popover`, async ({ page }) => {
+  test(`on a narrow screen (${width}×${height}) every stop opens its tab, highlights a visible target and places the popover beside it`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    await fresh(page);
+    await fresh(page, { layout: {} });
     await page.waitForFunction(() => document.querySelector("#pane-steps button.exercise"));
-    await page.getByRole("button", { name: "Expand steps", exact: true }).click();
-    await page.getByRole("button", { name: /1\.1 Approved/ }).first().click();
-    await expect(page.locator(".heading h1")).toHaveText("Approved documents only");
+    const row = page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /^1\.1 Approved/ });
+    // The steps open over the content; choosing a step closes them.
+    await expect(async () => {
+      if (!(await row.isVisible())) await page.getByRole("button", { name: "Expand steps", exact: true }).click();
+      await row.click({ timeout: 2000 });
+      await expect(page.locator(".heading h1")).toHaveText("Approved documents only", { timeout: 2000 });
+    }).toPass({ timeout: 20000 });
     const dialog = tour(page);
     await expect(dialog).toBeVisible();
     const tabs = page.getByRole("tablist", { name: "Panes" });
     const expectedTab = ["Lesson", "Your code", "Your code", "Your code", "Output", "Your code", null];
     for (const [i, title] of TITLES.entries()) {
       await expect(dialog.getByRole("heading", { level: 2 })).toHaveText(title);
+      await expect(dialog).toHaveAttribute("data-placed", "true");
       if (expectedTab[i]) await expect(tabs.getByRole("tab", { name: new RegExp("^" + expectedTab[i]) })).toHaveAttribute("aria-selected", "true");
       const target = page.locator(".tour-target");
       await expect(target, title).toHaveCount(1);
       await expect(target, title).toBeVisible();
       await expect(target, title).toBeInViewport();
+      // The popover is placed against its target, never centred, and beside it unless the target fills the screen.
+      await expect(dialog, title + ": placed against its target").not.toHaveAttribute("data-side", "center");
+      await expect
+        .poll(async () => {
+          const [t, d, side] = [await target.boundingBox(), await dialog.boundingBox(), await dialog.getAttribute("data-side")];
+          if (side === "inside") return "inside";
+          const overlap = !(d.x >= t.x + t.width - 1 || d.x + d.width <= t.x + 1 || d.y >= t.y + t.height - 1 || d.y + d.height <= t.y + 1);
+          return overlap ? `covers its target (${side} t=${JSON.stringify(t)} d=${JSON.stringify(d)})` : "beside";
+        }, { message: title + ": popover beside its target" })
+        .toMatch(/^(beside|inside)$/);
       await dialog.getByRole("button", { name: i === TITLES.length - 1 ? "Finish" : "Next", exact: true }).click();
     }
   });
