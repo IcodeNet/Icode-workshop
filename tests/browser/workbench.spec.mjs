@@ -65,7 +65,7 @@ const CSS_escape = (id) => id.replace(/([^a-zA-Z0-9_-])/g, "\\$1");
 
 test("a step opens on Your code with the code in the top half, and each view says what it is", async ({ page }) => {
   await page.goto("/");
-  await openStep(page, /01 Approved/);
+  await openStep(page, /1\.1 Approved/);
   const yours = page.getByRole("tab", { name: "Your code", exact: true });
   await expect(yours).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tablist", { name: "Code view" }).getByRole("tab")).toHaveText(["Your code", "Starter", "Solution", "Compare"]);
@@ -90,7 +90,7 @@ test("a step opens on Your code with the code in the top half, and each view say
 test("every workbench control has an accessible name and a tooltip on hover and focus", async ({ page }) => {
   test.setTimeout(90000);
   await page.goto("/");
-  await openStep(page, /01 Approved/);
+  await openStep(page, /1\.1 Approved/);
   await checkTips(page, "Your code");
   // Escape hides a tooltip.
   const starter = page.getByRole("tab", { name: "Starter", exact: true });
@@ -120,7 +120,7 @@ test("every workbench control has an accessible name and a tooltip on hover and 
 
 test("Compare names both sides by source and file, and the picker chooses the two versions", async ({ page }) => {
   await page.goto("/");
-  await openStep(page, /01 Approved/);
+  await openStep(page, /1\.1 Approved/);
   await page.getByRole("tab", { name: "Compare", exact: true }).click();
   const left = page.getByLabel("Compare left version");
   const right = page.getByLabel("Compare right version");
@@ -142,13 +142,13 @@ test("Compare names both sides by source and file, and the picker chooses the tw
   // Another step's code is named with its step.
   await page.getByText("Other steps", { exact: true }).click();
   await page.getByLabel("Compare right step").selectOption("02");
-  await expect(page.locator(".diff-explain")).toContainText("Step 02 · Your code");
+  await expect(page.locator(".diff-explain")).toContainText("Step 1.2 · Your code");
 });
 
 test("the What to do strip names the task, shows the test state and makes Run tests the primary action", async ({ page }) => {
   test.setTimeout(60000);
   await page.goto("/");
-  await openStep(page, /01 Approved/);
+  await openStep(page, /1\.1 Approved/);
   // lab.json#task.
   await expect(strip(page).locator(".task-line")).toHaveText("Make approvedOnly in index.mjs return approved documents only, then run the tests.");
   await expect(strip(page)).toContainText("No run yet");
@@ -173,13 +173,13 @@ test("the What to do strip names the task, shows the test state and makes Run te
   await expect(run).toHaveClass(/primary/);
   // Without a task, the strip asks for passing tests in the entry file.
   page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: /05 An export app/ }).first().click();
+  await page.getByRole("button", { name: /2\.3 An export app/ }).first().click();
   await expect(strip(page).locator(".task-line")).toHaveText("Make the tests pass in index.mjs.");
 });
 
 test("reset, previous-step and replace actions ask first, name unsaved edits and keep a backup", async ({ page }) => {
   await page.goto("/");
-  await openStep(page, /01 Approved/);
+  await openStep(page, /1\.1 Approved/);
   await fillEditor(page, 'export const approvedOnly = () => "mine"');
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const dialogs = [];
@@ -218,8 +218,8 @@ test("reset, previous-step and replace actions ask first, name unsaved edits and
   answer(false);
   await page.getByRole("button", { name: "Replace your code with the solution", exact: true }).click();
   expect(dialogs.pop()).toMatch(/^Replace your code with the solution\? Your current files are backed up first\.$/);
-  // Bring your code from the previous step asks first (step 02 follows 01).
-  await openStep(page, /02 /);
+  // Bring your code from the previous step asks first (step 1.2 follows 1.1).
+  await openStep(page, /^1\.2 /);
   answer(false);
   await (await moreAction(page, "Bring your code from the previous step")).click();
   expect(dialogs.pop()).toMatch(/^Bring your code from the previous step\?/);
@@ -237,7 +237,7 @@ for (const theme of THEMES)
     await putPreferences(page, { theme });
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    await openStep(page, /01 Approved/);
+    await openStep(page, /1\.1 Approved/);
     const axe = async (label) => {
       await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
       const results = await new AxeBuilder({ page }).include("#pane-workbench").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).options({ iframes: false }).analyze();

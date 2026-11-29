@@ -1,6 +1,7 @@
 // Rich diff view: any two sides (problem, solution, playground or a saved
 // playground of any lesson), side-by-side or unified, with word highlights,
 // deep links, keyboard shortcuts and per-file sync into a playground.
+import { stepNumber } from "./ux/step-numbers.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { TokenLine, lineTokens, useTokens } from "./highlighted.jsx";
 import { Button, Select, Tip } from "./controls.jsx";
@@ -24,13 +25,13 @@ export function splitSide(spec) {
 }
 const joinSide = (step, version) => step + "." + version;
 const VERSION_NAME = { playground: "Your code", problem: "Starter", solution: "Solution" };
-/** A side as a learner reads it: "Starter", or "Step 02 · Solution" for another step. */
-export function sideName({ step, version }, selected, saved = []) {
+/** A side as a learner reads it: "Starter", or "Step 1.2 · Solution" for another step. */
+export function sideName({ step, version }, selected, saved = [], labels) {
   const name = VERSION_NAME[version] ?? (() => {
     const item = saved.find((s) => "saved." + s.savedId === version);
     return "Saved version" + (item ? " · " + new Date(item.createdAt).toLocaleString() : "");
   })();
-  return step === selected ? name : "Step " + step + " · " + name;
+  return step === selected ? name : "Step " + stepNumber(labels, step) + " · " + name;
 }
 
 /** Resolve a lesson-link or URL value to [a, b] (validated again by the server). */
@@ -156,7 +157,7 @@ function VersionSelect({ side, step, version, saved, onChange, disabled }) {
   );
 }
 /** Which step a side comes from (this step unless another is chosen). */
-function StepSelect({ side, step, version, catalog, onChange, disabled }) {
+function StepSelect({ side, step, version, catalog, labels, onChange, disabled }) {
   return (
     <label className="field">
       {side[0].toUpperCase() + side.slice(1)}{" "}
@@ -164,7 +165,7 @@ function StepSelect({ side, step, version, catalog, onChange, disabled }) {
         <Select aria-label={"Compare " + side + " step"} value={step} disabled={disabled} onChange={(e) => onChange(e.target.value, version.startsWith("saved.") ? "playground" : version)}>
           {catalog.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.id} · {item.title}
+              {stepNumber(labels, item.id)} · {item.title}
             </option>
           ))}
         </Select>
@@ -183,7 +184,7 @@ const SHORTCUTS = [
   ["?", "show or hide shortcuts"],
 ];
 
-export function DiffView({ catalog, selected, initial, dirty, busy, onOpenFile, onSynced, onMessage }) {
+export function DiffView({ catalog, labels, selected, initial, dirty, busy, onOpenFile, onSynced, onMessage }) {
   const [a, setA] = useState(() => splitSide(initial?.a ?? selected + ".playground"));
   const [b, setB] = useState(() => splitSide(initial?.b ?? selected + ".solution"));
   const [view, setView] = useState(initial?.view === "unified" ? "unified" : "split");
@@ -337,9 +338,9 @@ export function DiffView({ catalog, selected, initial, dirty, busy, onOpenFile, 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  const leftName = sideName(a, selected, saved[a.step] ?? []),
-    rightName = sideName(b, selected, saved[b.step] ?? []);
-  const playgroundName = playgroundSide ? sideName(playgroundSide, selected) : "";
+  const leftName = sideName(a, selected, saved[a.step] ?? [], labels),
+    rightName = sideName(b, selected, saved[b.step] ?? [], labels);
+  const playgroundName = playgroundSide ? sideName(playgroundSide, selected, [], labels) : "";
   const sourceName = playgroundSide === a ? rightName : leftName;
   const statusLabel = (f) => (f.status === "renamed" ? "renamed from " + f.from : f.status);
   return (
@@ -357,8 +358,8 @@ export function DiffView({ catalog, selected, initial, dirty, busy, onOpenFile, 
             <summary>Other steps</summary>
           </Tip>
           <div className="file-tools">
-            <StepSelect side="left" step={a.step} version={a.version} catalog={catalog} disabled={loading} onChange={(step, version) => setA({ step, version })} />
-            <StepSelect side="right" step={b.step} version={b.version} catalog={catalog} disabled={loading} onChange={(step, version) => setB({ step, version })} />
+            <StepSelect side="left" step={a.step} version={a.version} catalog={catalog} labels={labels} disabled={loading} onChange={(step, version) => setA({ step, version })} />
+            <StepSelect side="right" step={b.step} version={b.version} catalog={catalog} labels={labels} disabled={loading} onChange={(step, version) => setB({ step, version })} />
           </div>
         </details>
       </div>

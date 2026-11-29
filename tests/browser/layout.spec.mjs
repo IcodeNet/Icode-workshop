@@ -110,7 +110,7 @@ for (const viewport of VIEWPORTS) {
     test(`the page does not scroll; sidebar, lesson and workbench scroll on their own; editor and output scroll inside the workbench (${size})`, async ({ page }) => {
       await page.goto("/");
       await expectPageFixed(page);
-      await openStep(page, /40 Pane layout/);
+      await openStep(page, /6\.1 Pane layout/);
       await settled(page);
       await expectPageFixed(page);
       const lesson = pane(page, "lesson");
@@ -183,7 +183,7 @@ for (const viewport of VIEWPORTS) {
       await workbench.evaluate((n) => n.scrollTo(0, 40));
       await page.waitForTimeout(300);
       await page.keyboard.press("Control+Shift+P");
-      await page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox").fill("#01");
+      await page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox").fill("#1.1");
       await page.keyboard.press("Enter");
       await expect(page.locator(".heading h1", { hasText: "Approved documents only" })).toBeVisible();
       await expect.poll(() => scrollTop(lesson)).toBe(0);
@@ -191,7 +191,7 @@ for (const viewport of VIEWPORTS) {
       // The sidebar keeps its place when the step changes.
       expect(await scrollTop(side)).toBeGreaterThan(200);
       await page.keyboard.press("Control+Shift+P");
-      await page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox").fill("#40");
+      await page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox").fill("#6.1");
       await page.keyboard.press("Enter");
       await expect(page.locator(".heading h1", { hasText: "Pane layout" })).toBeVisible();
       await expect.poll(() => scrollTop(lesson)).toBeGreaterThan(310);
@@ -218,7 +218,7 @@ for (const viewport of VIEWPORTS) {
       const state = { cost: false };
       await fixNotices(page, state);
       await loadWithNotices(page, () => page.goto("/"));
-      await openStep(page, /40 Pane layout/);
+      await openStep(page, /6\.1 Pane layout/);
       const header = page.locator(".app-header");
       const shell = page.locator(".shell");
       const lesson = pane(page, "lesson");
@@ -230,7 +230,7 @@ for (const viewport of VIEWPORTS) {
         const cost = page.getByRole("region", { name: "Course status" });
         await loadWithNotices(page, () => page.reload());
         await expect(cost).toContainText(COST.message);
-        await openStep(page, /40 Pane layout/);
+        await openStep(page, /6\.1 Pane layout/);
         // A second banner stacks under the first: the health check fails on
         // the "online" event, with no timer involved.
         const failed = page.waitForEvent("requestfailed", { predicate: (r) => new URL(r.url()).pathname === "/api/health", timeout: 0 });
@@ -291,7 +291,7 @@ for (const viewport of VIEWPORTS) {
     test(`a lesson link to another origin opens a new tab and the workshop page stays put (${size})`, async ({ page, context }) => {
       await context.route(/^https:\/\/learn\.microsoft\.com\//, (route) => route.fulfill({ contentType: "text/html", body: "<title>Documentation</title><h1>Documentation</h1>" }));
       await page.goto("/");
-      await openStep(page, /40 Pane layout/);
+      await openStep(page, /6\.1 Pane layout/);
       const lesson = pane(page, "lesson");
       const docs = lesson.getByRole("link", { name: "Azure AI Search documentation (opens in a new tab)", exact: true });
       await expect(docs).toHaveAttribute("href", "https://learn.microsoft.com/azure/search/");
@@ -359,7 +359,7 @@ for (const viewport of VIEWPORTS) {
         expect(problems, label).toEqual([]);
       };
       await audit("home");
-      await openStep(page, /03 /);
+      await openStep(page, /^2\.1 /);
       await audit("lesson 03");
       await page.getByRole("tab", { name: "Tools", exact: true }).click();
       await page.getByLabel("Local tool").selectOption("external");
@@ -375,7 +375,7 @@ for (const viewport of VIEWPORTS) {
 
     test(`a heading's accessible name is its own text (${size})`, async ({ page }) => {
       await page.goto("/");
-      for (const step of [/40 Pane layout/, /02 Python approved documents/]) {
+      for (const step of [/6\.1 Pane layout/, /1\.2 Python approved documents/]) {
         await openStep(page, step);
         const headings = pane(page, "lesson").locator(".lesson-html").first().locator("h1, h2, h3, h4, h5, h6");
         const count = await headings.count();
@@ -391,7 +391,7 @@ for (const viewport of VIEWPORTS) {
           expect(await heading.locator("a.heading-anchor, [aria-label]").count()).toBe(0);
         }
       }
-      await openStep(page, /40 Pane layout/);
+      await openStep(page, /6\.1 Pane layout/);
       const lesson = pane(page, "lesson");
       await expect(lesson.getByRole("heading", { name: "Check questions", exact: true })).toHaveCount(1);
       await expect(lesson.getByRole("heading", { name: /Link to/ })).toHaveCount(0);
@@ -429,7 +429,7 @@ for (const viewport of VIEWPORTS) {
         for (const text of strings) expect(text.match(RAW)?.[0] ?? null, label + ": " + text.slice(0, 160)).toBeNull();
       };
       await scan("home");
-      await openStep(page, /40 Pane layout/);
+      await openStep(page, /6\.1 Pane layout/);
       await scan("lesson");
       // The editor picker names editors for people.
       const picker = await moreControl(page, "Editor");
@@ -468,7 +468,7 @@ for (const viewport of VIEWPORTS) {
       // Machines with only a loopback interface report navigator.onLine = false.
       await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "onLine", { get: () => true }));
       await page.goto("/");
-      await openStep(page, /40 Pane layout/);
+      await openStep(page, /6\.1 Pane layout/);
       const mod = await page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"));
       for (const [name, tip, keys] of [["Commands", "Command palette", mod + " K"], ["Shortcuts", "Keyboard shortcuts", "?"]]) {
         const button = page.locator(".topbar").getByRole("button", { name, exact: true });
@@ -527,7 +527,7 @@ for (const viewport of VIEWPORTS) {
         await putPreferences(page, { theme });
         await page.reload();
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-        await openStep(page, /40 Pane layout/);
+        await openStep(page, /6\.1 Pane layout/);
         const measure = () =>
           page.evaluate(() => {
             const lum = (c) => {
@@ -623,7 +623,7 @@ for (const viewport of VIEWPORTS) {
           expect(summary, label).toEqual([]);
         };
         await axe(theme + " home");
-        await openStep(page, /40 Pane layout/);
+        await openStep(page, /6\.1 Pane layout/);
         await axe(theme + " lesson, panes at the top");
         await pane(page, "lesson").evaluate((n) => n.scrollTo(0, n.scrollHeight / 2));
         await pane(page, "workbench").evaluate((n) => n.scrollTo(0, n.scrollHeight));
@@ -645,7 +645,7 @@ test.describe("lesson table of contents at 1366×768", () => {
 
   test("the table of contents and the step header stay in view while the lesson scrolls; the highlight follows the section being read", async ({ page }) => {
     await page.goto("/");
-    await openStep(page, /40 Pane layout/);
+    await openStep(page, /6\.1 Pane layout/);
     await settled(page);
     const lesson = pane(page, "lesson");
     const toc = page.getByRole("navigation", { name: /On this page/ });
@@ -697,7 +697,7 @@ test.describe("lesson table of contents at 1366×768", () => {
 
   test("choosing a section scrolls only the lesson pane and moves focus to its heading", async ({ page }) => {
     await page.goto("/");
-    await openStep(page, /40 Pane layout/);
+    await openStep(page, /6\.1 Pane layout/);
     await settled(page);
     const lesson = pane(page, "lesson");
     const workbench = pane(page, "workbench");
@@ -729,7 +729,7 @@ test.describe("lesson table of contents at 1366×768", () => {
     expect(await ring(target)).toEqual(linkRing);
     await expect(toc.locator('a[aria-current="location"]')).toHaveText("Read the training path and run the tests");
     // One focus ring: the same width and colour on links, buttons, tabs, selects and the editor.
-    const controls = [page.locator(".topbar").getByRole("button", { name: "Commands", exact: true }), page.getByRole("tab", { name: "Your code", exact: true }), page.getByLabel("Project file"), lesson.getByRole("link", { name: /Azure AI Search documentation/ }), page.getByRole("button", { name: /^40 Pane layout/ })];
+    const controls = [page.locator(".topbar").getByRole("button", { name: "Commands", exact: true }), page.getByRole("tab", { name: "Your code", exact: true }), page.getByLabel("Project file"), lesson.getByRole("link", { name: /Azure AI Search documentation/ }), page.getByRole("button", { name: /^6\.1 Pane layout/ })];
     for (const control of controls) {
       await control.focus();
       await page.keyboard.press("Shift+Tab");
@@ -744,7 +744,7 @@ test.describe("lesson table of contents at 1366×768", () => {
     await page.goto("/");
     await putPreferences(page, { uiScale: 125 });
     await page.reload();
-    await openStep(page, /40 Pane layout/);
+    await openStep(page, /6\.1 Pane layout/);
     const lesson = pane(page, "lesson");
     const toc = page.getByRole("navigation", { name: /On this page/ });
     const toggle = toc.getByRole("button", { name: /On this page/ });
@@ -772,7 +772,7 @@ test.describe("lesson table of contents at 1366×768", () => {
 test("text wraps without a lone last word: body text is pretty, headings and summaries are balanced", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/");
-  await openStep(page, /40 Pane layout/);
+  await openStep(page, /6\.1 Pane layout/);
   const style = (selector) => page.locator(selector).first().evaluate((n) => getComputedStyle(n).textWrapStyle);
   expect(await style(".lesson-html p")).toBe("pretty");
   expect(await style(".sidebar-footer")).toBe("pretty");
@@ -804,7 +804,7 @@ test("small screens do not scroll the page: the lesson and the workbench stack a
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.getByRole("button", { name: "Expand steps", exact: true }).click();
-  await openStep(page, /40 Pane layout/);
+  await openStep(page, /6\.1 Pane layout/);
   await expectPageFixed(page);
   for (const name of ["lesson", "workbench"]) {
     const region = pane(page, name);
@@ -818,7 +818,7 @@ test("small screens do not scroll the page: the lesson and the workbench stack a
 test("short screens keep one scrolling page: the header is not fixed where height is short", async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 440 });
   await page.goto("/");
-  await openStep(page, /40 Pane layout/);
+  await openStep(page, /6\.1 Pane layout/);
   expect(await page.evaluate(() => [document.documentElement.scrollHeight > innerHeight, document.documentElement.scrollWidth <= innerWidth])).toEqual([true, true]);
   await page.evaluate(() => window.scrollTo(0, 800));
   expect(await page.evaluate(() => Math.round(scrollY))).toBe(800);
@@ -830,7 +830,7 @@ test("interface size: the app still fills the viewport and panes scroll at 125%"
   await page.goto("/");
   await putPreferences(page, { uiScale: 125 });
   await page.reload();
-  await openStep(page, /40 Pane layout/);
+  await openStep(page, /6\.1 Pane layout/);
   await expectPageFixed(page);
   const lesson = pane(page, "lesson");
   expect((await box(lesson)).bottom).toBeLessThanOrEqual(900);

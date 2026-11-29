@@ -27,7 +27,7 @@ async function home(page, theme = "dark") {
   await setTheme(page, theme);
   await page.evaluate(() => localStorage.removeItem("icode.palette.recent"));
   await page.reload();
-  await expect(page.getByRole("button", { name: /01 Approved/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /1\.1 Approved/ })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
 }
 async function openPalette(page) {
@@ -122,7 +122,7 @@ test("palette groups results under section headers, with prefixes, recent items 
   await input.fill("#appr");
   expect(await groups.evaluateAll((g) => g.map((x) => document.getElementById(x.getAttribute("aria-labelledby")).textContent))).toEqual(["Lessons"]);
   // The first row is still the best match, and Enter runs it.
-  await expect(dialog.getByRole("option").first()).toContainText("01 Approved documents only");
+  await expect(dialog.getByRole("option").first()).toContainText("1.1 Approved documents only");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status").first()).toContainText("workspace is ready");
   // Files of the current playground, under their own header.
@@ -134,8 +134,8 @@ test("palette groups results under section headers, with prefixes, recent items 
   await dialog.getByRole("combobox").fill("");
   const recent = dialog.getByRole("group", { name: "Recent" });
   await expect(recent.getByRole("option")).toHaveCount(1);
-  await expect(recent.getByRole("option")).toContainText("01 Approved documents only");
-  await expect(dialog.getByRole("group", { name: "Lessons" }).getByRole("option", { name: /01 Approved documents only/ })).toHaveCount(0);
+  await expect(recent.getByRole("option")).toContainText("1.1 Approved documents only");
+  await expect(dialog.getByRole("group", { name: "Lessons" }).getByRole("option", { name: /1\.1 Approved documents only/ })).toHaveCount(0);
   await expect(dialog.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Escape");
 });

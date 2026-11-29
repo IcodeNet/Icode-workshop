@@ -1,6 +1,7 @@
 // UI: lesson HTML (sanitised on the server), copy buttons, table of
 // contents, sandboxed Mermaid, the in-workshop browser, in-browser tests,
 // course pages, notifications and cloud-editor links.
+import { stepNumber } from "./ux/step-numbers.js";
 import React, { useEffect, useId, useRef, useState, useCallback } from "react";
 import { mountQuestions } from "./questions.jsx";
 import { Badge, Button, Card, ExternalLink, Icon, PageHeader, Tip } from "./controls.jsx";
@@ -540,7 +541,7 @@ export function Notifications({ sandboxOrigin }) {
 }
 
 // ---------- course pages ----------
-export function CoursePage({ name, stepId, config, course, ids, completed, catalog, onChoose, onClose, onLink }) {
+export function CoursePage({ name, stepId, config, course, ids, completed, catalog, onChoose, onClose, onLink, labels }) {
   const [page, setPage] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -598,7 +599,7 @@ export function CoursePage({ name, stepId, config, course, ids, completed, catal
                 {(module.exercises?.flatMap((e) => e.steps) ?? module.steps).map((id) => (
                   <li key={id}>
                     <button className="link-button" onClick={() => onChoose(id)}>
-                      {id} · {catalog.find((c) => c.id === id)?.title ?? "Step " + id}
+                      {stepNumber(labels, id)} · {catalog.find((c) => c.id === id)?.title ?? "Step " + stepNumber(labels, id)}
                     </button>
                     {completed.includes(id) ? " ✓" : ""}
                   </li>
@@ -624,7 +625,7 @@ export function CoursePage({ name, stepId, config, course, ids, completed, catal
             </p>
           )}
           {next && (
-            <button onClick={() => onChoose(next)}>Go to the next incomplete step ({next}) →</button>
+            <button onClick={() => onChoose(next)}>Go to the next incomplete step ({stepNumber(labels, next)}) →</button>
           )}
         </section>
       )}

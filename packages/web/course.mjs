@@ -47,7 +47,8 @@ export async function courseConfig(root) {
   )
     throw new Error("Invalid course manifest");
   const seen = new Set(),
-    modules = new Set();
+    modules = new Set(),
+    numbers = new Set();
   for (const module of course.modules) {
     if (
       !module ||
@@ -58,6 +59,14 @@ export async function courseConfig(root) {
       (!Array.isArray(module.steps) && !Array.isArray(module.exercises))
     )
       throw new Error("Invalid course module");
+    // Optional module number shown to learners: 0, "1", "A1" (see src/ux/step-numbers.js).
+    if (module.number !== undefined) {
+      const valid = (Number.isInteger(module.number) && module.number >= 0 && module.number <= 9999) || (typeof module.number === "string" && /^[A-Za-z]{0,3}[0-9]{1,4}$/.test(module.number));
+      if (!valid) throw new Error(`Invalid module number for ${module.id}: use a whole number or a label such as "A1"`);
+      const key = /^[0-9]+$/.test(String(module.number)) ? String(Number(module.number)) : String(module.number).toUpperCase();
+      if (numbers.has(key)) throw new Error(`Duplicate module number ${key}`);
+      numbers.add(key);
+    }
     modules.add(module.id);
     if (module.exercises !== undefined) {
       if (!Array.isArray(module.exercises) || module.steps !== undefined)

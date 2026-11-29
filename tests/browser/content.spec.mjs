@@ -23,7 +23,7 @@ test("lessons render Shiki code, callouts, a TOC, copy buttons and Mermaid in an
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "http://127.0.0.1:5173" });
   const problems = guard(page);
   await page.goto("/");
-  await openStep(page, /04 A counter/);
+  await openStep(page, /2\.2 A counter/);
   const lesson = page.locator(".lesson-panel .lesson-html").first();
   await expect(lesson.locator(".callout-info")).toContainText("runs in a sandbox");
   await expect(lesson.locator(".callout-tip")).toContainText("@icodenet/workshop-test");
@@ -49,7 +49,7 @@ test("lessons render Shiki code, callouts, a TOC, copy buttons and Mermaid in an
 test("simple app in the in-workshop browser, LinkToApp, address bar and in-browser tests without login", async ({ page }) => {
   const problems = guard(page);
   await page.goto("/");
-  await openStep(page, /04 A counter/);
+  await openStep(page, /2\.2 A counter/);
   await page.getByRole("link", { name: "Open the app" }).click();
   await expect(page.getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
   const app = page.frameLocator('iframe[title="App preview 04"]');
@@ -92,7 +92,7 @@ test("simple app in the in-workshop browser, LinkToApp, address bar and in-brows
 test("export app shows console output and exported values per variant", async ({ page }) => {
   const problems = guard(page);
   await page.goto("/");
-  await openStep(page, /05 An export app/);
+  await openStep(page, /2\.3 An export app/);
   await page.getByRole("tab", { name: "Preview" }).click();
   const app = page.frameLocator('iframe[title="App preview 05"]');
   await expect(app.getByRole("region", { name: "Console output" })).toContainText("Grouped 0 statuses");
@@ -107,7 +107,7 @@ test("hostile lesson cannot run script; hostile app cannot reach the API, the UI
   const problems = guard(page);
   const before = await (await page.request.get("http://127.0.0.1:4317/api/progress")).json();
   await page.goto("/");
-  await openStep(page, /06 Hostile content/);
+  await openStep(page, /3\.1 Hostile content/);
   const lesson = page.locator(".lesson-panel .lesson-html").first();
   await expect(lesson).toContainText("Safe paragraph after the attacks.");
   await expect(lesson.locator("script, svg, iframe:not(.mermaid-frame), math, form, object, embed, style")).toHaveCount(0);
@@ -140,7 +140,7 @@ test("course home, finished page with feedback form, guide, support and notifica
   const problems = guard(page);
   await page.goto("/");
   const home = page.getByRole("article", { name: "AI Engineering Foundations" });
-  await expect(home.getByRole("region", { name: "Course outline" })).toContainText("06 · Hostile content");
+  await expect(home.getByRole("region", { name: "Course outline" })).toContainText("3.1 · Hostile content");
   await expect(home).toContainText("Small, testable building blocks for AI applications");
   await expect(home.getByRole("link", { name: "Ada Example" })).toHaveAttribute("href", "https://example.com/ada");
   // A DiffLink on the intro page is inactive text.
@@ -164,7 +164,7 @@ test("course home, finished page with feedback form, guide, support and notifica
   await home.getByRole("button", { name: /^(Start the course|Continue)/ }).click();
   await expect(page.getByRole("status").first()).toContainText("workspace is ready");
   // Exercise feedback form on the last step of an exercise.
-  await page.getByRole("button", { name: /05 An export app/ }).click();
+  await page.getByRole("button", { name: /2\.3 An export app/ }).click();
   await expect(page.getByRole("region", { name: "Exercise complete" }).getByRole("link")).toHaveAttribute("href", "https://example.com/exercise?e=Browser%20apps");
   await page.getByRole("button", { name: "Dismiss Welcome notice" }).click();
   await expect(notices).toHaveCount(0);
@@ -207,7 +207,7 @@ async function escapeAttempts({ page, context, request }) {
   expect(ui.headers()["content-security-policy"]).toMatch(/script-src 'self' 'nonce-/);
   expect((await request.get("http://127.0.0.1:4317/api/exercises")).headers()["x-frame-options"]).toBe("DENY");
   await page.goto("/");
-  await openStep(page, /07 Escape attempt/);
+  await openStep(page, /3\.2 Escape attempt/);
   await page.getByRole("tab", { name: "Preview" }).click();
   const address = page.getByRole("textbox", { name: "App address" });
   const app = page.frameLocator('iframe[title="App preview 07"]');
@@ -253,7 +253,7 @@ test("the API requires the per-session token for browser mutations; the UI sends
   expect((await request.get("http://127.0.0.1:4317/api/session")).status()).toBe(403);
   expect((await request.get("http://127.0.0.1:4317/api/session", { headers: { "sec-fetch-site": "same-site", "sec-fetch-dest": "empty" } })).status()).toBe(403);
   await page.goto("/");
-  await openStep(page, /01 Approved/);
+  await openStep(page, /1\.1 Approved/);
   await page.getByRole("button", { name: "Mark complete" }).click();
   await expect(page.getByRole("button", { name: "Mark incomplete" })).toBeVisible();
   await page.getByRole("button", { name: "Mark incomplete" }).click();
@@ -265,7 +265,7 @@ test("the API requires the per-session token for browser mutations; the UI sends
 test("a course app cannot register a service worker on the sandbox origin", async ({ page, request }) => {
   await request.post("http://127.0.0.1:4317/api/select", { data: { id: "07" } });
   await page.goto("/");
-  await openStep(page, /07 Escape attempt/);
+  await openStep(page, /3\.2 Escape attempt/);
   await page.getByRole("tab", { name: "Preview" }).click();
   const app = page.frameLocator('iframe[title="App preview 07"]');
   await expect(app.locator("#out")).toHaveText("idle");

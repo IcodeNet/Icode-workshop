@@ -34,7 +34,7 @@ async function resetPreferences(page) {
 }
 const storedLayout = (page) => page.evaluate(async () => (await (await fetch("/api/preferences")).json()).ui.layout);
 async function openStep(page) {
-  await page.getByRole("button", { name: /40 Pane layout/ }).first().click();
+  await page.getByRole("button", { name: /6\.1 Pane layout/ }).first().click();
   await expect(page.locator(".step-heading h1")).toHaveText("Pane layout");
   await expect(page.getByRole("button", { name: "Run tests", exact: true })).toBeEnabled();
 }
