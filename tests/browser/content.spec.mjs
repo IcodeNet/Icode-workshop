@@ -16,7 +16,7 @@ function guard(page) {
 }
 async function openStep(page, label) {
   await page.getByRole("button", { name: label }).first().click();
-  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
 }
 
 test("lessons render Shiki code, callouts, a TOC, copy buttons and Mermaid in an opaque sandbox", async ({ page, context }) => {
@@ -162,7 +162,7 @@ test("course home, finished page with feedback form, guide, support and notifica
   await expect(support.getByRole("link", { name: "Course forum" })).toHaveAttribute("href", "https://example.com/forum");
   await page.getByRole("button", { name: "Course home" }).click();
   await home.getByRole("button", { name: /^(Start the course|Continue)/ }).click();
-  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
   // Exercise feedback form on the last step of an exercise.
   await page.getByRole("button", { name: /2\.3 An export app/ }).click();
   await expect(page.getByRole("region", { name: "Exercise complete" }).getByRole("link")).toHaveAttribute("href", "https://example.com/exercise?e=Browser%20apps");

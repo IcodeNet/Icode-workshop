@@ -9,14 +9,14 @@ test("Node and Python learner journeys, multi-file CRUD, persistence, compare an
   await page.goto("/");
   await page.getByRole("button", { name: /1\.1 Approved/ }).click();
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("FAIL");
+  await expect(page.getByRole("region", { name: "Output messages" })).toContainText("FAIL");
   await page.getByRole("tab", { name: "Your code", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "Your code editor" });
   await fillEditor(page, 
     await readFile("examples/exercises/01/solution/index.mjs", "utf8"),
   );
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("PASS");
+  await expect(page.getByRole("region", { name: "Output messages" })).toContainText("PASS");
   page.once("dialog", (d) => d.accept("src/helper.mjs"));
   await (await moreAction(page, "New file")).click();
   await fillEditor(page, "export const helper = 42\n");
@@ -41,22 +41,22 @@ test("Node and Python learner journeys, multi-file CRUD, persistence, compare an
   ).not.toContainText(["src/value.mjs"]);
   await page.getByRole("button", { name: /1\.2 Python/ }).click();
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("FAIL");
+  await expect(page.getByRole("region", { name: "Output messages" })).toContainText("FAIL");
   await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await fillEditor(page, 
     await readFile("examples/exercises/02/solution/main.py", "utf8"),
   );
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("PASS");
+  await expect(page.getByRole("region", { name: "Output messages" })).toContainText("PASS");
   await page.screenshot({
     path: "docs/screenshots/workshop-python.png",
     fullPage: true,
   });
   page.once("dialog", (d) => d.accept());
   await (await moreAction(page, "Reset your code to the starter")).click();
-  await expect(page.getByRole("status")).toContainText("Reset completed");
+  await expect(page.getByRole("region", { name: "Output messages" })).toContainText("Reset completed");
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("FAIL");
+  await expect(page.getByRole("region", { name: "Output messages" })).toContainText("FAIL");
   expect(errors).toEqual([]);
 });
 
@@ -73,7 +73,7 @@ test("live preview starts, shows edited code, and stops; lesson remains visible"
   await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await fillEditor(page, "export const message = () => 'Hello, Icode Workshop!'\n");
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("PASS");
+  await expect(page.getByRole("region", { name: "Output messages" })).toContainText("PASS");
   await page.getByRole("tab", { name: "Preview", exact: true }).click();
   await page.getByRole("button", { name: "Start app", exact: true }).click();
   await expect(
@@ -173,10 +173,10 @@ test("hippo, module navigation, independent reference execution and durable prog
   await page.getByRole("tab", { name: "Solution", exact: true }).click();
   await expect(page.getByLabel("Reference file")).toHaveValue("index.mjs");
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("PASS · solution");
+  await expect(page.getByRole("region", { name: "Output messages" })).toContainText("PASS · solution");
   await page.getByRole("tab", { name: "Starter", exact: true }).click();
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("FAIL · problem");
+  await expect(page.getByRole("region", { name: "Output messages" })).toContainText("FAIL · problem");
   await page
     .getByRole("button", { name: "Mark complete", exact: true })
     .click();
@@ -213,7 +213,7 @@ test("running indicator, streamed output, cancellation and keyboard save", async
     "Running playground tests",
   );
   // Node's reporter may buffer the slow file; earlier completed tests must stream before the run finishes.
-  await expect(page.getByRole("status")).toContainText("approved");
+  await expect(page.getByRole("region", { name: "Output messages" })).toContainText("approved");
   const overlapping = await page.request.put("/api/file", {
     data: {
       id: "01",
@@ -223,7 +223,7 @@ test("running indicator, streamed output, cancellation and keyboard save", async
   });
   expect(overlapping.status()).toBe(409);
   await page.getByRole("button", { name: "Cancel test run" }).click();
-  await expect(page.getByRole("status")).toContainText("Test run cancelled");
+  await expect(page.getByRole("region", { name: "Output messages" })).toContainText("Test run cancelled");
   await expect(page.getByLabel("Workshop activity")).toContainText("Ready");
   page.once("dialog", (d) => d.accept());
   await (await moreAction(page, "Delete")).click();

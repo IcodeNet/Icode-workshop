@@ -257,6 +257,44 @@ await writeFile(
 );
 for (const variant of ["problem", "solution"])
   await writeFile(join(root, "exercises", "40", variant, "index.mjs"), Array.from({ length: 160 }, (_, i) => `export const line${i + 1} = ${i + 1}; // ${variant} line ${i + 1}`).join("\n") + "\n");
+// Wide lesson content and results that come into view (step 41): a long
+// code line, a wide and tall table, eight tests of which three fail on the
+// problem, and a check question at the end of a long lesson.
+await mkdir(join(root, "exercises", "41", "problem"), { recursive: true });
+await mkdir(join(root, "exercises", "41", "solution"), { recursive: true });
+await writeFile(join(root, "exercises", "41", "lab.json"), JSON.stringify({ schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "Wide content", description: "Long code lines, a wide table and test results in view." }));
+const wideCell = (r, c) => (c === 0 ? `Stage ${r + 1}` : `value ${r + 1}.${c} with several words`);
+await writeFile(
+  join(root, "exercises", "41", "README.md"),
+  [
+    "# Wide content",
+    "Code and tables wider than the lesson pane scroll inside their own block.",
+    "## Code",
+    "```js\nexport const pipeline = [" + Array.from({ length: 24 }, (_, i) => `"stage-${i + 1}"`).join(", ") + "]; // LONG-LINE-END\nexport const short = 1;\n```",
+    "```text\nModule 1–2   search foundations and index design, analyzers, tokenizers, scoring profiles and the inverted index in depth\n```",
+    "## Table",
+    [
+      "| " + Array.from({ length: 8 }, (_, c) => `Column ${c + 1}`).join(" | ") + " |",
+      "|" + " --- |".repeat(8),
+      ...Array.from({ length: 30 }, (_, r) => "| " + Array.from({ length: 8 }, (_, c) => wideCell(r, c)).join(" | ") + " |"),
+    ].join("\n"),
+    "## Reading",
+    ...Array.from({ length: 24 }, (_, i) => `Paragraph ${i + 1}. ${paragraph}`),
+    "## Check",
+    "```question\nid: wide-scroll\nprompt: Where does a long code line scroll?\noptions:\n  - Inside its own block\n  - The whole lesson pane\nanswer: 0\nexplanation: |\n  WIDE-EXPLANATION. The block scrolls on its own, so the lesson pane keeps its width and the text beside it stays put. " + paragraph + " " + paragraph + "\n```",
+  ].join("\n\n") + "\n",
+);
+for (const variant of ["problem", "solution"]) {
+  await writeFile(join(root, "exercises", "41", variant, "index.mjs"), `export const value = ${variant === "solution" ? 2 : 1};\n`);
+  await writeFile(
+    join(root, "exercises", "41", variant, "index.test.mjs"),
+    "import test from 'node:test'\nimport assert from 'node:assert/strict'\nimport { value } from './index.mjs'\n" +
+      Array.from({ length: 5 }, (_, i) => `test('keeps check ${i + 1}', () => assert.ok(true))\n`).join("") +
+      Array.from({ length: 3 }, (_, i) => `test('value is two (${i + 1})', () => assert.equal(value, 2))\n`).join(""),
+  );
+}
+// Step 40 stays the course's last step.
+course.modules.push({ id: "wide", number: "W1", title: "Wide content", steps: ["41"] });
 course.modules.push({ id: "layout", title: "Learner layout", steps: ["40"] });
 await writeFile(join(tmpdir(), "icode-browser-code-steps.json"), JSON.stringify(codeSteps));
 await writeFile((process.env.ICODE_BROWSER_ROOT_FILE || join(tmpdir(), "icode-browser-root.txt")), root);

@@ -23,7 +23,7 @@ const steps = (page) => page.getByRole("navigation", { name: "Steps" });
 const header = (page) => page.locator(".step-heading");
 async function openStep(page, label) {
   await steps(page).getByRole("button", { name: label }).click();
-  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
 }
 
 test.beforeEach(async ({ page }) => {

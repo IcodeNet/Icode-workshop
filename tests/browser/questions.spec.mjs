@@ -18,7 +18,7 @@ function guard(page) {
 }
 async function openStep(page, label) {
   await page.getByRole("button", { name: label }).first().click();
-  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
 }
 const question = (page, prompt) => page.locator(".lesson-panel .check-question").filter({ hasText: prompt });
 async function axe(page, selector) {
