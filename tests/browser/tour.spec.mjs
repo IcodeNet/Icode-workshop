@@ -227,7 +227,7 @@ test("focus: each stop takes it, Ctrl/Cmd+. brings it back, and ending the tour 
 });
 
 for (const [width, height] of [[600, 800], [390, 844]])
-  test(`on a narrow screen (${width}×${height}) every stop opens its tab and highlights a visible target beside the popover`, async ({ page }) => {
+  test(`on a narrow screen (${width}×${height}) every stop opens its tab, highlights a visible target and places the popover beside it`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await fresh(page);
     await page.waitForFunction(() => document.querySelector("#pane-steps button.exercise"));
@@ -245,6 +245,16 @@ for (const [width, height] of [[600, 800], [390, 844]])
       await expect(target, title).toHaveCount(1);
       await expect(target, title).toBeVisible();
       await expect(target, title).toBeInViewport();
+      // The popover is placed against its target, never centred, and beside it unless the target fills the screen.
+      await expect(dialog, title + ": placed against its target").not.toHaveAttribute("data-side", "center");
+      await expect
+        .poll(async () => {
+          const [t, d, side] = [await target.boundingBox(), await dialog.boundingBox(), await dialog.getAttribute("data-side")];
+          if (side === "inside") return "inside";
+          const overlap = !(d.x >= t.x + t.width - 1 || d.x + d.width <= t.x + 1 || d.y >= t.y + t.height - 1 || d.y + d.height <= t.y + 1);
+          return overlap ? `covers its target (${side} t=${JSON.stringify(t)} d=${JSON.stringify(d)})` : "beside";
+        }, { message: title + ": popover beside its target" })
+        .toMatch(/^(beside|inside)$/);
       await dialog.getByRole("button", { name: i === TITLES.length - 1 ? "Finish" : "Next", exact: true }).click();
     }
   });

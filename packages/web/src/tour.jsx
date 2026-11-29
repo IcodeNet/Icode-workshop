@@ -46,6 +46,8 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
   const box = useRef(null);
   const heading = useRef(null);
   const [place, setPlace] = useState(null);
+  // Places the popover; the target lookup calls it again once the target shows.
+  const reposition = useRef(null);
   const end = index >= TOUR_STOPS.length;
   const stop = end ? null : TOUR_STOPS[index];
   // Open the stop's view, highlight its target and bring it into view.
@@ -64,6 +66,8 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
       if (!el) return;
       el.classList.add("tour-target");
       el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      // The popover was placed before the target's tab or pane opened: place it again.
+      reposition.current?.();
     };
     frame = requestAnimationFrame(find);
     return () => {
@@ -71,26 +75,32 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
       el?.classList.remove("tour-target");
     };
   }, [index]);
-  // Keep the popover next to its target while panes scroll and the window resizes.
+  // Keep the popover next to its target every frame while it is open: panes
+  // scroll, tabs and panes open, and notices arrive in the header, all moving
+  // the target without an event the popover could listen for.
   useLayoutEffect(() => {
     let frame;
-    const update = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const el = stop && document.querySelector(stop.target);
-        const rect = el?.getBoundingClientRect();
-        const size = box.current?.getBoundingClientRect() || { width: 320, height: 160 };
-        setPlace(placePopover(rect && rect.width && rect.height ? rect : null, size, { width: window.innerWidth, height: window.innerHeight }));
-      });
+    let waits = 0;
+    const measure = () => {
+      const el = stop && document.querySelector(stop.target);
+      // A target that is not shown yet (its tab or pane is opening): wait a
+      // few frames rather than centring the popover.
+      if (el && !el.getClientRects().length && ++waits < 20) return;
+      const rect = el?.getBoundingClientRect();
+      const size = box.current?.getBoundingClientRect() || { width: 320, height: 160 };
+      const next = placePopover(rect && rect.width && rect.height ? rect : null, size, { width: window.innerWidth, height: window.innerHeight });
+      setPlace((p) => (p && p.left === next.left && p.top === next.top && p.side === next.side ? p : next));
     };
-    update();
-    window.addEventListener("resize", update);
-    window.addEventListener("scroll", update, true);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", update, true);
+    const loop = () => {
+      measure();
+      frame = requestAnimationFrame(loop);
     };
+    reposition.current = () => {
+      waits = 0;
+      measure();
+    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
   }, [index]);
   // Each stop takes focus once the popover is placed (a hidden popover
   // cannot take it), so it is announced and the keys work at once. A dialog
@@ -126,6 +136,7 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
       aria-describedby={focusKeys ? "tour-text tour-hint" : "tour-text"}
       data-side={place?.side}
       style={place ? { left: place.left + "px", top: place.top + "px" } : { visibility: "hidden" }}
+      data-side={place?.side}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
