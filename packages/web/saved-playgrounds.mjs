@@ -97,7 +97,17 @@ export async function readPreferences(root) {
   // stored values fall back to defaults; they are never passed through.
   return { savePlaygrounds: stored?.savePlaygrounds !== false, ui: safePreferences(stored?.ui) };
 }
-export async function writePreferences(root, changes) {
+// Preference writes are read-modify-write on one file: they queue here, one
+// at a time. Interface-only writes skip the workshop's operation gate (a
+// layout save must never refuse a learner's step change, or the other way
+// round), so this queue is what keeps them from overwriting each other.
+let preferenceWrites = Promise.resolve();
+export function writePreferences(root, changes) {
+  const run = preferenceWrites.then(() => writePreferencesNow(root, changes));
+  preferenceWrites = run.catch(() => {});
+  return run;
+}
+async function writePreferencesNow(root, changes) {
   if (!changes || typeof changes !== "object" || Array.isArray(changes)) throw new Error("Invalid preferences");
   for (const key of Reflect.ownKeys(changes))
     if (!["savePlaygrounds", "ui"].includes(key)) throw new Error("Invalid preferences: unknown key");
