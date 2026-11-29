@@ -138,7 +138,8 @@ export function Question({ step, qid, kind, promptHtml, options, source, promptI
   const entry = progress[step]?.[qid];
   const [choice, setChoice] = useState(entry?.choice ?? null);
   const [attempt, setAttempt] = useState(entry?.attempt ?? "");
-  const [result, setResult] = useState(null); // check or reveal response
+  const [result, setResult] = useState(null); // check or reveal response; `held` keeps a first wrong answer's solution back
+  const [misses, setMisses] = useState(0); // wrong checks of this question in this visit
   const [announce, setAnnounce] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -175,8 +176,11 @@ export function Question({ step, qid, kind, promptHtml, options, source, promptI
     run(async () => {
       const data = await post("check", { id: step, question: qid, choice });
       questionStore.record(step, qid, data.progress);
-      setResult(data);
-      setAnnounce(data.correct ? "Correct." : `Not quite. The correct answer is ${letter(data.answerIndex)}.`);
+      // The first wrong answer only says so: the answer and explanation wait for a second wrong answer or "Show answer".
+      const held = !data.correct && misses === 0;
+      if (!data.correct) setMisses((n) => n + 1);
+      setResult(held ? { ...data, held: true } : data);
+      setAnnounce(data.correct ? "Correct." : held ? "Not quite, try again." : `Not quite. The correct answer is ${letter(data.answerIndex)}.`);
     });
   const reveal = () =>
     run(async () => {
@@ -198,6 +202,10 @@ export function Question({ step, qid, kind, promptHtml, options, source, promptI
         throw new Error("Saved on this device only (" + e.message + ").");
       }
     });
+  const showAnswer = () => {
+    setResult((r) => (r ? { ...r, held: false } : r));
+    setAnnounce(`Not quite. The correct answer is ${letter(result?.answerIndex)}.`);
+  };
   const tryAgain = () => {
     setResult(null);
     setChoice(null);
@@ -220,7 +228,7 @@ export function Question({ step, qid, kind, promptHtml, options, source, promptI
         <>
           <div className="cq-choices" role="radiogroup" aria-labelledby={promptId}>
             {options.map((html, i) => {
-              const state = result ? (i === result.answerIndex ? "correct" : i === choice ? "incorrect" : "") : "";
+              const state = result && !result.held ? (i === result.answerIndex ? "correct" : i === choice ? "incorrect" : "") : result?.held && i === choice ? "incorrect" : "";
               return (
                 <label key={i} className={"cq-choice" + (state ? " cq-" + state : "") + (choice === i ? " cq-selected" : "")}>
                   <input type="radio" name={uid} value={i} checked={choice === i} disabled={Boolean(result) || busy} onChange={() => setChoice(i)} />
@@ -236,9 +244,16 @@ export function Question({ step, qid, kind, promptHtml, options, source, promptI
           </div>
           <div className="cq-actions">
             {result ? (
-              <button type="button" ref={after} onClick={tryAgain}>
-                Try again
-              </button>
+              <>
+                <button type="button" ref={after} className={result.held ? "cq-primary" : undefined} onClick={tryAgain}>
+                  Try again
+                </button>
+                {result.held && (
+                  <button type="button" onClick={showAnswer}>
+                    Show answer
+                  </button>
+                )}
+              </>
             ) : (
               <button type="button" className="cq-primary" disabled={choice === null || busy} onClick={check}>
                 Check
@@ -281,17 +296,19 @@ export function Question({ step, qid, kind, promptHtml, options, source, promptI
             feedback.current = node;
             if (kind === "free") after.current = node;
           }} tabIndex={kind === "free" ? -1 : undefined}>
-          {kind === "choice" && <p className="cq-verdict">{result.correct ? "Correct." : `Not quite. The correct answer is ${letter(result.answerIndex)}.`}</p>}
+          {kind === "choice" && <p className="cq-verdict">{result.correct ? "Correct." : result.held ? "Not quite, try again." : `Not quite. The correct answer is ${letter(result.answerIndex)}.`}</p>}
           {kind === "free" && (
             <div className="cq-answer">
               <strong>Model answer</strong>
               <Html html={result.answerHtml} />
             </div>
           )}
-          <div className="cq-explanation">
-            <strong>Why</strong>
-            <Html html={result.explanationHtml} />
-          </div>
+          {!result.held && (
+            <div className="cq-explanation">
+              <strong>Why</strong>
+              <Html html={result.explanationHtml} />
+            </div>
+          )}
         </div>
       )}
       {kind === "free" && (result || entry?.status === "revealed") && <SelfMark entry={entry} busy={busy} onMark={mark} />}
