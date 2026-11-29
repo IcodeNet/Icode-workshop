@@ -24,6 +24,8 @@ export const DEFAULT_UI = Object.freeze({
   softWrap: false,
   motion: "system",
   restoreScroll: true,
+  // Set once the learner finishes or skips the guided tour (tour.jsx).
+  tourDone: false,
   dismissedWarnings: [],
   shortcuts: {},
   // Pane sizes and collapsed panes per viewport class (layout.js).
@@ -85,6 +87,7 @@ export function validatePreferences(input, { partial = false } = {}) {
         break;
       case "restoreScroll":
       case "softWrap":
+      case "tourDone":
         if (typeof value !== "boolean") fail(key);
         break;
       case "dismissedWarnings":

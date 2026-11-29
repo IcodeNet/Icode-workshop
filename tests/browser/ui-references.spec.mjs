@@ -24,7 +24,7 @@ const ref = (page, name) => lesson(page).getByRole("link", { name, exact: true }
 
 async function openUiStep(page, ui = {}) {
   await page.goto("/");
-  await putPreferences(page, { theme: "dark", layout: {}, ...ui });
+  await putPreferences(page, { theme: "dark", layout: {}, tourDone: true, ...ui });
   await page.reload();
   await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /^7\.1 UI references/ }).click();
   await expect(page.getByRole("status").first()).toContainText("workspace is ready");

@@ -29,7 +29,16 @@ The workbench explains itself, in the learner's words:
 - **Tooltips:** every control has one, on hover and on keyboard focus (`Tip` and `TipLayer` in `controls.jsx`). It says what the control does, whether it changes anything ("Changes nothing", "Read-only", or "Destructive: asks first…") and its shortcut. The text is the control's accessible description; the floating tooltip is visual only, stays inside the window and hides on Escape, scroll and leave. Destructive actions keep their confirmations.
 - **Empty states:** Test results says "No run yet — Run tests to see which checks fail." before the first run.
 
-## Command palette
+## Guided tour
+
+A first-run tour (`tour.jsx`) walks a new learner through seven stops: the lesson, Your code, the "What to do" strip, Run tests, the output, Starter · Solution · Compare, and the step header's check questions and next step, then a closing card.
+
+- **When:** once, on the first step a learner opens. Finishing or skipping it sets the `tourDone` preference (and a flag in this browser), so it does not start again. **Start the tour** replays it from the command palette and from the keyboard shortcuts dialog.
+- **Each stop** is a small popover beside a real control, which is highlighted and brought into view; the stop opens the view it points at (for example Your code). "3 of 7", **Back**, **Next** and **Skip tour** are on every stop.
+- **Never blocking:** no backdrop and not modal, so the learner can use the highlighted control while the tour is open.
+- **Keyboard and focus:** the popover is a non-modal dialog (`aria-modal="false"`) named by its stop's title. Each stop takes focus, so it is announced. Enter goes on, Shift+Enter goes back, Escape ends the tour (except inside the code editor or another dialog). Focus may leave to try the page; Ctrl/⌘ . (`tour.focus`, remappable) brings it back, as the popover says. When the tour ends, focus returns to where it was before the tour started, or to the step's primary control (Run tests) when that element is gone.
+- **Motion:** the highlight pulses twice only when motion is allowed; with reduced motion (system or preference) it stays still.
+
 
 - **Open:** Ctrl/Cmd+Shift+P and Ctrl/Cmd+K. Both are remappable. Also reachable from the "Commands" button in the top bar, so a pointer or a screen-reader user can find it without knowing the shortcut.
 - **One search across everything.** Commands, lessons (step id, step title, exercise and module titles) and the current step's playground files are matched together. Prefixes narrow the search: `>` commands, `#` lessons, `@` files.
