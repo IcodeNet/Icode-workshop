@@ -189,6 +189,15 @@ async function gateDecision(req, pathname) {
   // Check questions touch only progress.json (serialised by its own queue):
   // a learner can answer them while a test run or hook holds the gate.
   if (QUESTION_ROUTES.has(pathname)) return "exempt";
+  // Interface preferences (theme, layout, shortcuts) touch only
+  // preferences.json, whose writes queue on their own (saved-playgrounds.mjs):
+  // saving the layout while a step opens, a test runs or a hook holds the gate
+  // must not make either of them fail. savePlaygrounds changes what an
+  // operation does, so a write that sets it waits for the gate.
+  if (pathname === "/api/preferences" && req.method === "PUT") {
+    const body = await readBody(req);
+    if (body && typeof body === "object" && !Array.isArray(body) && Object.keys(body).every((key) => key === "ui")) return "exempt";
+  }
   if (action && ACTION_EXCLUSIVE.has(pathname))
     return "A course action is running. Wait for it to finish or cancel it first.";
   if (mutationActive)

@@ -1362,7 +1362,9 @@ function App() {
   function showNarrowTab(name) {
     if (name === narrowTab) return;
     const node = tabScroller(narrowTab);
-    tabScroll.current[narrowTab] = ownsScroll(node) ? { pane: node.scrollTop } : { page: document.scrollingElement.scrollTop };
+    // When the page scrolls as a whole, keep the place within the pane: a
+    // notice that arrives in the header meanwhile moves the pane down.
+    tabScroll.current[narrowTab] = ownsScroll(node) ? { pane: node.scrollTop } : { page: node ? -node.getBoundingClientRect().top : document.scrollingElement.scrollTop, inPane: Boolean(node) };
     setNarrowTab(name);
     try {
       sessionStorage.setItem("icode:narrow-tab", name);
@@ -1374,6 +1376,7 @@ function App() {
     const node = tabScroller(narrowTab);
     const apply = () => {
       if (ownsScroll(node)) node.scrollTop = saved.pane ?? 0;
+      else if (saved.inPane && node) document.scrollingElement.scrollTop += node.getBoundingClientRect().top + saved.page;
       else document.scrollingElement.scrollTop = saved.page ?? 0;
     };
     apply();

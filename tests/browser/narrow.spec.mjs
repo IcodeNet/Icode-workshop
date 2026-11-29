@@ -140,12 +140,17 @@ test.describe("1366×768 at 400% zoom (342×192 CSS px)", () => {
     // A short screen scrolls the page as a whole.
     expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
     await page.evaluate(() => window.scrollTo(0, 1500));
-    const before = await page.evaluate(() => Math.round(scrollY));
-    expect(before).toBeGreaterThan(1000);
+    expect(await page.evaluate(() => Math.round(scrollY))).toBeGreaterThan(1000);
+    // The reading place is where the lesson sits under the viewport's top; a
+    // notice that arrives in the header meanwhile must not move it.
+    const place = () => page.locator('[data-scroll-pane="lesson"]').evaluate((n) => n.getBoundingClientRect().top);
+    const before = await place();
+    expect(before).toBeLessThan(-800);
     await tab(page, "Your code").click();
     await expectNoSidewaysScroll(page);
     await tab(page, "Lesson").click();
-    await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(before);
+    // Within a pixel: scroll offsets round to device pixels.
+    await expect.poll(async () => Math.abs((await place()) - before)).toBeLessThanOrEqual(1);
     // Code blocks scroll inside their own box.
     const pre = page.locator(".lesson-html pre").first();
     expect(await pre.evaluate((n) => getComputedStyle(n).overflowX)).toMatch(/auto|scroll/);
