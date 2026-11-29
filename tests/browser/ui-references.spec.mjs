@@ -41,7 +41,7 @@ async function expectRevealed(page, name, control) {
 test("references render as button-like links; unknown targets and generic bold words stay plain bold", async ({ page }) => {
   await openUiStep(page);
   const html = lesson(page);
-  await expect(html.locator("a.ui-ref")).toHaveCount(13);
+  await expect(html.locator("a.ui-ref")).toHaveCount(21);
   // **Run tests** links itself; **Tools** does not; an unknown target is bold text.
   await expect(ref(page, "Run tests")).toHaveAttribute("href", "#ui=run-tests");
   await expect(html.locator("strong", { hasText: "Tools" }).locator("xpath=ancestor::a")).toHaveCount(0);
@@ -122,6 +122,70 @@ test("keyboard: Enter on a reference reveals its control", async ({ page }) => {
   await ref(page, "Solution").focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("tab", { name: "Solution", exact: true })).toBeFocused();
+});
+
+// Every reference whose control changes something when pressed.
+const MUTATING = ["Run tests", "Reset your code to the starter", "Replace your code with the solution", "Save", "More actions", "Next step", "Previous step", "Next incomplete step", "Export progress", "Commands", "Shortcuts", "Preferences", "Compare", "Actions"];
+const MUTATION = /\/api\/(test-stream|reset|replace-workspace|file|select|progress|playground|migrate)/;
+
+/** Watches for anything a control press would do. */
+function watch(page) {
+  const seen = { requests: [], dialogs: [] };
+  page.on("request", (r) => r.method() !== "GET" || /\/api\/progress/.test(r.url()) ? MUTATION.test(r.url()) && seen.requests.push(r.method() + " " + new URL(r.url()).pathname) : null);
+  page.on("dialog", (d) => (seen.dialogs.push(d.message()), d.dismiss()));
+  page.on("download", (d) => seen.requests.push("download " + d.suggestedFilename()));
+  return seen;
+}
+async function expectNothingPressed(page, seen, name) {
+  await page.waitForTimeout(150);
+  expect(seen.requests, name + ": requests").toEqual([]);
+  expect(seen.dialogs, name + ": confirmations").toEqual([]);
+  await expect(page.getByRole("dialog"), name + ": dialogs").toHaveCount(0);
+  await expect(page.locator(".heading h1"), name + ": still on the step").toHaveText("UI references");
+  await expect(page.locator('[data-ui="more-actions"]'), name + ": menu").toHaveAttribute("aria-expanded", "false");
+}
+
+test("holding or repeating Enter or Space on a reference never presses the control it reveals", async ({ page }) => {
+  test.setTimeout(120000);
+  await openUiStep(page);
+  const seen = watch(page);
+  for (const name of MUTATING) {
+    for (const key of ["Enter", " "]) {
+      await ref(page, name).focus();
+      // A held key: one press and its auto-repeats, then the release.
+      for (let i = 0; i < 6; i++) await page.keyboard.down(key);
+      await page.keyboard.up(key);
+      await expectNothingPressed(page, seen, `${name} (${key === " " ? "Space" : key} held)`);
+    }
+  }
+});
+
+test("after the key is released, a separate deliberate press works", async ({ page }) => {
+  await openUiStep(page);
+  const seen = watch(page);
+  // Run tests: revealed by Enter, focused on release, pressed on purpose.
+  await ref(page, "Run tests").focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  const run = page.locator('[data-ui="run-tests"]');
+  await expect(run).not.toBeFocused();
+  await page.keyboard.up("Enter");
+  await expect(run).toBeFocused();
+  expect(seen.requests).toEqual([]);
+  const request = page.waitForRequest((r) => r.url().includes("/api/test-stream"));
+  await page.keyboard.press("Enter");
+  await request;
+  await expect(page.getByRole("status").first()).toContainText(/PASS|FAIL/, { timeout: 30000 });
+  // Reset: the destructive confirmation appears only for the deliberate press.
+  await ref(page, "Reset your code to the starter").focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  const reset = page.getByRole("button", { name: "Reset your code to the starter", exact: true });
+  await expect(reset).toBeFocused();
+  expect(seen.dialogs).toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => seen.dialogs.length).toBe(1);
+  expect(seen.dialogs[0]).toMatch(/^Reset your code to the starter\?/);
 });
 
 for (const theme of THEMES)

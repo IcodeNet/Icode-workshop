@@ -296,7 +296,8 @@ export function handleContentLink(event, handlers) {
   }
   if (href.startsWith("#ui=")) {
     event.preventDefault();
-    handlers.ui?.(decodeURIComponent(href.slice(4)), anchor);
+    // A click with no pointer (detail 0) comes from the keyboard.
+    handlers.ui?.(decodeURIComponent(href.slice(4)), anchor, { fromKeyboard: event.detail === 0 });
     return true;
   }
   if (href.startsWith("#step=")) {

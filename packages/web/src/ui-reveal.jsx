@@ -1,13 +1,51 @@
 // Reveal a UI reference: open the target's pane, view or panel, scroll it
 // into view, highlight it briefly and move focus to it. A target that is not
 // on the page gets a short note beside the link instead.
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { uiTarget } from "./ux/ui-targets.js";
 
 const HIGHLIGHT_MS = 1600;
 const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 const visible = (node) => Boolean(node && node.getClientRects().length && !node.closest("[hidden], .pane-hidden"));
 const focusable = (node) => node.matches("a[href], button, input, select, textarea, [tabindex]");
+const ACTIVATION_KEYS = new Set(["Enter", " ", "Spacebar"]);
+
+/**
+ * A reference opened from the keyboard: until the key that opened it is
+ * released, Enter and Space do nothing anywhere, so holding the key (or its
+ * auto-repeat) can never press the control that was just revealed. On
+ * release `onRelease` runs; a later, separate press works as usual.
+ */
+function holdKeysUntilRelease(onRelease) {
+  let done = false;
+  const swallow = (event) => {
+    if (!ACTIVATION_KEYS.has(event.key)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  const finish = (release) => {
+    if (done) return;
+    done = true;
+    window.removeEventListener("keydown", swallow, true);
+    window.removeEventListener("keypress", swallow, true);
+    window.removeEventListener("keyup", up, true);
+    window.removeEventListener("blur", lost);
+    clearTimeout(timer);
+    if (release) onRelease();
+  };
+  const up = (event) => {
+    if (!ACTIVATION_KEYS.has(event.key)) return;
+    swallow(event);
+    finish(true);
+  };
+  // The key's release can be lost (window switched): never move focus late.
+  const lost = () => finish(false);
+  const timer = setTimeout(lost, 10000);
+  window.addEventListener("keydown", swallow, true);
+  window.addEventListener("keypress", swallow, true);
+  window.addEventListener("keyup", up, true);
+  window.addEventListener("blur", lost);
+}
 
 /** The element a target names, if it is on the page. */
 export function findUiTarget(target) {
@@ -22,9 +60,18 @@ export function useUiReveal({ panes, exercise, setPage, setTab, setPanel, openPa
   const run = useRef(0);
   const dismiss = useCallback(() => setNotice(null), []);
 
-  async function reveal(id, anchor) {
+  /** `fromKeyboard`: opened with Enter (a click with no pointer). */
+  async function reveal(id, anchor, { fromKeyboard = false } = {}) {
     const target = uiTarget(id);
     if (!target) return;
+    // Focus moves only once the activating key is released.
+    let released = !fromKeyboard;
+    let focusOnRelease = null;
+    if (fromKeyboard)
+      holdKeysUntilRelease(() => {
+        released = true;
+        focusOnRelease?.();
+      });
     const token = ++run.current;
     setNotice(null);
     // Make the place visible: leave a course page, restore a maximised
@@ -41,15 +88,9 @@ export function useUiReveal({ panes, exercise, setPage, setTab, setPanel, openPa
       node = findUiTarget(target);
     }
     const note = () => {
-      const rect = anchor?.getBoundingClientRect?.();
-      // Coordinates relative to the note's own containing block, which an
-      // ancestor (zoom, containment) can move away from the viewport origin.
-      const origin = document.querySelector(".ui-notice-region")?.getBoundingClientRect() || { top: 0, left: 0 };
       setNotice({
         id,
         text: target.absent || `${target.label[0].toUpperCase() + target.label.slice(1)} is not available right now.`,
-        top: Math.round((rect ? rect.bottom + 6 : 80) - origin.top),
-        left: Math.round((rect ? Math.max(8, Math.min(rect.left, window.innerWidth - 328)) : 8) - origin.left),
         anchor,
       });
     };
@@ -66,8 +107,13 @@ export function useUiReveal({ panes, exercise, setPage, setTab, setPanel, openPa
     // A disabled control is shown and marked, with a note on why; focus stays on the link.
     if (node.disabled) note();
     else {
-      if (!focusable(node)) node.setAttribute("tabindex", "-1");
-      node.focus({ preventScroll: true });
+      const focus = () => {
+        if (token !== run.current || !node.isConnected || node.disabled) return;
+        if (!focusable(node)) node.setAttribute("tabindex", "-1");
+        node.focus({ preventScroll: true });
+      };
+      if (released) focus();
+      else focusOnRelease = focus;
     }
     node.classList.remove("ui-highlight");
     void node.offsetWidth;
@@ -96,10 +142,34 @@ export function UiNotice({ notice, onDismiss }) {
       document.removeEventListener("pointerdown", close);
     };
   }, [notice, onDismiss]);
+  // The note sits under its link and follows it when a pane scrolls.
+  const region = useRef(null);
+  const [place, setPlace] = useState(null);
+  useLayoutEffect(() => {
+    if (!notice) return setPlace(null);
+    const measure = () => {
+      const rect = notice.anchor?.isConnected ? notice.anchor.getBoundingClientRect() : null;
+      // Relative to the note's own containing block, which an ancestor
+      // (zoom, containment) can move away from the viewport origin.
+      const origin = region.current?.getBoundingClientRect() || { top: 0, left: 0 };
+      const top = Math.round((rect ? rect.bottom + 6 : 80) - origin.top);
+      const left = Math.round((rect ? Math.max(8, Math.min(rect.left, window.innerWidth - 328)) : 8) - origin.left);
+      setPlace((p) => (p && p.top === top && p.left === left ? p : { top, left }));
+    };
+    // Every frame while shown: scrolling panes and notices that arrive in the
+    // header move the link without any event the note could listen for.
+    let frameId = 0;
+    const loop = () => {
+      measure();
+      frameId = requestAnimationFrame(loop);
+    };
+    loop();
+    return () => cancelAnimationFrame(frameId);
+  }, [notice]);
   return (
-    <div className="ui-notice-region" aria-live="polite">
-      {notice && (
-        <p className="ui-notice" style={{ top: notice.top, left: notice.left }}>
+    <div className="ui-notice-region" aria-live="polite" ref={region}>
+      {notice && place && (
+        <p className="ui-notice" style={place}>
           {notice.text}
         </p>
       )}

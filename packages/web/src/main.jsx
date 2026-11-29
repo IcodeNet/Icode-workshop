@@ -1014,7 +1014,7 @@ function App() {
   // Engine links: #app=, #course=, #h- headings.
   function contentClick(event) {
     return handleContentLink(event, {
-      ui: (id, anchor) => ui.reveal(id, anchor),
+      ui: (id, anchor, options) => ui.reveal(id, anchor, options),
       app: (path) => {
         setPage(null);
         setPanel("preview");

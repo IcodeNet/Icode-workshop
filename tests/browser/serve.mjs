@@ -272,6 +272,7 @@ await writeFile(
     "Course scripts run from the [Actions](ui:actions) tab. A red [cost banner](ui:cost-banner) appears while resources cost money.",
     "Move on with [Next step](ui:next-step), or find any step in [Steps](ui:steps). The [Commands](ui:palette) button opens the palette. Answer the [check questions](ui:check-questions) below.",
     "**Tools** here means the tools a model calls, and stays plain bold. [Nowhere](ui:nowhere) is not a control.",
+    "Controls that change something: [Save](ui:save), [Replace your code with the solution](ui:replace-with-solution), [More actions](ui:more-actions), [Next incomplete step](ui:next-incomplete), [Export progress](ui:export-progress), [Shortcuts](ui:shortcuts), [Preferences](ui:preferences) and [Previous step](ui:previous-step).",
     "## Check questions",
     "```question\nid: ui-refs\nprompt: Where do the tests run?\noptions:\n  - In the workshop, with Run tests\n  - Nowhere\nanswer: 0\nexplanation: Run tests runs them.\n```",
   ].join("\n\n") + "\n",
