@@ -194,8 +194,20 @@ test("preferences API keeps the origin, Sec-Fetch-Site and session-token checks,
     // savePlaygrounds changes what an operation does: it waits for the gate.
     const gated = await api.call("/preferences", { method: "PUT", body: { savePlaygrounds: false } });
     assert.equal(gated.status, 409, gated.text);
+    // A body that mixes interface keys with savePlaygrounds is not interface-only: it waits too, and changes nothing.
+    const mixed = await api.call("/preferences", { method: "PUT", body: { ui: { motion: "reduce" }, savePlaygrounds: false } });
+    assert.equal(mixed.status, 409, mixed.text);
+    // The gate exemption never skips the origin and session-token checks: without a valid token the write is refused.
+    for (const headers of refused) {
+      const response = await raw(api.port, "/api/preferences", { method: "PUT", headers, body: JSON.stringify({ ui: { motion: "reduce" } }) });
+      assert.equal(response.status, 403, "while the gate is held: " + JSON.stringify(headers));
+    }
+    assert.equal((await api.call("/select", { method: "POST", body: { id: "02" } })).status, 409, "the gate was still held for these checks");
     assert.equal((await select).status, 200);
-    assert.equal((await api.call("/preferences")).body.ui.theme, "light");
+    const after = (await api.call("/preferences")).body;
+    assert.equal(after.ui.theme, "light");
+    assert.equal(after.ui.motion, "system", "neither the mixed nor the refused writes landed");
+    assert.equal(after.savePlaygrounds, true);
   } finally {
     await api.stop();
     await rm(root, { recursive: true, force: true });

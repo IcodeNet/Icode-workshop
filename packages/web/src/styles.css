@@ -1022,11 +1022,11 @@ textarea {
 .course-meta .subtitle { font-size: var(--text-body); }
 .course-meta .instructor img, .course-meta .product-logo { height: 32px; vertical-align: middle; border-radius: 50%; margin-right: var(--space-2); }
 /* The course home outline uses the sidebar's rows: module disclosures, step marks and the current step. */
-.course-outline .outline-head { display: flex; align-items: center; gap: var(--space-2); max-width: 640px; }
+.course-outline .outline-head { display: flex; align-items: center; gap: var(--space-2); max-width: var(--outline-width); }
 .course-outline .outline-head h2 { flex: 1 1 auto; }
 .course-outline .outline-actions { display: inline-flex; gap: var(--space-1); }
 .app .course-outline .outline-actions .icon-button { width: var(--control-h-compact); height: var(--control-h-compact); }
-.course-outline .step-list { margin: 0 0 var(--space-4); max-width: 640px; }
+.course-outline .step-list { margin: 0 0 var(--space-4); max-width: var(--outline-width); }
 .course-outline .number-sep { flex: none; margin-left: calc(-1 * var(--space-2)); color: var(--soft); white-space: pre; }
 .exercise-complete { border: 1px solid var(--success); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); margin-top: var(--space-4); }
 .notifications { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); }
