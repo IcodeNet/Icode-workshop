@@ -1467,7 +1467,7 @@ html, body { height: 100%; }
   gap: var(--space-4);
   align-items: stretch;
 }
-.lesson-view .lesson-panel, .lesson-view .workspace-column { min-height: 0; overflow-y: auto; }
+.lesson-view .lesson-panel, .lesson-view .workspace-column { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .lesson-panel, .workspace-column { min-width: 0; }
 .lesson-view .lesson-panel { --lesson-pad: var(--space-4); padding: var(--lesson-pad) var(--space-5); }
 /* Space for the focus ring of controls at the pane's edge. */
@@ -1817,7 +1817,7 @@ html, body { height: 100%; }
 .app .failing-values { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-2); margin: 0; padding: 0 var(--space-2) var(--space-2); font-size: var(--text-sm); line-height: var(--leading-sm); }
 .app .failing-values dt { color: var(--soft); font-weight: var(--weight-bold); }
 .app .failing-values dd { margin: 0; min-width: 0; }
-.app .failing-values pre { margin: 0; overflow-x: auto; font: var(--text-sm)/var(--leading-sm) ui-monospace, Menlo, Consolas, monospace; color: var(--ink); }
+.app .failing-values pre { margin: 0; overflow-x: auto; font: var(--text-sm)/var(--leading-sm) var(--font-mono); color: var(--ink); }
 /* Narrow screens: the lesson and the workbench stack, each scrolling on its
    own; the steps pane opens over the content. */
 .app .shell .sidebar.pane-overlay {
@@ -1908,7 +1908,14 @@ html, body { height: 100%; }
   border: var(--border-width) solid var(--hairline);
   border-bottom: 0;
   border-radius: var(--radius-md) var(--radius-md) 0 0;
+  min-width: 0;
 }
+/* On a narrow or zoomed screen the bar wraps instead of overflowing: the task line takes its own row, and the
+   status and buttons wrap after it. */
+.app .workbench-bar .task-strip { flex-wrap: wrap; }
+.app .workbench-bar .task-line { flex-basis: 12em; }
+.app .workbench-bar .workbench-toolbar .tabs { flex-wrap: wrap; }
+.app .workbench-bar .toolbar-actions { flex-wrap: wrap; }
 /* A control scrolled into view (focus, find) stops below the pinned bar, never under it. */
 .app .workspace-column :is(.workbench, .output-panel) summary { scroll-margin-top: calc(var(--workbench-bar-h, 0px) + var(--space-2)); }
 .app .workbench-bar + .workbench { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
