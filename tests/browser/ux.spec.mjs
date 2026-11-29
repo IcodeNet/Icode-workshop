@@ -17,7 +17,7 @@ function guard(page) {
 }
 async function openStep(page, label) {
   await page.getByRole("button", { name: label }).first().click();
-  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
 }
 async function putPreferences(page, ui) {
   await page.evaluate(async (ui) => {
@@ -162,7 +162,7 @@ test("palette shows crafted course, module, exercise, step and file names as tex
   await expect(option).toContainText('<svg onload="window.__xss=12">Crafted exercise');
   await expect(dialog.locator("img, script, svg")).toHaveCount(0);
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
   const files = await openPalette(page);
   await files.getByRole("combobox").fill("@onerror");
   await expect(files.getByRole("option").first()).toContainText("<img src=x onerror=window.__xss=13>.mjs");
@@ -648,7 +648,7 @@ test("error boundaries: a crashing lesson panel is contained and the rest of the
   await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await expectEditor(page).toMatch(/./);
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
-  await expect(page.getByRole("status").first()).toContainText(/PASS|FAIL/, { timeout: 30000 });
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText(/PASS|FAIL/, { timeout: 30000 });
   await page.getByRole("tab", { name: "Console" }).click();
   await expect(page.getByRole("tab", { name: "Console" })).toHaveAttribute("aria-selected", "true");
   await page.unroute(/\/api\/exercise\?id=01$/);

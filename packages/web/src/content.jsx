@@ -105,27 +105,107 @@ function mountMermaid(container, sandboxOrigin) {
   };
 }
 
-function addCopyButtons(container) {
+/**
+ * Mark horizontally scrolling elements: `data-more-end` on the owner while
+ * content is hidden past the right edge (the fade hint), and a tab stop on
+ * the scroller while it overflows so the keyboard can scroll it. One
+ * observer per lesson; it reads every size before it writes any attribute.
+ */
+function trackOverflow(pairs) {
+  if (!pairs.length) return () => {};
+  const owners = new Map(pairs);
+  const measure = (scroller) => {
+    const overflows = scroller.scrollWidth > scroller.clientWidth + 1;
+    return [scroller, overflows, overflows && scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1];
+  };
+  const apply = ([scroller, overflows, more]) => {
+    const owner = owners.get(scroller);
+    if (owner.hasAttribute("data-overflows") !== overflows) owner.toggleAttribute("data-overflows", overflows);
+    if (owner.hasAttribute("data-more-end") !== more) owner.toggleAttribute("data-more-end", more);
+    if (overflows && scroller.getAttribute("tabindex") !== "0") scroller.setAttribute("tabindex", "0");
+    if (!overflows && scroller.hasAttribute("tabindex")) scroller.removeAttribute("tabindex");
+  };
+  const update = (scrollers) => scrollers.map(measure).forEach(apply);
+  const onScroll = (event) => update([event.currentTarget]);
+  for (const [scroller] of pairs) scroller.addEventListener("scroll", onScroll, { passive: true });
+  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver((entries) => update(entries.map((e) => e.target)));
+  if (observer) for (const [scroller] of pairs) observer.observe(scroller);
+  else update([...owners.keys()]);
+  return () => {
+    for (const [scroller] of pairs) scroller.removeEventListener("scroll", onScroll);
+    observer?.disconnect();
+  };
+}
+
+/**
+ * Code blocks: Copy and a soft-wrap toggle per block, a visible scrollbar
+ * and a fade at the right edge while code runs past it. Blocks start with
+ * the learner's editor soft-wrap preference until toggled.
+ */
+function enhanceCodeBlocks(container, softWrap) {
+  const pairs = [];
   for (const block of container.querySelectorAll(".code-block")) {
-    if (block.querySelector(".copy-code")) continue;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "copy-code";
-    button.textContent = "Copy";
-    button.setAttribute("aria-label", "Copy code");
-    button.addEventListener("click", async (event) => {
-      event.stopPropagation();
-      const text = block.querySelector("pre")?.innerText ?? "";
-      try {
-        await navigator.clipboard.writeText(text);
-        button.textContent = "Copied";
-      } catch {
-        button.textContent = "Copy failed";
-      }
-      setTimeout(() => (button.textContent = "Copy"), 1500);
-    });
-    block.append(button);
+    const pre = block.querySelector("pre");
+    if (!pre) continue;
+    if (!block.hasAttribute("data-wrap-chosen")) block.classList.toggle("code-wrapped", Boolean(softWrap));
+    let tools = block.querySelector(".code-tools");
+    if (!tools) {
+      tools = document.createElement("div");
+      tools.className = "code-tools";
+      const wrap = document.createElement("button");
+      wrap.type = "button";
+      wrap.className = "copy-code wrap-code";
+      wrap.textContent = "Wrap";
+      wrap.setAttribute("aria-label", "Wrap long lines");
+      wrap.title = "Wrap long lines in this block";
+      wrap.addEventListener("click", (event) => {
+        event.stopPropagation();
+        block.setAttribute("data-wrap-chosen", "");
+        block.classList.toggle("code-wrapped");
+        wrap.setAttribute("aria-pressed", String(block.classList.contains("code-wrapped")));
+      });
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "copy-code";
+      button.textContent = "Copy";
+      button.setAttribute("aria-label", "Copy code");
+      button.addEventListener("click", async (event) => {
+        event.stopPropagation();
+        const text = pre.innerText ?? "";
+        try {
+          await navigator.clipboard.writeText(text);
+          button.textContent = "Copied";
+        } catch {
+          button.textContent = "Copy failed";
+        }
+        setTimeout(() => (button.textContent = "Copy"), 1500);
+      });
+      tools.append(wrap, button);
+      block.append(tools);
+    }
+    tools.querySelector(".wrap-code").setAttribute("aria-pressed", String(block.classList.contains("code-wrapped")));
+    pairs.push([pre, block]);
   }
+  return trackOverflow(pairs);
+}
+
+/** Wide tables scroll inside their own container; the header row stays in view. */
+function wrapTables(container) {
+  const pairs = [];
+  for (const table of container.querySelectorAll("table")) {
+    let box = table.parentElement;
+    if (!box.classList.contains("table-scroll")) {
+      box = document.createElement("div");
+      box.className = "table-scroll";
+      box.setAttribute("role", "region");
+      const caption = table.querySelector("caption")?.textContent?.trim();
+      box.setAttribute("aria-label", caption || "Table");
+      table.replaceWith(box);
+      box.append(table);
+    }
+    pairs.push([box, box]);
+  }
+  return trackOverflow(pairs);
 }
 
 /** The element that scrolls `node`: its pane, or the page in the one-column layout. */
@@ -251,12 +331,21 @@ function LessonToc({ toc, label, content, html }) {
 }
 
 /** Sanitised lesson HTML from the API, with TOC, copy buttons and diagrams. */
-export function LessonHtml({ html, toc = [], sandboxOrigin, label, showToc = true, stepId = null }) {
+export function LessonHtml({ html, toc = [], sandboxOrigin, label, showToc = true, stepId = null, softWrap = false }) {
   const ref = useRef(null);
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-    addCopyButtons(node);
+    const unwrapTables = wrapTables(node);
+    const unmountCode = enhanceCodeBlocks(node, softWrap);
+    return () => {
+      unmountCode();
+      unwrapTables();
+    };
+  }, [html, softWrap]);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
     const unmountMermaid = mountMermaid(node, sandboxOrigin);
     // Check questions are interactive only inside a step's lessons.
     const unmountQuestions = mountQuestions(node, stepId);

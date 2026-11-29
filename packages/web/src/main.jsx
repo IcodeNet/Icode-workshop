@@ -57,6 +57,7 @@ import { taskLine } from "./ux/task.js";
 import { COMMANDS, formatBinding, resolveBindings } from "./ux/shortcuts.js";
 import { THEMES } from "./ux/preferences.js";
 import { DEFAULT_LAYOUTS } from "./ux/layout.js";
+import { afterLayout, revealWhenSettled, testVerdict } from "./ux/results.js";
 import { LIMITS, PaneControls, PaneRail, Splitter, usePaneLayout, useSize } from "./panes.jsx";
 const api = async (path, options) => {
   const response = await fetch("/api" + path, {
@@ -178,6 +179,11 @@ function App() {
   const [dirty, setDirty] = useState(false);
   const [result, setResult] = useState("");
   const [testSummary, setTestSummary] = useState(null);
+  // Results in view: the verdict line, where "Back to your code" returns to,
+  // and the polite announcement of the last result.
+  const [verdict, setVerdict] = useState(null);
+  const [returnTo, setReturnTo] = useState(null);
+  const [announcement, setAnnouncement] = useState("");
   const [panel, setPanel] = useState("console");
   const [busy, setBusy] = useState(false);
   // The last test run of this step ("What to do" strip): passed, status, variant, edited since.
@@ -278,6 +284,48 @@ function App() {
     onFinished: refreshIndicators,
     onChange: refreshIndicators,
   });
+  function announce(text) {
+    setAnnouncement("");
+    afterLayout(() => setAnnouncement(text));
+  }
+  /** Bring a result in the output drawer into view in its pane; focus stays put. */
+  function revealOutput(selector) {
+    revealWhenSettled(
+      () => (selector && document.querySelector(selector)) || document.getElementById("pane-output"),
+      (moved) => setReturnTo((previous) => previous ?? moved),
+    );
+  }
+  function backToCode() {
+    if (returnTo?.pane.isConnected) returnTo.pane.scrollTop = returnTo.top;
+    setReturnTo(null);
+    editorRef.current?.focus();
+  }
+  const backLink = returnTo && (
+    <button type="button" className="link-button back-link" onClick={backToCode}>
+      Back to your code
+    </button>
+  );
+  // A course action started here opens its output; its end is announced.
+  const ACTION_RUN = '#pane-output [aria-label="Action run"]';
+  useEffect(() => {
+    if (!actions.started) return;
+    setPanel("actions");
+    if (panes.view.output) panes.setCollapsed("output", false);
+    setReturnTo(null);
+    revealOutput(ACTION_RUN);
+  }, [actions.started]);
+  const actionStatus = useRef(null);
+  useEffect(() => {
+    const current = actions.run;
+    const previous = actionStatus.current;
+    actionStatus.current = current ? { id: current.runId, status: current.status } : null;
+    if (!current || !previous || previous.id !== current.runId) return;
+    const wasActive = ["running", "cancelling"].includes(previous.status);
+    if (wasActive && !["running", "cancelling"].includes(current.status)) {
+      announce(current.label + ": " + current.status);
+      revealOutput(ACTION_RUN);
+    }
+  }, [actions.run?.runId, actions.run?.status]);
   const variant = ["problem", "solution"].includes(tab) ? tab : "playground";
   // Latest values for long-lived event handlers (live reload).
   const latest = useRef({});
@@ -937,9 +985,14 @@ function App() {
     setBusy(true);
     setActivity("Running " + variant + " tests");
     setTestSummary(null);
+    setVerdict(null);
+    setReturnTo(null);
     setRun({ running: true, variant });
     setPanel("tests");
     if (panes.view.output) panes.setCollapsed("output", false);
+    // The editor is read-only during the run; focus returns to it after.
+    const keepFocus = Boolean(editorRef.current?.hasFocus);
+    revealOutput();
     setResult("Starting tests…\n");
     const controller = new AbortController();
     testController.current = controller;
@@ -974,6 +1027,10 @@ function App() {
           if (event.type === "result") {
             finished = true;
             setTestSummary(event.summary);
+            const line = testVerdict({ passed: event.passed, status: event.summary?.status, output: event.output });
+            setVerdict({ text: line, passed: Boolean(event.passed) });
+            announce(line);
+            revealOutput();
             setRun({ passed: event.passed, status: event.summary?.status, variant });
             if (variant === "playground") stepStore.note(selected, { tests: event.passed ? "passing" : "failing" });
             setResult(
@@ -991,10 +1048,12 @@ function App() {
         throw new Error("Test connection ended before a result was received.");
     } catch (e) {
       setResult(e.name === "AbortError" ? "Test run cancelled." : e.message);
+      announce(e.name === "AbortError" ? "Test run cancelled" : "Tests could not run");
       setRun({ passed: false, status: e.name === "AbortError" ? "cancelled" : "error", variant });
     } finally {
       testController.current = null;
       setBusy(false);
+      if (keepFocus) afterLayout(() => editorRef.current?.focus());
     }
   }
   // ---------- "What to do" strip ----------
@@ -1021,7 +1080,7 @@ function App() {
   function showFailures() {
     setPanel("tests");
     if (panes.view.output) panes.setCollapsed("output", false);
-    requestAnimationFrame(() => document.getElementById("pane-output")?.scrollIntoView?.({ block: "nearest" }));
+    revealOutput();
   }
   const runTip =
     variant === "playground"
@@ -1306,6 +1365,9 @@ function App() {
 
         </div>
       </div>
+      <p id="results-live" className="visually-hidden" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </p>
       <div
         className="activity-bar"
         role="log"
@@ -1315,7 +1377,7 @@ function App() {
         {busy ? (
           <>
             <span className="spinner" aria-hidden="true" />
-            {activity || "Working"} · {elapsed}s
+            {activity || "Working"} <span aria-live="off">· {elapsed}s</span>
           </>
         ) : (
           "Ready"
@@ -1484,12 +1546,12 @@ function App() {
                   <div className="eyebrow">STEP · {stepNumber(stepLabels, selected)}</div>
                   <QuestionSummary step={selected} questions={exercise.documents?.flatMap((doc) => doc.questions || [])} />
                   {exercise.lesson?.html !== undefined ? (
-                    <LessonHtml html={exercise.lesson.html} toc={exercise.lesson.toc} sandboxOrigin={sandboxOrigin} label={exercise.title} stepId={selected} />
+                    <LessonHtml html={exercise.lesson.html} toc={exercise.lesson.toc} sandboxOrigin={sandboxOrigin} label={exercise.title} stepId={selected} softWrap={prefs.ui.softWrap} />
                   ) : (
                     <Prose>{exercise.instructions}</Prose>
                   )}
                   {exercise.documents?.filter(doc => doc.path !== exercise.lesson?.path).map(doc => (
-                    <details key={doc.path}><summary>{doc.title}</summary>{doc.html !== undefined ? <LessonHtml html={doc.html} toc={[]} sandboxOrigin={sandboxOrigin} stepId={selected} /> : <Prose>{doc.content}</Prose>}</details>
+                    <details key={doc.path}><summary>{doc.title}</summary>{doc.html !== undefined ? <LessonHtml html={doc.html} toc={[]} sandboxOrigin={sandboxOrigin} stepId={selected} softWrap={prefs.ui.softWrap} /> : <Prose>{doc.content}</Prose>}</details>
                   ))}
                   <ExerciseComplete app={appInfo} ids={ids} selected={selected} onChoose={(id) => choose(id)} />
                   {exercise.media && (
@@ -1580,7 +1642,7 @@ function App() {
                       <Tip text={(task?.text ?? "") + " This is the task for this step."}>
                         <p className="task-line">{task?.text}</p>
                       </Tip>
-                      <span className="task-status" aria-live="polite">{stripStatus}</span>
+                      <span className="task-status">{stripStatus}</span>
                       {next === "failures" && (
                         <Tip text="Opens the test results at the top, where the first failing check is named. Changes nothing.">
                           <Button variant="primary" onClick={showFailures}>See what failed</Button>
@@ -1903,7 +1965,7 @@ function App() {
                         }
                       />
                     ) : panel === "actions" ? (
-                      <ActionsPanel state={actions} />
+                      <ActionsPanel state={actions} backLink={backLink} />
                     ) : panel === "processes" ? (
                       <ProcessesPanel />
                     ) : panel === "tutor" ? (
@@ -2130,6 +2192,12 @@ function App() {
                       </div>
                     ) : (
                       <>
+                        {panel === "tests" && verdict && (
+                          <p className={"test-verdict " + (verdict.passed ? "test-verdict-pass" : "test-verdict-fail")}>
+                            <strong>{verdict.text}</strong>
+                            {backLink}
+                          </p>
+                        )}
                         {panel === "tests" && testSummary && (
                           <div className="execution-summary">
                             <strong>{testSummary.status}</strong> ·{" "}
@@ -2142,9 +2210,14 @@ function App() {
                             ))}
                           </div>
                         )}
+                        {/* Streamed output is not a live region: the finished run's
+                            summary is announced once through #results-live. */}
                         <AnsiOutput
                           className="notice"
-                          role="status"
+                          role="region"
+                          aria-label="Output messages"
+                          data-testid="test-output"
+                          tabIndex={0}
                           text={
                             panel === "preview"
                               ? "Preview is available for labs that provide a browser application. This lab uses the console and test runner."

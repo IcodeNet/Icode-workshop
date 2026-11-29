@@ -30,7 +30,7 @@ async function start(page, ui = {}) {
 }
 async function openStep(page, label) {
   await page.getByRole("button", { name: label }).first().click();
-  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
 }
 const coursePage = (page, name) => page.getByRole("navigation", { name: "Course pages" }).getByRole("button", { name, exact: true });
 const styleOf = (locator, ...props) => locator.evaluate((n, props) => Object.fromEntries(props.map((p) => [p, getComputedStyle(n)[p]])), props);

@@ -15,7 +15,7 @@ async function resetPlayground(page) {
   page.once("dialog", (d) => d.accept());
   await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await (await moreAction(page, "Reset your code to the starter")).click();
-  await expect(page.getByRole("status").first()).toContainText("Reset completed");
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("Reset completed");
 }
 
 test("hooks report structured output; touched files track the step and reset single files", async ({ page }) => {
@@ -24,7 +24,7 @@ test("hooks report structured output; touched files track the step and reset sin
   await page.goto("/");
   await openLesson(page, /1\.1 Approved/);
   await resetPlayground(page);
-  const status = page.getByRole("status").first();
+  const status = page.getByRole("region", { name: "Output messages" }).first();
   await expect(status).toContainText("Hook post-set-playground (npm run playground:post): passed");
   await expect(status).toContainText("post-set hook reset 01 restart=false");
   await expect(status.locator(".ansi-fg-magenta").first()).toHaveText("post-set hook");
