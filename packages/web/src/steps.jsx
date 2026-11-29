@@ -4,6 +4,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Badge, Icon, PageHeader, TipButton, shortBinding } from "./controls.jsx";
 import { isChecked, useQuestionProgress } from "./questions.jsx";
+import { stepNumber } from "./ux/step-numbers.js";
 
 // ---------- per-step state, kept in this browser ----------
 const STATE_KEY = "icode:step-state";
@@ -81,7 +82,7 @@ function StatusMark({ status }) {
  * module, its title (the page's one h1), test and question state, and
  * previous and next.
  */
-export function StepHeader({ course, ids, selected, exercise, busy, bindings, onChoose }) {
+export function StepHeader({ course, ids, selected, exercise, busy, bindings, onChoose, labels }) {
   const progress = useQuestionProgress();
   const state = useStepState();
   const questions = exercise.documents?.flatMap((doc) => doc.questions || []) || [];
@@ -102,7 +103,7 @@ export function StepHeader({ course, ids, selected, exercise, busy, bindings, on
       badges={
         <>
           <Badge className="step-position">
-            {module ? module.title + " · " : ""}step {steps.indexOf(selected) + 1} of {steps.length}
+            Step {stepNumber(labels, selected)} · {module ? module.title + " · " : ""}{steps.indexOf(selected) + 1} of {steps.length}
           </Badge>
           {exercise.topic && <Badge tone="accent">{exercise.topic}</Badge>}
         </>
@@ -138,10 +139,29 @@ function titleIfTruncated(event, title) {
 /** Rows and module toggles that are shown, in order, for the arrow keys. */
 const visibleItems = (nav) => [...nav.querySelectorAll(".module-toggle, .exercise")].filter((el) => !el.closest("[hidden]"));
 
-export function StepList({ course, ids, catalog, completed, selected, busy, onChoose }) {
+/**
+ * The one source of step state for the sidebar: rows, module counts and the
+ * course summary all read it.
+ */
+export function useStepStatuses(ids, completed) {
   const state = useStepState();
-  const closed = useCollapsed();
   const progress = useQuestionProgress();
+  return Object.fromEntries(ids.map((id) => [id, statusOf(id, { completed, state, progress })]));
+}
+
+/** "N of M steps complete", counted from the same states as the rows. */
+export function StepSummary({ ids, completed }) {
+  const statuses = useStepStatuses(ids, completed);
+  const done = ids.filter((id) => statuses[id] === "complete").length;
+  return (
+    <p className="course-progress">
+      {done} of {ids.length} steps complete
+    </p>
+  );
+}
+
+export function StepList({ course, ids, catalog, completed, selected, busy, onChoose, labels }) {
+  const closed = useCollapsed();
   const nav = useRef(null);
   const modules = course?.modules || [];
   const current = modules.find((m) => moduleSteps(m).includes(selected));
@@ -154,9 +174,9 @@ export function StepList({ course, ids, catalog, completed, selected, busy, onCh
   useLayoutEffect(() => {
     nav.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: "nearest" });
   }, [selected, closed]);
-  const title = (id) => catalog.find((item) => item.id === id)?.title || "Step " + id;
+  const title = (id) => catalog.find((item) => item.id === id)?.title || "Step " + stepNumber(labels, id);
   // One source for step state: the rows and the module counts both read it.
-  const statuses = Object.fromEntries(ids.map((id) => [id, statusOf(id, { completed, state, progress })]));
+  const statuses = useStepStatuses(ids, completed);
   // Exactly one tab stop for the list: the current step, or its module's
   // header when that module is closed; with no current step, the first module.
   const stopModule = current || modules[0];
@@ -242,7 +262,7 @@ export function StepList({ course, ids, catalog, completed, selected, busy, onCh
                           onFocus={(event) => titleIfTruncated(event, title(id))}
                           onClick={() => onChoose(id)}
                         >
-                          <span className="number">{id}</span>
+                          <span className="number">{stepNumber(labels, id)}</span>
                           <span className="step-title">{title(id)}</span>
                           <StatusMark status={status} />
                           <span className="visually-hidden">, {STATUS[status]}</span>

@@ -3,6 +3,7 @@
 // this module hydrates it into an interactive block. Answers and explanations
 // are fetched only after an attempt (Check / Reveal). Progress is kept on the
 // server (progress.json) and mirrored in localStorage, with no login.
+import { stepNumber } from "./ux/step-numbers.js";
 import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -374,7 +375,7 @@ export function useReviewItems() {
   return items.filter((item) => needsReview(progress[item.step]?.[item.id] ?? item));
 }
 
-export function ReviewList({ onOpen, disabled, items }) {
+export function ReviewList({ onOpen, disabled, items, labels }) {
   const shown = items;
   if (!shown.length) return null;
   return (
@@ -384,7 +385,7 @@ export function ReviewList({ onOpen, disabled, items }) {
         {shown.map((item) => (
           <li key={item.step + "/" + item.id}>
             <button type="button" disabled={disabled} onClick={() => onOpen(item.step, item.id)}>
-              <span className="number">{item.step}</span>
+              <span className="number">{stepNumber(labels, item.step)}</span>
               <span>{item.prompt || "Check question"}</span>
             </button>
           </li>

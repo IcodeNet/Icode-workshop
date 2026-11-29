@@ -24,7 +24,7 @@ async function start(page, ui = {}) {
   await putPreferences(page, { theme: "dark", density: "comfortable", motion: "reduce", layout: {}, ...ui });
   await page.reload();
   // The first visit to a fresh dev server can reload once while it optimises dependencies.
-  const step = page.getByRole("button", { name: /40 Pane layout/ }).first();
+  const step = page.getByRole("button", { name: /6\.1 Pane layout/ }).first();
   if (!(await step.isVisible({ timeout: 10000 }).catch(() => false))) await page.reload();
   await expect(step).toBeVisible({ timeout: 20000 });
 }
@@ -59,7 +59,7 @@ const headerGeometry = (header) =>
 
 test("buttons: one control height, and hover, pressed, focus-visible, disabled and loading states", async ({ page }) => {
   await start(page);
-  await openStep(page, /40 Pane layout/);
+  await openStep(page, /6\.1 Pane layout/);
   const secondary = coursePage(page, "Guide");
   const nav = page.getByRole("navigation", { name: "Course pages" });
   expect(await heightOf(secondary)).toBe(32);
@@ -142,7 +142,7 @@ test("every button variant and tab shows a visible hover and a distinct pressed 
   for (const theme of ["dark", "light", "high-contrast"]) {
     await start(page, { theme });
     await page.evaluate(LOOK);
-    await openStep(page, /40 Pane layout/);
+    await openStep(page, /6\.1 Pane layout/);
     await page.getByRole("tab", { name: "Actions", exact: true }).click();
     await page.getByRole("button", { name: "More actions", exact: true }).click();
     const variants = {
@@ -204,7 +204,7 @@ test("page header: the same gap to the content below on every page, actions insi
     expect(g.centreOffset, label + ": actions centred on the title row").toBeLessThanOrEqual(2);
   };
   await check("home");
-  await openStep(page, /40 Pane layout/);
+  await openStep(page, /6\.1 Pane layout/);
   await check("lesson");
   for (const name of ["Course home", "Guide", "Support", "Finish", "Preferences"]) {
     await coursePage(page, name).click();
@@ -224,7 +224,7 @@ test("page header: the same gap to the content below on every page, actions insi
 test("compact density: smaller spacing and controls from the same tokens; code text keeps its size; axe passes in every theme", async ({ page }) => {
   await start(page, { density: "compact" });
   await expect(page.locator(".app")).toHaveClass(/density-compact/);
-  await openStep(page, /40 Pane layout/);
+  await openStep(page, /6\.1 Pane layout/);
   expect(await heightOf(coursePage(page, "Guide"))).toBe(28);
   const g = await headerGeometry(page.locator(".step-heading"));
   expect(g.token).toBe(16);
