@@ -10,8 +10,8 @@ const SAMPLES = { "sample.ts": "ts", "sample.js": "js", "sample.json": "json", "
 
 async function openStep09(page) {
   await page.goto("/");
-  await page.getByRole("button", { name: /^09 Code samples/ }).first().click();
-  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+  await page.getByRole("button", { name: /^5\.1 Code samples/ }).first().click();
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
 }
 async function putPreferences(page, ui) {
   await page.evaluate(async (ui) => {
@@ -113,14 +113,14 @@ test("Your code editor: highlighting, typing, undo, search, soft wrap, Save, Run
   await openPlaygroundFile(page, "index.mjs");
   await expectEditor(page).toBe("export const value = 1;\n");
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
-  await expect(page.getByRole("status").first()).toContainText(/FAIL/);
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText(/FAIL/);
   await editor(page).fill("export const value = 2;\n");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved to the exercise-specific local playground file.")).toBeVisible();
   const saved = await page.evaluate(async () => (await (await fetch("/api/file?id=09&name=index.mjs")).json()).code);
   expect(saved).toBe("export const value = 2;\n");
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
-  await expect(page.getByRole("status").first()).toContainText(/^PASS/);
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText(/^PASS/);
   page.once("dialog", (d) => d.accept());
   await (await moreAction(page, "Reset this file to the starter")).click();
   await expectEditor(page).toBe("export const value = 1;\n");
@@ -154,7 +154,7 @@ for (const theme of ["dark", "light", "high-contrast"])
     await putPreferences(page, { theme });
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    await page.getByRole("button", { name: /^09 Code samples/ }).first().click();
+    await page.getByRole("button", { name: /^5\.1 Code samples/ }).first().click();
     await openPlaygroundFile(page, "sample.ts");
     await expect(page.locator(".code-editor .tok-keyword").first()).toBeVisible();
     await axe(page, theme + " editor");
@@ -173,10 +173,10 @@ test("the editor and its languages load only when needed", async ({ page }) => {
   const scripts = [];
   page.on("request", (r) => r.resourceType() === "script" && scripts.push(r.url()));
   await page.goto("/");
-  await expect(page.getByRole("button", { name: /^09 Code samples/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^5\.1 Code samples/ }).first()).toBeVisible();
   expect(scripts.filter((u) => /code-editor|codemirror|lezer|language-data/i.test(u)), "nothing of the editor before a step opens").toEqual([]);
-  await page.getByRole("button", { name: /^09 Code samples/ }).first().click();
-  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+  await page.getByRole("button", { name: /^5\.1 Code samples/ }).first().click();
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
   await openPlaygroundFile(page, "sample.ts");
   await expect(page.locator(".code-editor .tok-keyword").first()).toBeVisible();
   expect(scripts.some((u) => /code-editor/.test(u)), "the editor module loads with Your code").toBe(true);

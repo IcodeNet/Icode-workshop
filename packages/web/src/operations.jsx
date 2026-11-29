@@ -300,7 +300,7 @@ export function ActionsPanel({ state, backLink = null }) {
           )}
           <AnsiOutput
             className="notice"
-            role="log"
+            role="region"
             aria-label="Action output"
             tabIndex={0}
             text={state.output || "Starting…"}

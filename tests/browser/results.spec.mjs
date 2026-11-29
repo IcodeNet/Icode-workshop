@@ -33,7 +33,7 @@ async function start(page, ui = {}) {
   });
   await putPreferences(page, { ...DEFAULT_UI, ...ui });
   await page.reload();
-  await page.getByRole("button", { name: /41 Wide content/ }).first().click();
+  await page.getByRole("button", { name: /W1\.1 Wide content/ }).first().click();
   await expect(page.locator(".step-heading h1")).toHaveText("Wide content");
   await expect(page.getByRole("button", { name: "Run tests", exact: true })).toBeEnabled();
 }
@@ -124,16 +124,35 @@ for (const config of CONFIGS) {
       await page.getByRole("tab", { name: /^(Playground|Your code)$/ }).click();
       const editor = page.getByRole("textbox", { name: /code editor$/ });
       await editor.click();
+      // Record every text the summary region takes during the run.
+      await page.evaluate(() => {
+        window.__announced = [];
+        new MutationObserver(() => {
+          const text = document.getElementById("results-live").textContent;
+          if (text) window.__announced.push(text);
+        }).observe(document.getElementById("results-live"), { childList: true, characterData: true, subtree: true });
+      });
       await page.keyboard.press("ControlOrMeta+Enter");
       const verdict = output.locator(".test-verdict");
       await expect(verdict).toHaveText(/3 of 8 tests failing/, { timeout: 30000 });
       await expect(output).not.toHaveClass(/output-collapsed/);
       await expect(page.locator("#results-live")).toHaveText("3 of 8 tests failing");
       await expect(page.locator("#results-live")).toHaveAttribute("aria-live", "polite");
+      // Announced once per run; the streamed output is not a live region.
+      await page.waitForTimeout(500);
+      expect(await page.evaluate(() => window.__announced)).toEqual(["3 of 8 tests failing"]);
+      const stream = output.getByRole("region", { name: "Output messages" });
+      await expect(stream).toContainText("FAIL");
+      expect(await stream.evaluate((n) => Boolean(n.closest('[aria-live]:not([aria-live="off"]), [role="status"], [role="log"], [role="alert"]')))).toBe(false);
       await expect(verdict).toBeInViewport({ ratio: 1 });
       await expect(editor).toBeFocused();
       expect(await page.evaluate(() => [window.scrollX, window.scrollY])).toEqual([0, 0]);
       if (config.name === "1366×768") await page.screenshot({ path: "docs/screenshots/results-tests-in-view.png" });
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await expect.poll(() => page.evaluate(() => window.__announced), { timeout: 30000 }).toEqual(["3 of 8 tests failing", "3 of 8 tests failing"]);
+      await page.waitForTimeout(500);
+      expect(await page.evaluate(() => window.__announced)).toHaveLength(2);
+      await expect(editor).toBeFocused();
       // When the workbench moved, "Back to your code" returns to the editor.
       const back = verdict.getByRole("button", { name: "Back to your code" });
       if (await back.count()) {

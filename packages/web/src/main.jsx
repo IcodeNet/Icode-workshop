@@ -49,7 +49,8 @@ import {
   useTheme,
   useWarnings,
 } from "./ux.jsx";
-import { StepHeader, StepList, StepListActions, stepStore } from "./steps.jsx";
+import { StepHeader, StepList, StepListActions, StepSummary, stepStore } from "./steps.jsx";
+import { stepNumber, stepNumbers } from "./ux/step-numbers.js";
 import { Badge, Button, ExternalLink, Icon, PageHeader, Prose, Select, Tab, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
 import { taskLine } from "./ux/task.js";
 import { COMMANDS, resolveBindings } from "./ux/shortcuts.js";
@@ -209,6 +210,8 @@ function App() {
   const prefs = usePreferences();
   const theme = useTheme(prefs.ui);
   const bindings = useMemo(() => resolveBindings(prefs.ui.shortcuts), [prefs.ui.shortcuts]);
+  // Learner-facing step numbers (0.1, 1.2 …); folder ids stay internal.
+  const stepLabels = useMemo(() => stepNumbers(course, ids), [course, ids]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // Pane shell: sizes, collapsed and maximised panes (panes.jsx).
@@ -1188,7 +1191,7 @@ function App() {
           items.push({
             key: "lesson:" + id,
             kind: "lesson",
-            label: id + " " + title + (completed.includes(id) ? " ✓" : ""),
+            label: stepNumber(stepLabels, id) + " " + title + (completed.includes(id) ? " ✓" : ""),
             keywords: [String(group.title || ""), String(module.title || "")],
             detail: [module.title, group.title].filter(Boolean).join(" › "),
             disabled: wait,
@@ -1204,7 +1207,7 @@ function App() {
         kind: "review",
         label: "Review again: " + (item.prompt || "Check question"),
         keywords: ["review", "question", "quiz", "check"],
-        detail: "Step " + item.step + (item.mark === "review" ? " · marked review again" : " · answered incorrectly"),
+        detail: "Step " + stepNumber(stepLabels, item.step) + (item.mark === "review" ? " · marked review again" : " · answered incorrectly"),
         disabled: wait,
         run: () => openQuestion(item.step, item.id),
       });
@@ -1314,7 +1317,7 @@ function App() {
         {busy ? (
           <>
             <span className="spinner" aria-hidden="true" />
-            {activity || "Working"} · {elapsed}s
+            {activity || "Working"} <span aria-live="off">· {elapsed}s</span>
           </>
         ) : (
           "Ready"
@@ -1375,9 +1378,7 @@ function App() {
             <PaneControls pane="steps" panes={panes} bindings={bindings} maximisable={false} />
           </div>
           <h2 className="course-title">{course?.title || "Course"}</h2>
-          <p className="course-progress">
-            {completed.filter((id) => ids.includes(id)).length} of {ids.length} steps complete
-          </p>
+          <StepSummary ids={ids} completed={completed} />
           <nav className="course-pages" aria-label="Course pages">
             <button disabled={busy} aria-current={page === "intro" ? "page" : undefined} onClick={() => setPage("intro")}>Course home</button>
             <button disabled={busy} aria-current={page === "guide" ? "page" : undefined} onClick={() => setPage("guide")}>Guide</button>
@@ -1387,8 +1388,8 @@ function App() {
             <button disabled={busy} aria-current={page === "finished" ? "page" : undefined} onClick={() => setPage("finished")}>Finish</button>
             <button disabled={busy} aria-current={page === "preferences" ? "page" : undefined} onClick={() => setPage("preferences")}>Preferences</button>
           </nav>
-          <StepList course={course} ids={ids} catalog={catalog} completed={completed} selected={selected} busy={busy} onChoose={choose} />
-          <ReviewList disabled={busy} items={reviewItems} onOpen={openQuestion} />
+          <StepList course={course} ids={ids} catalog={catalog} completed={completed} selected={selected} busy={busy} onChoose={choose} labels={stepLabels} />
+          <ReviewList disabled={busy} items={reviewItems} onOpen={openQuestion} labels={stepLabels} />
           <div className="sidebar-footer">
             Select an exercise to create its playground. Each lab has a
             persistent, separate playground.
@@ -1418,6 +1419,7 @@ function App() {
           {page && page !== "preferences" && (
             <PanelBoundary name="course page" resetKey={page}>
             <CoursePage
+                  labels={stepLabels}
               name={page}
               stepId={selected}
               config={contentConfig}
@@ -1436,7 +1438,7 @@ function App() {
           )}
           {page ? null : exercise ? (
             <>
-              <StepHeader course={course} ids={ids} selected={selected} exercise={exercise} busy={busy} bindings={bindings} onChoose={choose} />
+              <StepHeader course={course} ids={ids} selected={selected} exercise={exercise} busy={busy} bindings={bindings} onChoose={choose} labels={stepLabels} />
               <div className="learning-layout" ref={layoutRef} data-stacked={narrow || undefined} style={learningStyle}>
                 {panes.view.lesson && <PaneRail pane="lesson" binding={shortBinding(bindings["pane.lesson"])} onExpand={() => panes.setCollapsed("lesson", false)} />}
                 <section id="pane-lesson" className={"pane lesson-pane" + (panes.view.lesson || panes.view.lessonHidden ? " pane-hidden" : "")} aria-label="Lesson">
@@ -1461,7 +1463,7 @@ function App() {
                     else if (!sides) setResult("This diff link does not apply to this lesson.");
                   }
                 }}>
-                  <div className="eyebrow">LESSON · {selected}</div>
+                  <div className="eyebrow">STEP · {stepNumber(stepLabels, selected)}</div>
                   <QuestionSummary step={selected} questions={exercise.documents?.flatMap((doc) => doc.questions || [])} />
                   {exercise.lesson?.html !== undefined ? (
                     <LessonHtml html={exercise.lesson.html} toc={exercise.lesson.toc} sandboxOrigin={sandboxOrigin} label={exercise.title} stepId={selected} softWrap={prefs.ui.softWrap} />
@@ -1556,17 +1558,18 @@ function App() {
                   <section className={"workbench" + (panes.view.editorHidden ? " pane-hidden" : "")} data-live-reload={liveReload}>
                     <section className="task-strip" aria-label="What to do">
                       <span className="task-label">What to do</span>
+                      <span className="task-step">Step {stepNumber(stepLabels, selected)}</span>
                       <Tip text={(task?.text ?? "") + " This is the task for this step."}>
                         <p className="task-line">{task?.text}</p>
                       </Tip>
-                      <span className="task-status" aria-live="polite">{stripStatus}</span>
+                      <span className="task-status">{stripStatus}</span>
                       {next === "failures" && (
                         <Tip text="Opens the test results at the top, where the first failing check is named. Changes nothing.">
                           <Button variant="primary" onClick={showFailures}>See what failed</Button>
                         </Tip>
                       )}
                       {next === "next" && (
-                        <Tip text="All tests pass. Opens the next step; your code for this step is kept." binding={bindings["nav.next"]?.[0]}>
+                        <Tip text={"All tests pass. Opens step " + stepNumber(stepLabels, nextId) + "; your code for this step is kept."} binding={bindings["nav.next"]?.[0]}>
                           <Button variant="primary" disabled={busy} onClick={() => choose(nextId)}>Next step →</Button>
                         </Tip>
                       )}
@@ -1744,6 +1747,7 @@ function App() {
                     ) : tab === "diff" ? (
                       <DiffView
                         catalog={catalog}
+                        labels={stepLabels}
                         selected={selected}
                         initial={diffInitial}
                         dirty={dirty}
@@ -2126,9 +2130,12 @@ function App() {
                             ))}
                           </div>
                         )}
+                        {/* Streamed output is not a live region: the finished run's
+                            summary is announced once through #results-live. */}
                         <AnsiOutput
                           className="notice"
-                          role="status"
+                          role="region"
+                          aria-label="Output messages"
                           tabIndex={0}
                           text={
                             panel === "preview"
@@ -2171,6 +2178,7 @@ function App() {
               />
               {ids.length > 0 && (
                 <CoursePage
+                  labels={stepLabels}
                   name="intro"
                   config={contentConfig}
                   course={course}

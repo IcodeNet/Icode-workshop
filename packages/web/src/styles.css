@@ -995,7 +995,7 @@ textarea {
 .lesson-html .heading-row:hover .heading-anchor, .lesson-html .heading-anchor:focus { opacity: 0.8; }
 .lesson-html [data-blocked-url] { text-decoration: line-through dotted; cursor: not-allowed; color: var(--soft); }
 .lesson-html .diff-link-inactive { border-bottom: 1px dotted var(--soft); cursor: help; }
-.lesson-html .video-card a { display: inline-block; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.lesson-html .video-card a { display: inline-block; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .callout { border-left: 4px solid var(--info); background: var(--info-tint); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
 .callout > p:first-of-type { margin-top: var(--space-1); }
 .callout-label { display: block; font-size: var(--text-sm); letter-spacing: 0.04em; text-transform: uppercase; }
@@ -1807,7 +1807,7 @@ html, body { height: 100%; }
 }
 .app .pane-rail:hover { border-color: var(--control-border); }
 .pane-rail-label { writing-mode: vertical-rl; letter-spacing: 0.04em; }
-.app .steps-region > .pane-rail { margin: var(--space-2) 0 var(--space-2) var(--space-1); border-radius: var(--radius-md); }
+.app .steps-region > .pane-rail { margin: var(--space-2) 0 var(--space-2) var(--space-1); border-radius: var(--radius-sm); }
 .learning-layout[data-stacked] > .pane-rail { flex-direction: row; justify-content: center; padding: 0 var(--space-3); }
 .learning-layout[data-stacked] > .pane-rail .pane-rail-label { writing-mode: horizontal-tb; }
 /* Output drawer: its header (tabs and controls) stays when collapsed. */
@@ -1981,3 +1981,9 @@ html, body { height: 100%; }
 .app .test-verdict-pass { border-color: var(--success); background: var(--success-tint); }
 .app .back-link { background: none; border: 0; padding: var(--space-1) var(--space-1); min-height: 24px; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; font-size: var(--text-sm); }
 .app .back-link:hover { text-decoration-thickness: 2px; }
+/* The step's place in the course wraps on narrow panes instead of widening them. */
+.app .step-heading .step-position { white-space: normal; min-width: 0; }
+/* Export progress is a download link drawn as an icon button. */
+.app .step-list-actions a.icon-button { display: inline-flex; align-items: center; justify-content: center; color: var(--control-ink); background: var(--panel); border: var(--border-width) solid var(--control-border); border-radius: var(--radius-sm); }
+.app .step-list-actions a.icon-button:hover { background: var(--control-hover-bg); }
+.app .task-step { flex: none; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--soft); font-variant-numeric: tabular-nums; }

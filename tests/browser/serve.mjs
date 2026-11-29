@@ -294,7 +294,7 @@ for (const variant of ["problem", "solution"]) {
   );
 }
 // Step 40 stays the course's last step.
-course.modules.push({ id: "wide", title: "Wide content", steps: ["41"] });
+course.modules.push({ id: "wide", number: "W1", title: "Wide content", steps: ["41"] });
 course.modules.push({ id: "layout", title: "Learner layout", steps: ["40"] });
 await writeFile(join(tmpdir(), "icode-browser-code-steps.json"), JSON.stringify(codeSteps));
 await writeFile((process.env.ICODE_BROWSER_ROOT_FILE || join(tmpdir(), "icode-browser-root.txt")), root);

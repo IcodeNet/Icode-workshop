@@ -15,16 +15,16 @@ async function resetPlayground(page) {
   page.once("dialog", (d) => d.accept());
   await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await (await moreAction(page, "Reset your code to the starter")).click();
-  await expect(page.getByRole("status").first()).toContainText("Reset completed");
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("Reset completed");
 }
 
 test("hooks report structured output; touched files track the step and reset single files", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
-  await openLesson(page, /01 Approved/);
+  await openLesson(page, /1\.1 Approved/);
   await resetPlayground(page);
-  const status = page.getByRole("status").first();
+  const status = page.getByRole("region", { name: "Output messages" }).first();
   await expect(status).toContainText("Hook post-set-playground (npm run playground:post): passed");
   await expect(status).toContainText("post-set hook reset 01 restart=false");
   await expect(status.locator(".ansi-fg-magenta").first()).toHaveText("post-set hook");
@@ -86,7 +86,7 @@ test("rich diff: deep links, lesson links, keyboard shortcuts, whitespace and sy
 
   // Lesson diff link (DiffLink).
   await page.goto("/");
-  await openLesson(page, /01 Approved/);
+  await openLesson(page, /1\.1 Approved/);
   await page.getByRole("article").getByRole("link", { name: "the step diff" }).click();
   await expect(page.getByLabel("Compare left version")).toHaveValue("problem");
   await expect(page.getByLabel("Compare right version")).toHaveValue("solution");
@@ -114,7 +114,7 @@ test("rich diff: deep links, lesson links, keyboard shortcuts, whitespace and sy
 
 test("saved playgrounds: save, restore exactly, diff, pin and delete", async ({ page }) => {
   await page.goto("/");
-  await openLesson(page, /01 Approved/);
+  await openLesson(page, /1\.1 Approved/);
   await resetPlayground(page);
   const editor = page.getByRole("textbox", { name: "Your code editor" });
   await page.getByLabel("Project file").selectOption("index.mjs");
@@ -159,7 +159,7 @@ test("saved playgrounds: save, restore exactly, diff, pin and delete", async ({ 
 
 test("workshop update: check, typed confirmation, fast-forward and post-update hook", async ({ page }) => {
   await page.goto("/");
-  await openLesson(page, /03 Your first live preview/);
+  await openLesson(page, /2\.1 Your first live preview/);
   await expect(page.getByRole("article")).not.toContainText("Updated upstream");
   // The server fetched once at startup, so a banner announces the update.
   const banner = page.getByRole("region", { name: "Workshop update" });
@@ -183,7 +183,7 @@ test("workshop update: check, typed confirmation, fast-forward and post-update h
   await expect(page.getByLabel("Update status")).toContainText("Up to date");
   await page.reload();
   await expect(page.getByRole("region", { name: "Workshop update" })).toHaveCount(0);
-  await openLesson(page, /02 Python/);
-  await openLesson(page, /03 Your first live preview/);
+  await openLesson(page, /1\.2 Python/);
+  await openLesson(page, /2\.1 Your first live preview/);
   await expect(page.getByRole("article")).toContainText("Updated upstream: previews now explain ports.");
 });
