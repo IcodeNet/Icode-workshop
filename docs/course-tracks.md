@@ -1,8 +1,26 @@
-# Course tracks: schema and validation
+# Course tracks
 
 A course can offer the same lessons in several languages or stacks, called tracks. Concepts, theory and check questions are shared; each track has its own hands-on code and test runner. A course without a `tracks` key works exactly as before.
 
-The engine reads and validates the declaration and the track folders (`workshop validate`). Learners still see the shared step folders only; choosing a track and running a track's code are not part of the workbench.
+The engine serves a course with tracks through the API, the CLI and the MCP server: selection, per-track state, and every step operation in the active track. The workbench in the browser does not show a track chooser.
+
+## Data model
+
+| Concept | Meaning |
+|---|---|
+| Track | An entry of `course.json#tracks`: an id, a title, a runtime adapter and optional setup, doctor, inclusion and entitlement settings |
+| Step ID | Two digits, `00`–`99`, unique **within a track**. Two tracks can use the same ID for different steps, so each track holds up to 100 steps and a course can hold more than 100 steps in total |
+| Shared step | A step folder whose `problem/` and `solution/` serve every track |
+| Track hands-on | A step with a shared lesson and a `problem/` and `solution/` per track |
+| Track-own step | A step that exists in one track only, with its own lesson |
+| Selected track | The learner's current choice, stored in `.workshop/track.json`. The CLI, the MCP server and requests that name no track use it |
+| Active track | The track one request, command or tool call runs in: the track it names, otherwise the selected track |
+
+### Track context
+
+The engine resolves the active track once, at the edge (an HTTP request, a CLI command, an MCP tool call), and carries it through the whole operation with `AsyncLocalStorage` (`packages/core/tracks.mjs`: `runWithTrack`, `activeTrack`). Layout discovery, lab manifests, playground paths, saved playgrounds, progress and disposable test copies read it from there. An operation therefore keeps its track from start to finish: a test run, a hook or a playground replacement that is in flight when the learner switches track finishes in the track it started in.
+
+Long-lived things that outlive a request capture their track when they start: previews, watchers, registered processes, action runs and sidecars are keyed by track and step, never by step alone.
 
 ## Declaring tracks
 
@@ -66,6 +84,149 @@ tracks/
 
 For track hands-on and track-own steps, `runtime` defaults to the track's `runtime` and `testScript` to the track's `testScript`. A step's own `lab.json` overrides both.
 
+### Lessons and check questions
+
+The lesson (`README.md`, `FINISHED.md`) of a shared step or a step with track hands-on is one file, so its text and its check questions are the same in every track. A track can add `exercises/NN/tracks/T/README.md`, served as a "Track notes" lesson document after the lesson. Answers to the check questions of a shared lesson are stored once, at course level, so a question answered in one track is answered in every track. A track-own step keeps its answers with the track.
+
+## State on disk
+
+| Path | Scope |
+|---|---|
+| `.workshop/track.json` | The selected track: `{"selected": "dotnet"}` |
+| `.workshop/tracks/<track>/playgrounds/<step>/` | Playgrounds and their backups, per track |
+| `.workshop/tracks/<track>/saved-playgrounds/<step>/<savedId>/` | Saved playgrounds, per track |
+| `.workshop/tracks/<track>/progress.json` | Completed steps, per track |
+| `.workshop/tracks/<track>/runs/` | Disposable copies for problem and solution test runs |
+| `.workshop/preferences.json`, `.workshop/notifications.json`, `.workshop/update-backups/` | Shared by every track |
+| `.workshop/progress.json` | Answers to check questions of shared lessons |
+
+Switching track never copies, moves or deletes anything. Each track's playgrounds, saved playgrounds and progress stay where they are and are there again when the learner switches back. A course without tracks keeps `.workshop/playgrounds/`, `.workshop/saved-playgrounds/`, `.workshop/progress.json` and `.workshop/runs/`.
+
+A course update never touches `.workshop/`, so track state is protected in the same way as every other learner state.
+
+## Step IDs, progress and the 100-step limit
+
+Step IDs are two digits and are scoped to a track. Progress is stored per track, and completing step `05` in one track says nothing about step `05` in another. The 100-step limit (`00`–`99`) therefore applies to each track, not to the course: shared folders and track-own folders together give each track at most 100 IDs, while the course as a whole can hold more. `packages/web/tracks.runtime.test.mjs` builds a course with two tracks of 100 steps each (60 shared, 40 own per track, 140 steps in total) and checks that validation passes, that each track lists exactly its own 100 and that ID `99` is a different step in each track.
+
+## Selecting a track
+
+The selected track is stored in `.workshop/track.json` (`{"selected": "<id>"}`), written atomically and never through a symlink. `workshop track <id>` and `PUT /api/track` select one; each client can also name its track per request (see API), so two clients on two tracks work independently. A course with tracks and no selected track answers track-dependent requests with `TRACK_REQUIRED` until a track is chosen. Nothing is created in a track's state folder until the learner works in it.
+
+A step the active track does not provide is never served from another track: `GET /api/exercise` answers `STEP_NOT_IN_TRACK` with the tracks that have it, and the outline (`GET /api/exercises`) lists such steps in `notInTrack`.
+
+## Runtimes: doctor, install check and setup per track
+
+`workshop doctor` and `GET /api/doctor` check the active track only:
+
+- Node.js, npm and the course root dependencies, as for any course;
+- the track's `runtime` adapter and the adapters of the runtimes its steps use (`detect()`), so a TypeScript learner is never told to install .NET;
+- package roots that belong to the track: folders under another track (`exercises/NN/tracks/<other>/`, `tracks/<other>/`) are skipped;
+- the track's `doctor` script, when the caller asks for it (`workshop doctor`, `POST /api/doctor`). It runs as a process tree with a 120 s limit; its last 20,000 characters of output are reported. `GET /api/doctor` never runs a script.
+
+`workshop doctor --all-tracks` checks every track and is meant for authors and CI. `workshop setup` installs the course dependencies and then runs the active track's `setup` script.
+
+## Actions, sidecars and the cost banner
+
+Actions, indicators and sidecars are shared by default. Each accepts an optional `tracks` list that scopes it:
+
+```json
+{
+  "actions": [
+    { "id": "seed", "label": "Seed the index", "script": "seed" },
+    { "id": "aspire", "label": "Start Aspire dashboard", "script": "aspire", "tracks": ["dotnet"] }
+  ],
+  "indicators": [
+    { "path": ".workshop/azure-deployed.json", "message": "Azure resources are running and cost money.", "level": "danger" },
+    { "path": ".workshop/dotnet-deployed.json", "message": "The .NET container app is running.", "tracks": ["dotnet"] }
+  ],
+  "sidecars": {
+    "mock-api": { "script": "mock-api" },
+    "py-worker": { "script": "py-worker", "tracks": ["fastapi"] }
+  }
+}
+```
+
+- **Actions.** `GET /api/operations` lists shared actions and those scoped to the active track. Starting an action of another track is refused. An action receives `ICODE_TRACK=<id>`. One action runs at a time for the whole course, whatever the track; a run keeps going when the learner switches track.
+- **Sidecars.** Shared sidecars start with the workshop. A scoped sidecar runs while one of its tracks is the selected track: it starts when the learner selects that track and stops when they select a track outside its list. While a course action is running, that adjustment waits until the action ends. A scoped sidecar receives `ICODE_TRACK`.
+- **Cost banner.** A scoped indicator belongs to its tracks, but **it is checked in every track**: resources that cost money keep costing money after a switch, so the indicator never disappears because the learner changed track. Seen from another track, the message is prefixed with the owning track's title. Indicators keep failing closed.
+- **Hooks.** Playground hooks run in the active track and receive `ICODE_TRACK` and `track` in `ICODE_HOOK_CONTEXT`. A track's `lab.json` can override the playground hooks of its hands-on.
+- Tests, previews and seed scripts also receive `ICODE_TRACK`.
+
+## Diffs, hooks, touched files and tests
+
+Everything a step offers works inside the active track, on that track's problem, solution, playground and saved playgrounds: the Diff tab and diff deep links, touched files, per-file sync, playground hooks, saved playgrounds, backups, migration from the previous step (the previous step **of the track**), previews, in-browser apps and in-browser tests. Diff sides (`03.problem`, `03.playground`, `03.saved.<id>`) name steps of the active track.
+
+The sandbox origin serves a track's apps under `/t/<track>/app/<step>/<variant>/` (and `/t/<track>/export/…`, `/t/<track>/__icode/test-bundle/…`). The track segment is validated against the declared tracks before any path is built.
+
+## API
+
+Every route keeps its Host, Origin, `Sec-Fetch-Site` and session-token checks. A request names its track with the `x-icode-track` header or the `track` query parameter (the header and the parameter must agree when both are present); without either, the selected track applies. A track id is checked against the grammar and the declared tracks before use. Errors carry a `code`:
+
+| Code | Status | Meaning |
+|---|---|---|
+| `TRACK_REQUIRED` | 409 | The course has tracks, none is selected and the request names none |
+| `UNKNOWN_TRACK` | 400 | The id is malformed or not declared (also: a track named for a course without tracks) |
+| `TRACK_LOCKED` | 403 | The access policy refuses the track (see below) |
+| `STEP_NOT_IN_TRACK` | 404 | The step exists in the course, not in this track; the body lists `tracks` that have it |
+
+| Route | Method | Notes |
+|---|---|---|
+| `/api/tracks` | GET | `{tracks: [{id, title, description, runtime, steps, entitlement?}], selected, active}`; `tracks` is empty for a course without tracks |
+| `/api/track` | PUT | `{track}` selects a track. A mutation: it needs the session token like every other one. It only writes `.workshop/track.json` and adjusts scoped sidecars, so it is allowed while a test or an action runs |
+| `/api/exercises` | GET | The active track's steps. `course.track`, `course.notInTrack` (`[{id, title, tracks}]`) and, per module and exercise, `allSteps` (the outline including steps not in the track) are added for a course with tracks |
+| `/api/exercise` | GET | `track` and `handsOn` (`shared`, `track` or `own`) are added |
+| `/api/progress` | GET, PUT | Progress of the active track. `GET /api/progress?all=1` adds `tracks: {<id>: {completed, total}}` |
+| `/api/doctor` | GET, POST | See above |
+| `/api/operations`, `/api/indicators`, `/api/sidecars` | GET | Scoped as described above; entries carry `tracks` |
+| `/api/events` | GET | Server-sent events cannot send headers: a client passes `track` in the query |
+| `/api/content/app` | GET | `url` includes the `/t/<track>/` prefix |
+| `/api/content/config`, `/api/preferences`, `/api/notifications`, `/api/indicators`, `/api/health`, `/api/editors`, `/api/update` | | Do not depend on a track; they answer before one is chosen |
+
+All other routes are unchanged and act on the active track.
+
+## CLI
+
+```sh
+workshop tracks                       # list tracks, their steps and the selected one
+workshop track                        # print the selected track
+workshop track dotnet                 # select a track
+workshop test 03 --track fastapi      # any command can name its track
+workshop doctor [--track id | --all-tracks]
+workshop setup [--track id]
+workshop validate [--track id] [--run]
+workshop progress [--all-tracks]
+```
+
+Without `--track`, commands use the selected track and fail with a clear message when none is selected. `workshop start` serves every track.
+
+## MCP
+
+The MCP server follows the selected track: it reads `.workshop/track.json` for every call, so it sees a switch made in the browser or the CLI. Every tool that takes a step accepts an optional `track`.
+
+- `list_tracks`: the declared tracks, their step counts and the selected track.
+- `list_course`: includes `track`, `tracks` and `notInTrack`.
+- `read_progress`: progress of the active track plus `tracks: {<id>: {completed, total}}`.
+- Resources: `icode://course/track` (the selected track and the list of tracks) and `icode://course/progress` (per-track progress).
+
+Solutions stay hidden unless the server is started with `WORKSHOP_MCP_SOLUTIONS=1`, in every track.
+
+## Entitlements (extension point)
+
+The local engine has no accounts and grants every track. Two hooks exist for the platform:
+
+- `tracks[].entitlement` is carried, unchanged, in `/api/tracks`, `workshop tracks` and the MCP track list.
+- `setTrackAccessPolicy(policy)` (`packages/core/tracks.mjs`) installs a function `({root, track}) => true | string`. The engine calls it whenever it resolves the active track; a string is the reason for a refusal, reported as `TRACK_LOCKED`. The default policy allows every track.
+
+Progress is already shaped for per-track sync: `GET /api/progress?all=1` returns each track's completed steps.
+
+## Security notes
+
+- A track id reaches the filesystem only after it matches the id grammar **and** is one of the ids declared in `course.json`. `../x`, `a/b`, `a\b`, `.`, encoded separators, upper case, empty and over-long values are refused with `UNKNOWN_TRACK`, in the header, the query, the request body, the sandbox URL, the CLI flag, MCP arguments and `.workshop/track.json`.
+- Track folders go through `assertSafePath`: a symlinked track folder or state folder is refused.
+- `PUT /api/track` is a mutation: cross-origin requests, cross-site requests and browser requests without the session token are refused. `GET /api/tracks` is read-only.
+- A request for a step of another track never falls back to a different track's files: the step resolves in the active track or the request fails.
+- Track titles and descriptions come from the course author and are rendered as text everywhere.
+
 ## Validation
 
 `workshop validate` checks a course with tracks before anything else:
@@ -78,4 +239,4 @@ For track hands-on and track-own steps, `runtime` defaults to the track's `runti
 - per track and step: `problem/` and `solution/` both exist, both hold the entry file and the same test files, and every file the editor lists is text of at most 100,000 bytes (symlinks are refused);
 - tracks with no steps, and steps no track provides.
 
-`workshop validate --track <id>` limits the per-step checks to one track. `workshop validate --json` prints `{ valid, errors?, tracks, ... }` with each track's steps (`shared`, `track` or `own`), excluded steps and gaps. Tracks need the native layout (`exercises/NN`).
+`workshop validate --track <id>` limits the per-step checks to one track. `workshop validate --run` is the acceptance run: in disposable copies, each step's starter tests must fail and its solution tests must pass, in every track (or the one named). `workshop validate --json` prints `{ valid, errors?, tracks, ... }` with each track's steps (`shared`, `track` or `own`), excluded steps and gaps. Tracks need the native layout (`exercises/NN`).
