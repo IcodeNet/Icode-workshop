@@ -23,7 +23,7 @@ async function start(page, ui = {}) {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.getByRole("button", { name: /1\.1 Approved/ }).first().click();
-  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
 }
 const logo = (page) => page.locator(".brand .hippo-logo");
 // Every beat of the logo (a shine or a blink), recorded from the DOM.
@@ -48,7 +48,7 @@ async function wait(page, ms) {
 }
 
 test.afterEach(async ({ page }) => {
-  if (page.url().startsWith("http://127.0.0.1:5173")) await putPreferences(page, { theme: "dark", motion: "system", logoAnimation: true }).catch(() => {});
+  if (page.url().startsWith("http://127.0.0.1:5173")) await putPreferences(page, { theme: "dark", motion: "system", logoAnimation: true, layout: {} }).catch(() => {});
 });
 
 test("the logo shines or blinks every 6–10 s and blinks on hover, but never during a test run or with a dialog open", async ({ page }) => {
