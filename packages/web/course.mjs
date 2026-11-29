@@ -5,9 +5,15 @@ import { readFile, mkdir, writeFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { listExercises, validateId } from "../core/index.mjs";
 import { assertSafePath } from "./files.mjs";
+import { courseTracks, trackMatrix } from "../core/tracks.mjs";
 
 export async function courseConfig(root) {
-  const ids = await listExercises(root);
+  // Validates course.json#tracks (throws on an invalid declaration). With
+  // tracks, modules may name every step of the course, track-own steps too,
+  // and a course may have no shared exercises/ folder at all.
+  const tracked = courseTracks(root).length > 0;
+  const ids = tracked ? await listExercises(root).catch((error) => (error.code === "ENOENT" ? [] : Promise.reject(error))) : await listExercises(root);
+  const universe = tracked ? trackMatrix(root).ids : ids;
   let course;
   try {
     course = JSON.parse(await readFile(join(root, "course.json"), "utf8"));
@@ -88,17 +94,21 @@ export async function courseConfig(root) {
     }
     for (const id of module.steps) {
       validateId(id);
-      if (!ids.includes(id) || seen.has(id))
+      if (!universe.includes(id) || seen.has(id))
         throw new Error("Unknown or duplicate course step: " + id);
       seen.add(id);
     }
   }
-  if (seen.size !== ids.length)
+  if (seen.size !== universe.length)
     throw new Error("Every exercise must belong to a course module");
   // Operations and content settings (served validated by
   // /api/content/*) are not part of the course outline.
-  const { actions, indicators, sidecars, hooks, savedPlaygrounds, diff, backups, buildOutput, pages, notifications, notificationsFeed, forms, support, community, repository, instructor, product, appType, ...rest } = course;
-  return { ...rest, ids: [...seen] };
+  const { actions, indicators, sidecars, hooks, savedPlaygrounds, diff, backups, buildOutput, pages, notifications, notificationsFeed, forms, support, community, repository, instructor, product, appType, tracks, ...rest } = course;
+  if (universe === ids) return { ...rest, ids: [...seen] };
+  // The outline lists the steps the engine serves.
+  const served = (group) => ({ ...group, steps: group.steps.filter((id) => ids.includes(id)) });
+  rest.modules = rest.modules.map((module) => ({ ...served(module), ...(module.exercises ? { exercises: module.exercises.map(served) } : {}) }));
+  return { ...rest, ids: [...seen].filter((id) => ids.includes(id)) };
 }
 export function validateMedia(media) {
   if (media === undefined) return undefined;

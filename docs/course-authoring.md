@@ -50,6 +50,8 @@ Media is optional. The video element uses native playback controls; captions nee
 
 Use `runtime: "python"` with `entry: "main.py"` for pytest. Tests are part of the learning project and can be edited; this is practice feedback, not tamper-resistant grading. Third-party runtimes must be installed and explicitly loaded by the host; naming a runtime in a manifest does not install it.
 
+`course.json#tracks` declares tracks: the same lessons with hands-on code per language or stack, each with its own runtime and test runner. See [Course tracks](course-tracks.md) for the schema, the folder rules and what `workshop validate` checks.
+
 ## Validate and run
 
 From the engine checkout:
