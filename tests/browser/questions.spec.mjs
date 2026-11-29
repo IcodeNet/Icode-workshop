@@ -57,13 +57,19 @@ test("multiple choice: choose, check, explanation, try again, persisted; summary
   await expect(q).not.toContainText("Why");
   await group.getByRole("radio", { name: /Include it/ }).check();
   await check.click();
+  // A first wrong answer only says so: no correct option, no explanation, until a second wrong answer or Show answer.
+  await expect(q.locator(".cq-verdict")).toHaveText("Not quite, try again.");
+  await expect(q.locator("[aria-live=polite]")).toHaveText("Not quite, try again.");
+  await expect(q.locator(".cq-choice.cq-correct")).toHaveCount(0);
+  await expect(q.locator(".cq-explanation")).toHaveCount(0);
+  await expect(q.getByRole("button", { name: "Try again" })).toBeFocused();
+  await q.getByRole("button", { name: "Show answer" }).click();
   await expect(q.locator(".cq-verdict")).toHaveText("Not quite. The correct answer is B.");
   await expect(q.locator("[aria-live=polite]")).toHaveText("Not quite. The correct answer is B.");
   await expect(q.locator(".cq-choice.cq-correct")).toContainText("Exclude it");
   await expect(q.locator(".cq-choice.cq-correct")).toContainText("Correct answer");
   await expect(q.locator(".cq-choice.cq-incorrect")).toContainText("Your answer");
   await expect(q.locator(".cq-explanation")).toContainText("Failing closed keeps the boundary testable");
-  await expect(q.getByRole("button", { name: "Try again" })).toBeFocused();
   await expect(page.locator(".cq-summary")).toHaveText(/Check questions: 1\/3 checked\s*1 to review again/);
   const review = page.getByRole("navigation", { name: "Questions to review again" });
   await expect(review.getByRole("button")).toHaveCount(1);
@@ -202,6 +208,7 @@ test("hostile question blocks: no script runs before or after checking; a YAML b
   expect(await page.content()).not.toContain("HOSTILE-EXPLANATION");
   await q.getByRole("radio", { name: /second option/ }).check();
   await q.getByRole("button", { name: "Check" }).click();
+  await q.getByRole("button", { name: "Show answer" }).click();
   await expect(q.locator(".cq-explanation")).toContainText("HOSTILE-EXPLANATION");
   await expect(q.locator("script, img, svg, iframe, style")).toHaveCount(0);
   expect(await q.evaluate((el) => [...el.querySelectorAll("*")].flatMap((n) => [...n.attributes].map((a) => a.name)).filter((a) => a.startsWith("on") || a === "style"))).toEqual([]);
@@ -220,6 +227,7 @@ test("contrast in every theme: dark (default), light and high-contrast pass axe 
   const q = question(page, "no status field");
   await q.getByRole("radio", { name: /Include it/ }).check();
   await q.getByRole("button", { name: "Check" }).click();
+  await q.getByRole("button", { name: "Show answer" }).click();
   await expect(q.locator(".cq-explanation")).toBeVisible();
   const free = question(page, "What do they prove");
   await free.getByRole("textbox", { name: "Your answer" }).fill("Contrast check attempt.");
@@ -229,5 +237,24 @@ test("contrast in every theme: dark (default), light and high-contrast pass axe 
     await page.evaluate((t) => (t ? document.documentElement.setAttribute("data-theme", t) : document.documentElement.removeAttribute("data-theme")), theme);
     await axe(page, ".lesson-panel .check-question");
   }
+  expect(problems).toEqual([]);
+});
+
+test("multiple choice: a second wrong answer reveals the answer and explanation", async ({ page }) => {
+  const problems = guard(page);
+  await page.goto("/");
+  await openStep(page, /1\.2 Python approved documents/);
+  const q = question(page, "no status field");
+  if (await q.getByRole("button", { name: "Try again" }).isVisible()) await q.getByRole("button", { name: "Try again" }).click();
+  await q.getByRole("radio", { name: /Include it/ }).check();
+  await q.getByRole("button", { name: "Check" }).click();
+  await expect(q.locator(".cq-verdict")).toHaveText("Not quite, try again.");
+  await q.getByRole("button", { name: "Try again" }).click();
+  await q.getByRole("radio", { name: /Raise an error/ }).check();
+  await q.getByRole("button", { name: "Check" }).click();
+  await expect(q.locator(".cq-verdict")).toHaveText("Not quite. The correct answer is B.");
+  await expect(q.locator(".cq-choice.cq-correct")).toContainText("Exclude it");
+  await expect(q.locator(".cq-explanation")).toBeVisible();
+  await expect(q.getByRole("button", { name: "Show answer" })).toHaveCount(0);
   expect(problems).toEqual([]);
 });

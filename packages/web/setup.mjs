@@ -313,3 +313,13 @@ export async function setupCourse(root, { emit } = {}) {
   if (!resultDoctor.ok) throw new Error(JSON.stringify(resultDoctor));
   return resultDoctor;
 }
+
+/**
+ * One plain line for a doctor report, for `workshop setup` and `workshop doctor` (the JSON stays behind `--json`):
+ * "Ready: 12 steps, every check passed. Run npm start." or "Not ready: npm: <message>; …".
+ */
+export function reportSummary(report) {
+  if (report?.ok) return `Ready: ${report.steps} ${report.steps === 1 ? "step" : "steps"}, every check passed. Run npm start.`;
+  const failing = (report?.checks ?? []).filter((c) => !c.ok).map((c) => (c.message ? `${c.name}: ${c.message}` : c.name));
+  return "Not ready: " + (failing.length ? failing.join("; ") : "the checks could not run") + ". Run with --json for the full report.";
+}
