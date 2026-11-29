@@ -235,6 +235,8 @@ function App() {
   // The More actions menu closes on Escape and on a click outside it.
   useEffect(() => {
     if (!menuOpen) return;
+    // While the menu is open the bar scrolls with the column (styles.css): start at the top so the menu is in view.
+    if (workRef.current) workRef.current.scrollTop = 0;
     const close = (event) => !event.target.closest?.(".menu-host") && setMenuOpen(false);
     const escape = (event) => event.key === "Escape" && setMenuOpen(false);
     document.addEventListener("pointerdown", close);
