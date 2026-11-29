@@ -80,6 +80,18 @@ test.describe("phone, 375×812", () => {
     await expectNoSidewaysScroll(page);
   });
 
+  test("the skip links open their tab", async ({ page }) => {
+    await start(page);
+    await openStep(page, /^1\.2 Python/, "Python approved documents");
+    await page.getByRole("link", { name: "Skip to your code" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(tab(page, "Your code")).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("link", { name: "Skip to lesson" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(tab(page, "Lesson")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#pane-lesson .lesson-panel")).toBeFocused();
+  });
+
   test("each pane keeps its scroll position when the tabs switch", async ({ page }) => {
     await start(page);
     await openStep(page, /^6\.1 Pane layout/, "Pane layout");

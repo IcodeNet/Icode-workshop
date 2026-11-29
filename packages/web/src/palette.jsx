@@ -162,8 +162,8 @@ export function CommandPalette({ items, onClose }) {
         <div ref={list} id={ids + "-list"} className="palette-list" role="listbox" aria-label="Results">
           {groups.map((group) => (
             <div key={group.id} className="palette-group" role="group" aria-labelledby={ids + "-group-" + group.id}>
-              <div id={ids + "-group-" + group.id} className="palette-group-label" aria-hidden="true">
-                {group.label}
+              <div className="palette-group-label" aria-hidden="true">
+                <span id={ids + "-group-" + group.id}>{group.label}</span>
                 {group.total > group.rows.length && <span className="palette-group-count"> · {group.rows.length} of {group.total}</span>}
               </div>
               {group.rows.map(({ item, ranges }) => {
@@ -194,9 +194,6 @@ export function CommandPalette({ items, onClose }) {
           ))}
         </div>
         {!results.length && <p className="palette-empty">No results for “{query}”.</p>}
-        {groups.some((g) => g.total > g.rows.length) && (
-          <p className="palette-more">Type to search all {groups.reduce((n, g) => n + (g.id === "recent" ? 0 : g.total), 0)} items. Each section shows its first {SECTION_CAP}.</p>
-        )}
         <p id={ids + "-hint"} className="palette-footer">
           <span className="visually-hidden">Type &gt; for commands, # for lessons or @ for files.</span>
           <span>
@@ -209,6 +206,9 @@ export function CommandPalette({ items, onClose }) {
           <span>
             <kbd>Esc</kbd> close
           </span>
+          {groups.some((g) => g.total > g.rows.length) && (
+            <span className="palette-more">Type to search all {groups.reduce((n, g) => n + (g.id === "recent" ? 0 : g.total), 0)}</span>
+          )}
         </p>
         <p className="visually-hidden" aria-live="polite">
           {results.length} {results.length === 1 ? "result" : "results"}

@@ -1247,7 +1247,9 @@ function App() {
   // Skip links: open the pane if it is collapsed, then move focus into it.
   const skipTo = (pane) => {
     const name = pane === "lesson" ? "lesson" : "workbench";
-    if (panes.view[name] || panes.maximised && panes.maximised !== name) panes.setCollapsed(name, false);
+    // On a narrow screen the skip link opens its tab.
+    if (tabbed) showNarrowTab(pane === "lesson" ? "lesson" : "code");
+    else if (panes.view[name] || panes.maximised && panes.maximised !== name) panes.setCollapsed(name, false);
     if (pane === "code" && tab !== "playground") setTab("playground");
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {

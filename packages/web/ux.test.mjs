@@ -384,3 +384,15 @@ test("palette sections: with an empty query, Recent first, then each section cap
   const typed = groupResults(results, []);
   assert.deepEqual(typed.map((g) => g.rows.length), [70, 230]);
 });
+
+test("wording: the Saved panel says your code, never playground", async () => {
+  const source = await readFile(new URL("./src/workspace.jsx", import.meta.url), "utf8");
+  const start = source.indexOf("export function SavedPanel");
+  const panel = source.slice(start, source.indexOf("\nexport function", start + 1));
+  // Learner-facing text: string literals (not API paths) and JSX text.
+  const strings = [...panel.matchAll(/"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`/g)].map((m) => m[1] ?? m[2] ?? m[3]).filter((s) => !s.startsWith("/"));
+  const jsxText = [...panel.matchAll(/>([^<>{}]*[A-Za-z][^<>{}]*)</g)].map((m) => m[1]);
+  const words = [...strings, ...jsxText].filter((s) => /playground/i.test(s));
+  assert.deepEqual(words, []);
+  assert.ok(start >= 0 && panel.includes("Save your code"));
+});

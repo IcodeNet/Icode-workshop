@@ -2031,7 +2031,7 @@ html, body { height: 100%; }
 .learning-layout[data-tab] > .pane { min-height: 0; }
 /* The tab bar names the pane: its own bar and the collapse controls step aside. */
 .learning-layout[data-tab] > .pane > .pane-bar, .learning-layout[data-tab] .output-head .pane-controls { display: none; }
-.palette-more { margin: 0; padding: var(--space-2) var(--space-4); border-top: var(--border-width) solid var(--line); font-size: var(--text-sm); color: var(--soft); }
+.palette-more { margin-left: auto; }
 .palette-group-count { font-weight: var(--weight-regular); text-transform: none; letter-spacing: 0; }
 /* On a short screen the page scrolls as a whole: the tab bar stays at the top. */
 @media (max-height: 480px) {
