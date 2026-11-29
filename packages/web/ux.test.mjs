@@ -345,3 +345,10 @@ test("code highlighting: every Shiki token colour meets WCAG AA on every code ba
   assert.equal(/--shiki-light:#E36209/i.test(html), false);
   assert.match(html, /--shiki-light:#626a73/i, "github-light comment grey is darkened");
 });
+
+test("tourDone is a boolean preference, false until the tour is finished or skipped", () => {
+  assert.equal(DEFAULT_UI.tourDone, false);
+  assert.deepEqual(validatePreferences({ tourDone: true }, { partial: true }), { tourDone: true });
+  for (const bad of ["yes", 1, null]) assert.throws(() => validatePreferences({ tourDone: bad }, { partial: true }), /tourDone/);
+  assert.ok(COMMANDS.some((c) => c.id === "tour.start" && c.label === "Start the tour"));
+});

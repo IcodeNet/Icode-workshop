@@ -34,6 +34,8 @@ function writeMirror(ui) {
 export function usePreferences() {
   const [ui, setUi] = useState(readMirror);
   const [savePlaygrounds, setSavePlaygrounds] = useState(null);
+  // True once the server copy has been read (or could not be).
+  const [loaded, setLoaded] = useState(false);
   const [status, setStatus] = useState("saved"); // saved | pending | retrying | error
   const [error, setError] = useState("");
   const pending = useRef({});
@@ -49,7 +51,8 @@ export function usePreferences() {
         writeMirror(merged);
         setSavePlaygrounds(data.savePlaygrounds);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoaded(true));
     return () => clearTimeout(timer.current);
   }, []);
   useEffect(() => {
@@ -119,7 +122,7 @@ export function usePreferences() {
     },
     [flush],
   );
-  return { ui, update, status, error, savePlaygrounds, setSavePlaygrounds: updateSavePlaygrounds };
+  return { ui, update, loaded, status, error, savePlaygrounds, setSavePlaygrounds: updateSavePlaygrounds };
 }
 
 // ---------- theme ----------

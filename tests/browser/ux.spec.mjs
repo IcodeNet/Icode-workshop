@@ -226,8 +226,11 @@ test("shortcuts dialog, g-sequences, typing guard, Diff '?' and remapping with c
   for (const name of ["General", "Navigation", "Editor", "Diff (in the Diff tab)", "Dialogs and lists", "Video (browser player, when focused)"])
     await expect(dialog.getByRole("region", { name, exact: true })).toBeVisible();
   expect(await brokenIdRefs(page)).toEqual([]);
+  // Close and "Start the tour" are the only focusable controls: focus stays trapped.
   await page.keyboard.press("Tab");
-  await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused(); // only focusable: trapped
+  await expect(dialog.getByRole("button", { name: "Start the tour" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await page.keyboard.press("g");

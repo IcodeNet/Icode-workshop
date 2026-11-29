@@ -14,6 +14,9 @@ export default defineConfig({
       : {},
     baseURL: "http://127.0.0.1:5173",
     viewport: { width: 1440, height: 1100 },
+    // The guided tour has run in this browser: specs see the plain workbench.
+    // tour.spec.mjs starts from an empty browser instead.
+    storageState: "tests/browser/storage-state.json",
   },
   webServer: [
     {
