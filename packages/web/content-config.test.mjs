@@ -3,7 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { contentConfig, appInfo, parseRepository, fillForm, validateApp, validateCloudEditor, imageRef, httpsUrl } from "./content-config.mjs";
-import { labConfig } from "./runtime.mjs";
+import { labConfig, validateTask } from "./runtime.mjs";
+import { taskLine, unimplemented } from "./src/ux/task.js";
 import { courseConfig } from "./course.mjs";
 import { nativeCourse, appsCourse } from "./test-support/workspace-course.mjs";
 import { APPS_SETTINGS_KEY as SETTINGS } from "../core/apps-layout.mjs";
@@ -154,4 +155,26 @@ test("validators refuse hostile values", () => {
   assert.equal(imageRef(".git/x.png"), undefined);
   assert.equal(imageRef("x.html"), undefined);
   assert.equal(httpsUrl("https://u:p@x.test"), undefined);
+});
+
+test("lab.json#task: an optional one-line task for the What to do strip", async () => {
+  const root = await nativeCourse({
+    files: {
+      "exercises/01/lab.json": { schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "First", task: "  Implement `approvedOnly`, then run the tests.  " },
+      "exercises/02/lab.json": { schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "Second" },
+    },
+  });
+  assert.equal((await labConfig(root, "01")).task, "Implement `approvedOnly`, then run the tests.");
+  assert.equal((await labConfig(root, "02")).task, undefined);
+  for (const bad of ["", "   ", "two\nlines", "x".repeat(201), 42, ["a"]])
+    assert.throws(() => validateTask(bad), /task must be one line/);
+});
+
+test("the task line names the starter's unimplemented functions, or falls back to the entry file", () => {
+  const problem = 'export function a() { throw new Error("Not implemented: parseVersion"); }\nthrow new Error("Not implemented: atLeast");\nthrow new Error("Not implemented: parseVersion");\nthrow new Error("Not implemented: summary");';
+  assert.deepEqual(unimplemented(problem), ["parseVersion", "atLeast", "summary"]);
+  assert.equal(taskLine({ entry: "index.ts", problem }).text, "Implement parseVersion, atLeast and summary in index.ts, then run the tests.");
+  assert.equal(taskLine({ entry: "index.ts", problem: 'throw new Error("Not implemented: one")' }).text, "Implement one in index.ts, then run the tests.");
+  assert.equal(taskLine({ entry: "main.py", problem: "def f():\n    return None\n" }).text, "Make the tests pass in main.py.");
+  assert.equal(taskLine({ entry: "index.ts", problem, task: "Write the readiness check." }).text, "Write the readiness check.");
 });

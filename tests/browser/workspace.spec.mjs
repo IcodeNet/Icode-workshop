@@ -1,7 +1,7 @@
 // In the browser: hooks, touched files, rich diffs (deep links,
 // shortcuts, sync), saved playgrounds and the workshop update.
 import { test, expect } from "@playwright/test";
-import { expectEditor, fillEditor } from "./editor.mjs";
+import { expectEditor, fillEditor, moreAction, moreControl } from "./editor.mjs";
 import { readFile } from "node:fs/promises";
 
 const problem01 = await readFile("examples/exercises/01/problem/index.mjs", "utf8");
@@ -13,8 +13,8 @@ async function openLesson(page, name) {
 }
 async function resetPlayground(page) {
   page.once("dialog", (d) => d.accept());
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
-  await page.getByRole("button", { name: "Reset playground", exact: true }).click();
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
+  await (await moreAction(page, "Reset your code to the starter")).click();
   await expect(page.getByRole("status").first()).toContainText("Reset completed");
 }
 
@@ -35,13 +35,13 @@ test("hooks report structured output; touched files track the step and reset sin
   await expect(indexRow).toContainText("not started");
   await expect(touched).toContainText("approved.test.mjs");
   await touched.getByRole("button", { name: "index.mjs", exact: true }).click();
-  const editor = page.getByRole("textbox", { name: "Playground code editor" });
+  const editor = page.getByRole("textbox", { name: "Your code editor" });
   await expectEditor(page).toBe(problem01);
   await fillEditor(page, "export const approvedOnly = () => [] // mine\n");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(indexRow).toContainText("edited");
   page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "Reset index.mjs to problem" }).click();
+  await page.getByRole("button", { name: "Reset index.mjs to the starter" }).click();
   await expectEditor(page).toBe(problem01);
   await expect(indexRow).toContainText("not started");
   expect(errors).toEqual([]);
@@ -51,7 +51,7 @@ test("rich diff: deep links, lesson links, keyboard shortcuts, whitespace and sy
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/?diff=01.problem..01.solution&view=unified&file=index.mjs");
-  await expect(page.getByRole("tab", { name: "Diff", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Compare", exact: true })).toHaveAttribute("aria-selected", "true");
   const file = page.getByRole("region", { name: "Diff of index.mjs" });
   await expect(file).toContainText("modified");
   await expect(file.locator("table.diff-table.unified")).toBeVisible();
@@ -73,39 +73,40 @@ test("rich diff: deep links, lesson links, keyboard shortcuts, whitespace and sy
   await expect(page.locator(".diff-file.focused")).toHaveCount(1);
   await page.keyboard.press("n");
   await expect(page.locator('[data-hunk][aria-current="true"]')).toHaveCount(1);
-  await page.getByLabel("Diff from version").focus();
+  await expect(page.getByLabel("Compare left version")).toBeEnabled();
+  await page.getByLabel("Compare left version").focus();
   await page.keyboard.press("u");
   await expect(file.locator("table.diff-table.split")).toBeVisible();
 
   // Shortcut links: 01..02 is the step's solution against the next step's problem.
   await page.goto("/?diff=01..02");
-  await expect(page.getByLabel("Diff from version")).toHaveValue("solution");
-  await expect(page.getByLabel("Diff to lesson")).toHaveValue("02");
-  await expect(page.getByLabel("Diff to version")).toHaveValue("problem");
+  await expect(page.getByLabel("Compare left version")).toHaveValue("solution");
+  await expect(page.getByLabel("Compare right step")).toHaveValue("02");
+  await expect(page.getByLabel("Compare right version")).toHaveValue("problem");
 
   // Lesson diff link (DiffLink).
   await page.goto("/");
   await openLesson(page, /01 Approved/);
   await page.getByRole("article").getByRole("link", { name: "the step diff" }).click();
-  await expect(page.getByLabel("Diff from version")).toHaveValue("problem");
-  await expect(page.getByLabel("Diff to version")).toHaveValue("solution");
+  await expect(page.getByLabel("Compare left version")).toHaveValue("problem");
+  await expect(page.getByLabel("Compare right version")).toHaveValue("solution");
 
   // Sync one file from the solution into the playground.
-  await page.getByLabel("Diff from version").selectOption("playground");
+  await page.getByLabel("Compare left version").selectOption("playground");
   const pgFile = page.getByRole("region", { name: "Diff of index.mjs" });
   await expect(pgFile).toBeVisible();
   page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "Use 01.solution version of index.mjs in playground" }).click();
+  await page.getByRole("button", { name: "Use Solution version of index.mjs in your code" }).click();
   await expect(page.getByRole("region", { name: "Diff of index.mjs" })).toHaveCount(0);
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await page.getByLabel("Project file").selectOption("index.mjs");
   await expectEditor(page).toBe(solution01);
   await expect(
     page.getByRole("list", { name: "Files for this step" }).getByRole("listitem").filter({ hasText: "index.mjs" }).first(),
   ).toContainText("matches solution");
   await page.screenshot({ path: "docs/screenshots/workshop-touched-files.png", fullPage: true });
-  await page.getByRole("tab", { name: "Diff", exact: true }).click();
-  await page.getByLabel("Diff from version").selectOption("problem");
+  await page.getByRole("tab", { name: "Compare", exact: true }).click();
+  await page.getByLabel("Compare left version").selectOption("problem");
   await expect(page.getByRole("region", { name: "Diff of index.mjs" })).toBeVisible();
   await page.screenshot({ path: "docs/screenshots/workshop-diff.png", fullPage: true });
   expect(errors).toEqual([]);
@@ -115,7 +116,7 @@ test("saved playgrounds: save, restore exactly, diff, pin and delete", async ({ 
   await page.goto("/");
   await openLesson(page, /01 Approved/);
   await resetPlayground(page);
-  const editor = page.getByRole("textbox", { name: "Playground code editor" });
+  const editor = page.getByRole("textbox", { name: "Your code editor" });
   await page.getByLabel("Project file").selectOption("index.mjs");
   await fillEditor(page, "export const approvedOnly = (d) => d // attempt one\n");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -125,14 +126,14 @@ test("saved playgrounds: save, restore exactly, diff, pin and delete", async ({ 
   const table = page.getByRole("table", { name: "Saved playgrounds" });
   await expect(table.getByRole("row").filter({ hasText: "attempt one" })).toContainText("manual");
 
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await fillEditor(page, "export const approvedOnly = () => 'broken'\n");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("tab", { name: "Saved", exact: true }).click();
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Restore saved playground attempt one" }).click();
   await expect(page.getByLabel("Saved playground status")).toContainText("Restored.");
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await page.getByLabel("Project file").selectOption("index.mjs");
   await expectEditor(page).toBe("export const approvedOnly = (d) => d // attempt one\n");
 
@@ -140,7 +141,7 @@ test("saved playgrounds: save, restore exactly, diff, pin and delete", async ({ 
   await page.getByRole("tab", { name: "Saved", exact: true }).click();
   const restoreRow = table.getByRole("row").filter({ hasText: "restore" }).first();
   await restoreRow.getByRole("button", { name: /^Diff saved playground/ }).click();
-  await expect(page.getByLabel("Diff from version")).toHaveValue(/^saved\./);
+  await expect(page.getByLabel("Compare left version")).toHaveValue(/^saved\./);
   await expect(page.getByRole("region", { name: "Diff of index.mjs" })).toContainText("'broken'");
 
   await page.getByRole("tab", { name: "Saved", exact: true }).click();

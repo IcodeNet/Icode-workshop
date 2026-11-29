@@ -102,7 +102,7 @@ Sides are parsed strictly. `validateId`, the variant allowlist and the `savedId`
 
 ### UI
 
-- The Diff tab has from/to pickers (lesson and variant), side-by-side or unified view, an "ignore whitespace" toggle, context lines (3, 10 or the full file), and a per-file accordion with +/− counts. Paired lines get word-level highlights.
+- The Compare tab reads as one sentence, "Compare [Your code] with [Solution]", with a picker for each side (Your code, Starter, Solution or a saved version) and "Other steps" for a step other than the open one. One line says what the colours mean ("Red lines are only in Starter. Green lines are only in Solution."), and each file's table names both sides with their file ("Starter · index.ts", "Solution · index.ts"). It also has side-by-side or unified view, an "ignore whitespace" toggle, context lines (3, 10 or the full file), and a per-file accordion with +/− counts. Paired lines get word-level highlights.
 - Large, binary, deferred and too-large files show placeholders. "Load diff" fetches a deferred file.
 - **Not gated**: diffs need no login or entitlement.
 

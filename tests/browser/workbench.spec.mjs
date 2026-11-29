@@ -1,0 +1,255 @@
+// A workbench that explains itself, at 1366×768: steps open on Your code, the
+// code starts in the top half, every control says what it does, Compare names
+// both sides, the "What to do" strip names the task and the next action, and
+// reset and replace actions ask first, name unsaved edits and keep a backup.
+import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { expectEditor, fillEditor, moreAction } from "./editor.mjs";
+
+const THEMES = ["dark", "light", "high-contrast"];
+test.use({ viewport: { width: 1366, height: 768 } });
+
+async function openStep(page, label) {
+  await page.getByRole("button", { name: label }).first().click();
+  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+}
+async function putPreferences(page, ui) {
+  await page.evaluate(async (ui) => {
+    const { token } = await (await fetch("/api/session")).json();
+    for (let i = 0; i < 20; i++) {
+      const r = await fetch("/api/preferences", { method: "PUT", headers: { "content-type": "application/json", "x-icode-session": token }, body: JSON.stringify({ ui }) });
+      if (r.ok) return;
+      await new Promise((res) => setTimeout(res, 250));
+    }
+    throw new Error("could not store preferences");
+  }, ui);
+}
+test.afterEach(async ({ page }) => {
+  if (page.url().startsWith("http://127.0.0.1:5173")) await putPreferences(page, { theme: "dark" }).catch(() => {});
+});
+const workbench = (page) => page.locator("#pane-workbench");
+const strip = (page) => page.getByRole("region", { name: "What to do" });
+
+/** Every visible button and field in the workbench: name, description, tooltip on hover and focus. */
+async function checkTips(page, where) {
+  const controls = await workbench(page).locator("button:visible, select:visible, summary:visible, input:visible").all();
+  expect(controls.length, where + ": controls").toBeGreaterThan(3);
+  for (const control of controls) {
+    const { name, description } = await control.evaluate((el) => {
+      const text = (ids) => (ids || "").split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim();
+      const labels = el.labels ? [...el.labels].map((l) => l.textContent).join(" ") : "";
+      return { name: (el.getAttribute("aria-label") || text(el.getAttribute("aria-labelledby")) || el.textContent || labels).trim(), description: text(el.getAttribute("aria-describedby")) };
+    });
+    expect(name, where + ": accessible name").toBeTruthy();
+    expect(description, where + ": tooltip of " + name).toBeTruthy();
+    expect(description, where + ": tooltip of " + name + " says more than the label").not.toBe(name);
+  }
+  // Hover and keyboard focus show the same words as the description.
+  const sample = workbench(page).locator(':is(button, select, summary, input)[data-tip]:visible:not([disabled])');
+  for (const control of (await sample.all()).slice(0, 12)) {
+    const id = await control.getAttribute("data-tip");
+    const words = await page.locator("#" + CSS_escape(id)).textContent();
+    // A scroll hides the tooltip: bring the control into view first.
+    await control.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(100);
+    await control.hover();
+    await expect(page.locator(".tip-layer"), where + ": hover tooltip").toHaveText(words);
+    await page.mouse.move(2, 2);
+    await control.focus();
+    await expect(page.locator(".tip-layer"), where + ": focus tooltip").toHaveText(words);
+    await control.blur();
+    await expect(page.locator(".tip-layer")).toHaveCount(0);
+  }
+}
+const CSS_escape = (id) => id.replace(/([^a-zA-Z0-9_-])/g, "\\$1");
+
+test("a step opens on Your code with the code in the top half, and each view says what it is", async ({ page }) => {
+  await page.goto("/");
+  await openStep(page, /01 Approved/);
+  const yours = page.getByRole("tab", { name: "Your code", exact: true });
+  await expect(yours).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tablist", { name: "Code view" }).getByRole("tab")).toHaveText(["Your code", "Starter", "Solution", "Compare"]);
+  const editor = page.getByRole("textbox", { name: "Your code editor" });
+  await expect(editor).toBeVisible();
+  const pane = await workbench(page).boundingBox();
+  const code = await editor.boundingBox();
+  expect(code.y - pane.y, "code starts in the top half of the workbench").toBeLessThan(pane.height / 2);
+  const line = page.locator(".tab-description");
+  await expect(line).toContainText("Your code: where you write and run");
+  await page.getByRole("tab", { name: "Starter", exact: true }).click();
+  await expect(line).toContainText("Starter: what you began with, read-only");
+  await page.getByRole("tab", { name: "Solution", exact: true }).click();
+  await expect(line).toContainText("Solution: a reference answer, read-only");
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
+  await page.screenshot({ path: "docs/screenshots/workbench-your-code-1366.png" });
+  // The tests panel explains itself before the first run.
+  await page.getByRole("tablist", { name: "Output panels" }).getByRole("tab", { name: "Test results" }).click();
+  await expect(page.locator("pre.notice")).toHaveText("No run yet — Run tests to see which checks fail.");
+});
+
+test("every workbench control has an accessible name and a tooltip on hover and focus", async ({ page }) => {
+  test.setTimeout(90000);
+  await page.goto("/");
+  await openStep(page, /01 Approved/);
+  await checkTips(page, "Your code");
+  // Escape hides a tooltip.
+  const starter = page.getByRole("tab", { name: "Starter", exact: true });
+  await starter.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(100);
+  await starter.focus();
+  await expect(page.locator(".tip-layer")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".tip-layer")).toHaveCount(0);
+  await (await moreAction(page, "Reset your code to the starter")).hover();
+  await expect(page.locator(".tip-layer")).toContainText("Destructive");
+  await page.screenshot({ path: "docs/screenshots/workbench-more-actions-1366.png" });
+  await checkTips(page, "Your code with More actions open");
+  await page.keyboard.press("Escape");
+  for (const tab of ["Starter", "Solution", "Compare"]) {
+    await page.getByRole("tab", { name: tab, exact: true }).click();
+    if (tab === "Compare") await expect(page.getByLabel("Diff summary")).toBeVisible();
+    await checkTips(page, tab);
+  }
+  // Destructive actions say so.
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
+  for (const name of ["Delete", "Reset this file to the starter", "Reset your code to the starter", "Start from your previous step's code"]) {
+    const button = await moreAction(page, name);
+    expect(await button.evaluate((el) => document.getElementById(el.getAttribute("data-tip")).textContent), name).toMatch(/Destructive/);
+  }
+});
+
+test("Compare names both sides by source and file, and the picker chooses the two versions", async ({ page }) => {
+  await page.goto("/");
+  await openStep(page, /01 Approved/);
+  await page.getByRole("tab", { name: "Compare", exact: true }).click();
+  const left = page.getByLabel("Compare left version");
+  const right = page.getByLabel("Compare right version");
+  await expect(left.locator("option:checked")).toHaveText("Your code");
+  await expect(right.locator("option:checked")).toHaveText("Solution");
+  await expect(page.locator(".diff-explain")).toHaveText("Red lines are only in Your code. Green lines are only in Solution. Unchanged lines are in both.");
+  await left.selectOption("problem");
+  const head = page.getByRole("region", { name: "Diff of index.mjs" }).locator(".diff-side-head");
+  await expect(head.locator("th")).toHaveText(["Starter · index.mjs", "Solution · index.mjs"]);
+  await expect(page.locator(".diff-explain")).toContainText("only in Starter");
+  await page.screenshot({ path: "docs/screenshots/workbench-compare-1366.png" });
+  await page.getByRole("button", { name: "Swap sides", exact: true }).click();
+  await expect(head.locator("th")).toHaveText(["Solution · index.mjs", "Starter · index.mjs"]);
+  await right.selectOption("playground");
+  await expect(head.locator("th")).toHaveText(["Solution · index.mjs", "Your code · index.mjs"]);
+  await page.getByRole("button", { name: "Unified", exact: true }).click();
+  await expect(head).toContainText("Solution · index.mjs");
+  await expect(head).toContainText("Your code · index.mjs");
+  // Another step's code is named with its step.
+  await page.getByText("Other steps", { exact: true }).click();
+  await page.getByLabel("Compare right step").selectOption("02");
+  await expect(page.locator(".diff-explain")).toContainText("Step 02 · Your code");
+});
+
+test("the What to do strip names the task, shows the test state and makes Run tests the primary action", async ({ page }) => {
+  test.setTimeout(60000);
+  await page.goto("/");
+  await openStep(page, /01 Approved/);
+  // lab.json#task.
+  await expect(strip(page).locator(".task-line")).toHaveText("Make approvedOnly in index.mjs return approved documents only, then run the tests.");
+  await expect(strip(page)).toContainText("No run yet");
+  // The whole task is on screen at 1366×768 (up to two lines), and is the line's tooltip.
+  const line = strip(page).locator(".task-line");
+  expect(await line.evaluate((n) => n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1), "task line not cut off").toBe(true);
+  await line.hover();
+  await expect(page.locator(".tip-layer")).toHaveText(/^Make approvedOnly in index\.mjs return approved documents only, then run the tests\./);
+  const run = strip(page).getByRole("button", { name: "Run tests", exact: true });
+  await expect(run).toHaveClass(/primary/);
+  await expect(page.getByRole("button", { name: "Run tests", exact: true })).toHaveCount(1);
+  await run.click();
+  await expect(strip(page)).toContainText("✗ Tests fail");
+  const failures = strip(page).getByRole("button", { name: "See what failed", exact: true });
+  await expect(failures).toHaveClass(/primary/);
+  await expect(run).not.toHaveClass(/primary/);
+  await failures.click();
+  await expect(page.getByRole("tablist", { name: "Output panels" }).getByRole("tab", { name: "Test results" })).toHaveAttribute("aria-selected", "true");
+  // Editing makes Run tests the next action again.
+  await fillEditor(page, 'export const approvedOnly = (documents) => documents.filter((d) => d.approved)');
+  await expect(strip(page)).toContainText("edited since the last run");
+  await expect(run).toHaveClass(/primary/);
+  // Without a task, the strip asks for passing tests in the entry file.
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: /05 An export app/ }).first().click();
+  await expect(strip(page).locator(".task-line")).toHaveText("Make the tests pass in index.mjs.");
+});
+
+test("reset, previous-step and replace actions ask first, name unsaved edits and keep a backup", async ({ page }) => {
+  await page.goto("/");
+  await openStep(page, /01 Approved/);
+  await fillEditor(page, 'export const approvedOnly = () => "mine"');
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const dialogs = [];
+  const all = [];
+  const answer = (accept) => page.once("dialog", (d) => (dialogs.push(d.message()), all.push(d.message()), accept ? d.accept() : d.dismiss()));
+  // Both "Reset your code to the starter" buttons run the same reset: one request, one confirmation.
+  const resets = [];
+  page.on("request", (r) => ["/api/reset", "/api/replace-workspace"].includes(new URL(r.url()).pathname) && resets.push(new URL(r.url()).pathname));
+  await page.getByRole("tab", { name: "Starter", exact: true }).click();
+  answer(false);
+  await page.getByRole("button", { name: "Reset your code to the starter", exact: true }).click();
+  const fromStarter = dialogs.pop();
+  expect(fromStarter).toMatch(/^Reset your code to the starter\? .*backup/);
+  expect(fromStarter).not.toMatch(/unsaved/);
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
+  await expectEditor(page).toBe('export const approvedOnly = () => "mine"');
+  // The menu version warns about unsaved edits, and dismissing keeps them.
+  await fillEditor(page, 'export const approvedOnly = () => "unsaved"');
+  answer(false);
+  await (await moreAction(page, "Reset your code to the starter")).click();
+  const fromMenu = dialogs.pop();
+  expect(fromMenu).toMatch(/^Reset your code to the starter\? .*backup/);
+  expect(fromMenu).toMatch(/You have unsaved edits in index\.mjs\. They are lost\./);
+  await expectEditor(page).toBe('export const approvedOnly = () => "unsaved"');
+  // The Starter view's button gives the same warning, then resets through the same request.
+  await page.getByRole("tab", { name: "Starter", exact: true }).click();
+  answer(true);
+  await page.getByRole("button", { name: "Reset your code to the starter", exact: true }).click();
+  expect(dialogs.pop()).toBe(fromMenu);
+  await expect(page.getByRole("tab", { name: "Your code", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expectEditor(page).toMatch(/TODO: filter to approved documents/);
+  await expect(page.getByRole("status").first()).toContainText("Backup:");
+  expect(resets).toEqual(["/api/reset"]);
+  // Replace your code with the solution asks first, in the same words as its button.
+  await page.getByRole("tab", { name: "Solution", exact: true }).click();
+  answer(false);
+  await page.getByRole("button", { name: "Replace your code with the solution", exact: true }).click();
+  expect(dialogs.pop()).toMatch(/^Replace your code with the solution\? Your current files are backed up first\.$/);
+  // Bring your code from the previous step asks first (step 02 follows 01).
+  await openStep(page, /02 /);
+  answer(false);
+  await (await moreAction(page, "Bring your code from the previous step")).click();
+  expect(dialogs.pop()).toMatch(/^Bring your code from the previous step\?/);
+  answer(false);
+  await (await moreAction(page, "Start from your previous step's code")).click();
+  expect(dialogs.pop()).toMatch(/^Start from your previous step's code\?/);
+  expect(all.length).toBe(6);
+  for (const message of all) expect(message).not.toMatch(/playground|problem|Migrate/);
+  expect(resets).toEqual(["/api/reset"]);
+});
+
+for (const theme of THEMES)
+  test(`axe: the workbench passes in the ${theme} theme, with the menu, a tooltip and Compare open`, async ({ page }) => {
+    await page.goto("/");
+    await putPreferences(page, { theme });
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await openStep(page, /01 Approved/);
+    const axe = async (label) => {
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+      const results = await new AxeBuilder({ page }).include("#pane-workbench").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).options({ iframes: false }).analyze();
+      expect(results.violations.map((v) => v.id + ": " + v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")), label).toEqual([]);
+    };
+    await axe("Your code");
+    await page.getByRole("button", { name: "More actions", exact: true }).click();
+    await page.getByRole("group", { name: "More actions" }).getByRole("button", { name: "New file", exact: true }).hover();
+    await expect(page.locator(".tip-layer")).toBeVisible();
+    await axe("More actions and a tooltip");
+    await page.keyboard.press("Escape");
+    await page.getByRole("tab", { name: "Compare", exact: true }).click();
+    await expect(page.getByLabel("Diff summary")).toBeVisible();
+    await axe("Compare");
+  });
