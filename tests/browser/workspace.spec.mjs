@@ -28,7 +28,7 @@ test("hooks report structured output; touched files track the step and reset sin
   await expect(status).toContainText("Hook post-set-playground (npm run playground:post): passed");
   await expect(status).toContainText("post-set hook reset 01 restart=false");
   await expect(status.locator(".ansi-fg-magenta").first()).toHaveText("post-set hook");
-  await expect(status).toContainText("Previous playground saved");
+  await expect(status).toContainText("Your previous code is in the Saved tab");
 
   const touched = page.getByRole("list", { name: "Files for this step" });
   const indexRow = touched.getByRole("listitem").filter({ hasText: "index.mjs" }).first();

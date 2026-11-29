@@ -22,19 +22,19 @@ export const COMMANDS = [
   { id: "nav.incomplete", label: "Go to next incomplete step", group: "Navigation", keys: ["g i"] },
   { id: "nav.finish", label: "Go to the finish page", group: "Navigation", keys: ["g f"] },
   { id: "nav.guide", label: "Open the guide", group: "Navigation", keys: [] },
-  { id: "view.diff", label: "Open the diff (playground → solution)", group: "Navigation", keys: ["g d"] },
-  { id: "view.playground", label: "Show the playground editor", group: "Navigation", keys: [] },
-  { id: "view.problem", label: "Show the problem files", group: "Navigation", keys: [] },
-  { id: "view.solution", label: "Show the solution files", group: "Navigation", keys: [] },
+  { id: "view.diff", label: "Compare your code with the solution", group: "Navigation", keys: ["g d"] },
+  { id: "view.playground", label: "Show your code", group: "Navigation", keys: [] },
+  { id: "view.problem", label: "Show the starter code", group: "Navigation", keys: [] },
+  { id: "view.solution", label: "Show the solution code", group: "Navigation", keys: [] },
   // Editor and workspace
   { id: "file.save", label: "Save the current file", group: "Editor", keys: ["mod+s"] },
   { id: "tests.run", label: "Run tests", group: "Editor", keys: ["mod+enter"] },
-  { id: "file.new", label: "New file in the playground", group: "Editor", keys: [] },
+  { id: "file.new", label: "New file in your code", group: "Editor", keys: [] },
   { id: "file.delete", label: "Delete the current file", group: "Editor", keys: [] },
-  { id: "playground.reset", label: "Reset playground to this step's problem", group: "Editor", keys: ["s p"] },
-  { id: "playground.solution", label: "Use the solution in the playground", group: "Editor", keys: [] },
-  { id: "playground.previous", label: "Copy the previous step's playground", group: "Editor", keys: [] },
-  { id: "playground.migrate", label: "Migrate edits from the previous step", group: "Editor", keys: [] },
+  { id: "playground.reset", label: "Reset your code to the starter", group: "Editor", keys: ["s p"] },
+  { id: "playground.solution", label: "Replace your code with the solution", group: "Editor", keys: [] },
+  { id: "playground.previous", label: "Start from your previous step's code", group: "Editor", keys: [] },
+  { id: "playground.migrate", label: "Bring your edits from the previous step", group: "Editor", keys: [] },
   { id: "lesson.complete", label: "Mark this step complete or incomplete", group: "Editor", keys: [] },
   // Layout
   { id: "pane.steps", label: "Collapse or expand the steps pane", group: "Layout", keys: ["mod+b"] },
@@ -52,31 +52,76 @@ export const COMMANDS = [
   { id: "panel.tests", label: "Show test results", group: "Panels", keys: [] },
   { id: "panel.actions", label: "Show course actions", group: "Panels", keys: [] },
   { id: "panel.processes", label: "Show processes", group: "Panels", keys: [] },
-  { id: "panel.saved", label: "Show saved playgrounds", group: "Panels", keys: [] },
+  { id: "panel.saved", label: "Show saved copies", group: "Panels", keys: [] },
   { id: "panel.update", label: "Show workshop update", group: "Panels", keys: [] },
   { id: "panel.tools", label: "Show tools", group: "Panels", keys: [] },
   { id: "panel.tutor", label: "Show the tutor", group: "Panels", keys: [] },
 ];
 export const COMMAND_IDS = COMMANDS.map((c) => c.id);
 
-/** Shown in the dialog; owned by the diff view and the browser's video player. */
+/**
+ * Keys owned by a component rather than the registry. The shortcuts dialog
+ * lists every one of them, so this list and the components must agree.
+ */
 export const FIXED_SHORTCUTS = [
   {
-    group: "Diff (in the Diff tab)",
+    group: "Moving around",
+    items: [
+      ["Tab", "first stops on a step: Skip to lesson, Skip to your code"],
+      ["F6 / Shift F6", "next / previous pane (steps, lesson, workbench, output)"],
+      ["← / →", "previous / next tab in a tab row"],
+      ["Home / End", "first / last tab"],
+    ],
+  },
+  {
+    group: "Steps list",
+    items: [
+      ["↑ / ↓", "previous / next step or module"],
+      ["Home / End", "first / last item"],
+      ["← / →", "collapse / expand a module"],
+    ],
+  },
+  {
+    group: "Splitters (when focused)",
+    items: [
+      ["← / → or ↑ / ↓", "resize; hold Shift for larger steps"],
+      ["Home / End", "smallest / largest size"],
+      ["Enter", "collapse or expand the pane"],
+    ],
+  },
+  {
+    group: "Code editor",
+    items: [
+      ["Tab / Shift Tab", "indent / outdent"],
+      ["Esc, then Tab", "leave the editor"],
+      ["Ctrl/⌘ F", "find in the file"],
+      ["Ctrl/⌘ Z / Ctrl/⌘ Shift Z", "undo / redo"],
+    ],
+  },
+  {
+    group: "Compare (in the Compare tab)",
     items: [
       ["j / k", "next / previous file"],
       ["n / p", "next / previous change"],
       ["u", "split or unified view"],
       ["w", "ignore whitespace"],
       ["o", "open or close all files"],
-      ["c", "copy a link to this diff"],
-      ["?", "diff shortcuts"],
+      ["c", "copy a link to this comparison"],
+      ["?", "Compare shortcuts"],
+    ],
+  },
+  {
+    group: "Guided tour",
+    items: [
+      ["Enter", "next stop"],
+      ["Shift Enter", "previous stop"],
+      ["Esc", "skip the tour"],
     ],
   },
   {
     group: "Dialogs and lists",
     items: [
-      ["Escape", "close the dialog"],
+      ["Esc", "close the dialog"],
       ["↑ / ↓", "move through results"],
       ["Enter", "run the selected result"],
       ["Tab", "move between controls (stays inside the dialog)"],
@@ -88,7 +133,7 @@ export const FIXED_SHORTCUTS = [
       ["Space", "play or pause"],
       ["← / →", "seek"],
       ["↑ / ↓", "volume"],
-      ["f", "fullscreen (browser dependent)"],
+      ["f", "full screen (depends on the browser)"],
     ],
   },
 ];
@@ -100,7 +145,16 @@ const NAMED = new Set([
 ]);
 // One printable, non-space character other than "+" (the separator).
 const PRINTABLE = /^[\x21-\x2a\x2c-\x7e]$/;
-const RESERVED = new Set(["w", "t", "n", "q", "l", "r", "tab"]);
+// Keys the browser or the operating system keeps for itself: a page cannot
+// take them, or taking them breaks something the learner relies on (closing
+// a tab, reloading, history, the address bar, hiding or minimising a window).
+// Ctrl and Cmd count as "mod" here.
+export const RESERVED = [
+  "mod+w", "mod+t", "mod+n", "mod+q", "mod+l", "mod+r", "mod+h", "mod+m", "mod+tab",
+  "mod+shift+w", "mod+shift+t", "mod+shift+n", "mod+shift+q", "mod+shift+r", "mod+shift+tab", "mod+shift+delete",
+  "alt+arrowleft", "alt+arrowright", "alt+home", "alt+f4",
+  "f1", "f3", "f5", "f7", "f11", "f12",
+];
 
 function validKey(key) {
   return NAMED.has(key) || PRINTABLE.test(key);
@@ -140,8 +194,9 @@ export function normalizeBinding(text) {
 }
 
 export function isReserved(text) {
-  const b = parseBinding(text);
-  return Boolean(b && b.type === "chord" && (b.mod || b.ctrl) && !b.alt && RESERVED.has(b.key));
+  const normal = normalizeBinding(text);
+  if (!normal) return false;
+  return RESERVED.includes(normal.replace(/^ctrl\+/, "mod+"));
 }
 
 /** Effective bindings per command: overrides replace the defaults ("" disables). */

@@ -180,7 +180,7 @@ test("palette commands cannot skip a confirmation (window.confirm and the server
   const mutations = [];
   page.on("request", (r) => r.method() !== "GET" && mutations.push(new URL(r.url()).pathname));
   // Reset and "use solution" ask first; declining sends nothing.
-  for (const [query, label] of [[">reset playground", "Reset playground to this step's problem"], [">use the solution", "Use the solution in the playground"]]) {
+  for (const [query, label] of [[">reset your code", "Reset your code to the starter"], [">replace your code", "Replace your code with the solution"]]) {
     const asked = new Promise((resolve) => page.once("dialog", (d) => resolve(d.message()) || d.dismiss()));
     await runFromPalette(page, query, label);
     expect(await asked).toMatch(/^(Reset your code to the starter|Replace your code with the solution)\?/);
@@ -223,7 +223,7 @@ test("shortcuts dialog, g-sequences, typing guard, Diff '?' and remapping with c
   await expect(dialog).toContainText("Open command palette");
   await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
   // Every section is a named region (ids without spaces), no broken references.
-  for (const name of ["General", "Navigation", "Editor", "Diff (in the Diff tab)", "Dialogs and lists", "Video (browser player, when focused)"])
+  for (const name of ["General", "Navigation", "Editor", "Moving around", "Code editor", "Compare (in the Compare tab)", "Guided tour", "Dialogs and lists", "Video (browser player, when focused)"])
     await expect(dialog.getByRole("region", { name, exact: true })).toBeVisible();
   expect(await brokenIdRefs(page)).toEqual([]);
   // Close and "Start the tour" are the only focusable controls: focus stays trapped.
@@ -252,7 +252,7 @@ test("shortcuts dialog, g-sequences, typing guard, Diff '?' and remapping with c
   await expectEditor(page).toMatch(/g n\?$/);
   // Ctrl+S saves from inside the editor.
   await page.keyboard.press("Control+s");
-  await expect(page.getByText("Saved to the exercise-specific local playground file.")).toBeVisible();
+  await expect(page.getByText(/^Saved \S+ in your course folder\.$/)).toBeVisible();
   await editor.fill(original);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();

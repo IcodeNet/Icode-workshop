@@ -319,7 +319,7 @@ test("setup check is quiet when installed and shows the exact install command ot
   ).toMatchObject({ ok: true, status: "installed" });
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Choose a lab" }),
+    page.getByRole("heading", { name: "Choose a step" }),
   ).toBeVisible();
   await expect(page.getByRole("region", { name: "Setup check" })).toHaveCount(
     0,
