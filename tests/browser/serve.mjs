@@ -328,6 +328,10 @@ for (const variant of ["problem", "solution"]) {
   await writeFile(join(root, "exercises", "06", variant, "index.mjs"), "export const value = 1;\n");
 }
 await writeFile(join(root, "course.json"), JSON.stringify(course));
+// Every module starts open in the specs, so any step row can be clicked. navigation.spec clears this to test the
+// learner's defaults (only the current module open) and puts it back.
+await mkdir(join(root, ".workshop"), { recursive: true });
+await writeFile(join(root, ".workshop", "preferences.json"), JSON.stringify({ ui: { modules: Object.fromEntries(course.modules.map((m) => [m.id, true])) } }));
 await writeFile(
   join(root, "package.json"),
   JSON.stringify({

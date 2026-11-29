@@ -3,6 +3,29 @@
 // use, axe, hostile blocks and no answer before an attempt.
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { readFile, rename, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// Each test starts with no saved answers: answers are kept by the server in
+// the fixture course's .workshop/progress.json (and mirrored in the browser,
+// which is fresh for every test), so a repeated test would otherwise find
+// the answers an earlier run saved. Completed steps are left as they are.
+const courseRoot = () => readFile(process.env.ICODE_BROWSER_ROOT_FILE || join(tmpdir(), "icode-browser-root.txt"), "utf8");
+test.beforeEach(async () => {
+  const file = join((await courseRoot()).trim(), ".workshop", "progress.json");
+  let progress;
+  try {
+    progress = JSON.parse(await readFile(file, "utf8"));
+  } catch (e) {
+    if (e.code === "ENOENT") return;
+    throw e;
+  }
+  if (!progress.questions || !Object.keys(progress.questions).length) return;
+  const temp = file + ".reset.tmp";
+  await writeFile(temp, JSON.stringify({ ...progress, questions: {} }));
+  await rename(temp, file);
+});
 
 const API = "http://127.0.0.1:4317/api";
 const SECRETS = /fail closed|Failing closed|server-side filter is|authoritative status source|HOSTILE-EXPLANATION/i;

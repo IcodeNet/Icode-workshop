@@ -28,13 +28,23 @@ async function openStep(page, label) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await page.evaluate(() => {
-    localStorage.removeItem("icode:collapsed-modules");
-    localStorage.removeItem("icode:step-state");
-  });
+  await page.evaluate(() => localStorage.removeItem("icode:step-state"));
   await putPreferences(page, { theme: "dark", layout: {} });
+  await openAllModules(page);
   await page.reload();
 });
+// Module choices live in the course preferences, shared by every spec: each test starts and ends with every module open.
+async function openAllModules(page) {
+  const ids = await page.locator(".step-list [data-module]").evaluateAll((list) => [...new Set(list.map((n) => n.dataset.module))]);
+  await putPreferences(page, { modules: Object.fromEntries(ids.map((id) => [id, true])) });
+}
+test.afterEach(async ({ page }) => {
+  if (page.url().startsWith("http://127.0.0.1:5173")) await openAllModules(page).catch(() => {});
+});
+async function modulePrefs(page) {
+  return page.evaluate(async () => (await (await fetch("/api/preferences")).json()).ui.modules);
+}
+const toggles = (page) => steps(page).locator(".module-toggle");
 
 test("the step header stays in view while the lesson scrolls, and counts steps within the module", async ({ page }) => {
   await openStep(page, /^1\.2 Python/);
@@ -109,6 +119,8 @@ test("the sidebar lists each step once in compact rows, in modules that collapse
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(nav.getByRole("button", { name: /^2\.1 Your first live preview/ })).toBeHidden();
+  const moduleId = (await toggle.getAttribute("aria-controls")).replace("module-steps-", "");
+  await expect.poll(async () => (await modulePrefs(page))[moduleId]).toBe(false);
   await page.reload();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await toggle.click();
@@ -222,8 +234,10 @@ test("learners see step numbers within each module; folder ids with gaps stay in
   // The course outline on the home page.
   await page.getByRole("navigation", { name: "Course pages" }).getByRole("button", { name: "Course home" }).click();
   const outline = page.getByRole("region", { name: "Course outline" });
-  await expect(outline.getByRole("button", { name: /Pane layout/ })).toHaveText("6.1 · Pane layout");
-  await expect(outline).not.toContainText("40 ·");
+  const row = outline.getByRole("button", { name: /^6\.1 · Pane layout/ });
+  await expect(row.locator(".number")).toHaveText("6.1");
+  await expect(row.locator(".step-title")).toHaveText("Pane layout");
+  await expect(outline.locator(".exercise .number")).not.toContainText(["40"]);
   // Folder ids stay the key for saved state.
   expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("icode:step-state") || "{}")))).toContain("40");
 });
@@ -273,3 +287,82 @@ for (const theme of THEMES)
     const results = await new AxeBuilder({ page }).include(".sidebar").include(".step-heading").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(results.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
   });
+
+test("modules start closed except the one holding the current step, which opens and stays in view", async ({ page }) => {
+  await putPreferences(page, { modules: {} });
+  await page.reload();
+  // With no choices, every module is closed until a step is open.
+  for (const t of await toggles(page).all()) await expect(t).toHaveAttribute("aria-expanded", "false");
+  await page.locator(".sidebar-bar").getByRole("button", { name: "Next incomplete step" }).click();
+  await expect(header(page).getByRole("heading", { level: 1 })).toHaveText("Approved documents only");
+  const nav = steps(page);
+  await expect(nav.getByRole("button", { name: /01 · Trusted retrieval/ })).toHaveAttribute("aria-expanded", "true");
+  for (const name of [/02 · Application workbench/, /03 · Hostile content/, /Learner layout/])
+    await expect(nav.getByRole("button", { name })).toHaveAttribute("aria-expanded", "false");
+  await expect(nav.locator('[aria-current="step"]')).toBeInViewport();
+  // A module toggle is a disclosure button with a chevron.
+  const toggle = nav.getByRole("button", { name: /02 · Application workbench/ });
+  await expect(toggle).toHaveAttribute("aria-controls", /module-steps-/);
+  await expect(toggle.locator("svg.icon")).toHaveCount(1);
+});
+
+test("module choices persist in the course preferences across reloads", async ({ page }) => {
+  await openStep(page, /^1\.1 Approved/);
+  await putPreferences(page, { modules: {} });
+  await page.reload();
+  const toggle = steps(page).getByRole("button", { name: /03 · Hostile content/ });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(async () => (await modulePrefs(page))[(await toggle.getAttribute("aria-controls")).replace("module-steps-", "")]).toBe(true);
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(steps(page).getByRole("button", { name: /^3\.1 Hostile content/ })).toBeVisible();
+});
+
+test("module toggles work from the keyboard: Enter and Space flip them", async ({ page }) => {
+  const toggle = steps(page).getByRole("button", { name: /02 · Application workbench/ });
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(toggle).toBeFocused();
+});
+
+test("Expand all and Collapse all sit in the sidebar header and on the course home outline", async ({ page }) => {
+  const bar = page.locator(".sidebar-bar");
+  const collapse = bar.getByRole("button", { name: "Collapse all modules" });
+  await collapse.hover();
+  await expect(page.locator(".tip-layer, [role=tooltip]").filter({ hasText: "Collapse all modules" }).first()).toBeVisible();
+  await collapse.click();
+  for (const t of await toggles(page).all()) await expect(t).toHaveAttribute("aria-expanded", "false");
+  await bar.getByRole("button", { name: "Expand all modules" }).click();
+  for (const t of await toggles(page).all()) await expect(t).toHaveAttribute("aria-expanded", "true");
+  // The course home outline uses the same rows and the same pair of buttons.
+  await page.getByRole("navigation", { name: "Course pages" }).getByRole("button", { name: "Course home" }).click();
+  const outline = page.getByRole("region", { name: "Course outline" });
+  const list = outline.getByRole("navigation", { name: "Outline", exact: true });
+  await outline.getByRole("button", { name: "Collapse all modules" }).click();
+  for (const t of await list.locator(".module-toggle").all()) await expect(t).toHaveAttribute("aria-expanded", "false");
+  await outline.getByRole("button", { name: "Expand all modules" }).click();
+  const row = list.getByRole("button", { name: /^1\.1 · Approved/ });
+  await expect(row).toBeVisible();
+  // Step links are rows, not chips: no background at rest, a token background on hover and a visible focus ring.
+  expect(await row.evaluate((n) => getComputedStyle(n).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+  await list.getByRole("button", { name: /01 · Trusted retrieval/ }).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(row).toBeFocused();
+  expect(await row.evaluate((n) => getComputedStyle(n).outlineStyle)).not.toBe("none");
+  await expect(row.locator(".step-mark")).toHaveCount(1);
+  await page.screenshot({ path: "docs/screenshots/course-home-outline-1366.png" });
+  // Keyboard: Left closes the outline module, Right opens it again.
+  await row.focus();
+  await page.keyboard.press("ArrowLeft");
+  const outlineToggle = list.getByRole("button", { name: /01 · Trusted retrieval/ });
+  await expect(outlineToggle).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(outlineToggle).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("ArrowRight");
+  await expect(outlineToggle).toHaveAttribute("aria-expanded", "true");
+});

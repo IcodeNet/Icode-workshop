@@ -620,7 +620,7 @@ textarea {
     animation: none;
   }
 }
-.course-module h3 {
+.course-module .module-head {
   font-size: var(--text-sm);
   color: var(--muted);
   margin: var(--space-5) 0 var(--space-2);
@@ -642,7 +642,7 @@ textarea {
     font-size: var(--text-lg);
   }
 }
-.exercise-group h4 {
+.exercise-group .group-head {
   margin: var(--space-3) 0 var(--space-2) var(--space-2);
   font-size: var(--text-sm);
   color: var(--soft);
@@ -1021,7 +1021,13 @@ textarea {
 .course-page { margin-bottom: var(--space-4); }
 .course-meta .subtitle { font-size: var(--text-body); }
 .course-meta .instructor img, .course-meta .product-logo { height: 32px; vertical-align: middle; border-radius: 50%; margin-right: var(--space-2); }
-.course-outline ol { padding-left: var(--space-4); }
+/* The course home outline uses the sidebar's rows: module disclosures, step marks and the current step. */
+.course-outline .outline-head { display: flex; align-items: center; gap: var(--space-2); max-width: 640px; }
+.course-outline .outline-head h2 { flex: 1 1 auto; }
+.course-outline .outline-actions { display: inline-flex; gap: var(--space-1); }
+.app .course-outline .outline-actions .icon-button { width: var(--control-h-compact); height: var(--control-h-compact); }
+.course-outline .step-list { margin: 0 0 var(--space-4); max-width: 640px; }
+.course-outline .number-sep { flex: none; margin-left: calc(-1 * var(--space-2)); color: var(--soft); white-space: pre; }
 .exercise-complete { border: 1px solid var(--success); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); margin-top: var(--space-4); }
 .notifications { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); }
 .notification { display: flex; justify-content: space-between; gap: var(--space-3); align-items: flex-start; border: 1px solid var(--info); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); background: var(--info-tint); }
@@ -1809,6 +1815,15 @@ html, body { height: 100%; }
 .output-head > .tabs { flex: 1 1 auto; min-width: 0; }
 .output-collapsed > :not(.output-head) { display: none !important; }
 .output-maximised .notice { height: var(--output-h); }
+/* Failing tests: one expandable row each (name, then expected and received), above the raw output. */
+.app .failing-tests { list-style: none; margin: 0; padding: 0 var(--space-3) var(--space-2); display: grid; gap: var(--space-1); }
+.app .failing-tests details { border: var(--border-width) solid var(--hairline); border-radius: var(--radius-sm); background: var(--raised); }
+.app .failing-tests summary { cursor: pointer; padding: var(--space-1) var(--space-2); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink); overflow-wrap: anywhere; }
+.app .failing-message { margin: 0; padding: 0 var(--space-2) var(--space-1); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--soft); }
+.app .failing-values { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-2); margin: 0; padding: 0 var(--space-2) var(--space-2); font-size: var(--text-sm); line-height: var(--leading-sm); }
+.app .failing-values dt { color: var(--soft); font-weight: var(--weight-bold); }
+.app .failing-values dd { margin: 0; min-width: 0; }
+.app .failing-values pre { margin: 0; overflow-x: auto; font: var(--text-sm)/var(--leading-sm) var(--font-mono); color: var(--ink); }
 /* Narrow screens: the lesson and the workbench stack, each scrolling on its
    own; the steps pane opens over the content. */
 .app .shell .sidebar.pane-overlay {
@@ -1888,6 +1903,28 @@ html, body { height: 100%; }
 }
 .app .task-status { flex: none; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--soft); }
 .app .task-strip button { flex: none; white-space: nowrap; }
+/* The strip and the toolbar form one bar pinned to the top of the workbench
+   column; the code view and the output scroll under it. The workbench box
+   below continues the bar's border. */
+.app .workbench-bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--raised);
+  border: var(--border-width) solid var(--hairline);
+  border-bottom: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  min-width: 0;
+}
+/* On a narrow or zoomed screen the bar wraps instead of overflowing: the task line takes its own row, and the
+   status and buttons wrap after it. */
+.app .workbench-bar .task-strip { flex-wrap: wrap; }
+.app .workbench-bar .task-line { flex-basis: 12em; }
+.app .workbench-bar .workbench-toolbar .tabs { flex-wrap: wrap; }
+.app .workbench-bar .toolbar-actions { flex-wrap: wrap; }
+/* A control scrolled into view (focus, find) stops below the pinned bar, never under it. */
+.app .workspace-column :is(.workbench, .output-panel) summary { scroll-margin-top: calc(var(--workbench-bar-h, 0px) + var(--space-2)); }
+.app .workbench-bar + .workbench { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
 .app .workbench-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -1917,6 +1954,8 @@ html, body { height: 100%; }
   border-radius: var(--radius-sm);
   box-shadow: var(--elevation-2);
 }
+/* While the More menu is open the bar scrolls with the column, so every menu item can be scrolled to. */
+.app .workbench-bar:has(.workbench-menu) { position: relative; }
 .app .workbench-menu button { justify-content: flex-start; text-align: left; }
 .app .workbench-menu hr { width: 100%; margin: var(--space-1) 0; border: 0; border-top: var(--border-width) solid var(--line); }
 .app .workbench-menu label.field { justify-content: space-between; font-size: var(--text-sm); }
@@ -1944,7 +1983,7 @@ html, body { height: 100%; }
 .step-list-actions { display: inline-flex; gap: var(--space-1); }
 .app .step-list-actions .icon-button { width: var(--control-h-compact); height: var(--control-h-compact); }
 .app .sidebar .course-pages { margin: 0 0 var(--space-2); }
-.app .course-module h3 { margin: var(--space-2) 0 var(--space-0); font-size: var(--text-ui); }
+.app .course-module .module-head { margin: var(--space-2) 0 var(--space-0); font-size: var(--text-ui); }
 .app .module-toggle {
   display: flex; align-items: center; gap: var(--space-1); width: 100%;
   min-height: var(--control-h-compact); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
@@ -1953,16 +1992,16 @@ html, body { height: 100%; }
 }
 .module-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .module-progress { flex: none; font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; }
-.app .exercise-group h4 { margin: var(--space-1) 0 var(--space-0) var(--space-6); font-size: var(--text-sm); font-weight: var(--weight-regular); color: var(--soft); }
-.app .sidebar .exercise {
+.app .exercise-group .group-head { margin: var(--space-1) 0 var(--space-0) var(--space-6); font-size: var(--text-sm); font-weight: var(--weight-regular); color: var(--soft); }
+.app :is(.sidebar, .course-outline) .exercise {
   gap: var(--space-2); min-height: var(--control-h-compact); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
   font-size: var(--text-ui); line-height: var(--leading-ui); border-radius: var(--radius-md);
 }
-.app .sidebar .exercise .number { flex: none; min-width: var(--space-5); font-size: var(--text-ui); font-variant-numeric: tabular-nums; }
+.app :is(.sidebar, .course-outline) .exercise .number { flex: none; min-width: var(--space-5); font-size: var(--text-ui); font-variant-numeric: tabular-nums; }
 /* Step titles wrap to two lines at most; the rest is clipped with an ellipsis. */
 .step-title { flex: 1 1 auto; min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-.app .sidebar .exercise[aria-current="step"] { font-weight: var(--weight-medium); }
-.app .module-toggle:hover, .app .sidebar .exercise:hover:not(:disabled):not([aria-current]) { background: var(--raised); }
+.app :is(.sidebar, .course-outline) .exercise[aria-current="step"] { font-weight: var(--weight-medium); }
+.app .module-toggle:hover, .app :is(.sidebar, .course-outline) .exercise:hover:not(:disabled):not([aria-current]) { background: var(--raised); }
 /* Step state: shape and colour both carry it. */
 .step-mark { flex: none; width: var(--space-3); height: var(--space-3); border-radius: var(--radius-pill); border: var(--border-strong-width) solid var(--muted); }
 .step-mark-in-progress { background: linear-gradient(90deg, var(--muted) 50%, transparent 50%); }
@@ -2069,3 +2108,8 @@ html, body { height: 100%; }
 @media (max-height: 480px) {
   .narrow-tabs { position: sticky; top: 0; z-index: 5; background: var(--wall); }
 }
+/* The hippo sits in the top-left corner, beside the stop count or the dialog title. */
+.tour .tour-head { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-1); }
+.tour .tour-head .tour-count { margin: 0; }
+.dialog.shortcuts .page-head { display: flex; align-items: center; gap: var(--space-2); }
+.dialog.shortcuts .page-head h2 { flex: 1 1 auto; min-width: 0; margin: 0; }

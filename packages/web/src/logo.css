@@ -1,21 +1,34 @@
 /* Header hippo: the image plus its SVG overlay (logo.jsx explains how the
    shine and the eyelids line up with the raster artwork). Nothing moves
    unless logo.jsx sets data-anim, and reduced-motion rules stop it too. */
-.brand .hippo-logo {
+.brand .hippo-logo,
+.hippo-mark {
   position: relative;
   display: inline-block;
 }
 .brand .hippo-logo > img,
-.brand .hippo-logo > svg {
+.brand .hippo-logo > svg,
+.hippo-mark > img,
+.hippo-mark > svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
-.brand .hippo-logo > svg {
+.brand .hippo-logo > svg,
+.hippo-mark > svg {
   overflow: hidden;
   pointer-events: none;
+}
+/* The mark in the top-left corner of the tour and of help dialogs: the same
+   artwork at the size of a small control, never a target of its own. */
+.app .hippo-logo.hippo-mark {
+  width: var(--control-h);
+  height: var(--control-h);
+  flex: none;
+  pointer-events: none;
+  user-select: none;
 }
 .hippo-logo .hippo-shine {
   transform-box: view-box;
@@ -27,11 +40,24 @@
   transform-origin: 50% 0;
   transform: scaleY(0);
 }
-.hippo-logo[data-motion="animated"]:is([data-anim="shine"], [data-anim="both"]) .hippo-shine {
+.hippo-logo[data-motion="animated"]:is([data-anim="shine"], [data-anim="both"], [data-anim="happy"]) .hippo-shine {
   animation: hippo-shine 1.1s cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 .hippo-logo[data-motion="animated"]:is([data-anim="blink"], [data-anim="both"]) .hippo-lid {
   animation: hippo-blink 0.22s ease-in-out both;
+}
+/* The last stop: a small hop, two blinks and a shine. */
+.hippo-logo[data-motion="animated"][data-anim="happy"] {
+  animation: hippo-hop 0.9s cubic-bezier(0.2, 0, 0, 1) both;
+}
+.hippo-logo[data-motion="animated"][data-anim="happy"] .hippo-lid {
+  animation: hippo-blink 0.22s ease-in-out 2 both;
+}
+@keyframes hippo-hop {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  25% { transform: translateY(calc(-1 * var(--space-1))) rotate(-6deg); }
+  50% { transform: translateY(0) rotate(0); }
+  70% { transform: translateY(calc(-1 * var(--space-0))) rotate(4deg); }
 }
 @keyframes hippo-shine {
   from { transform: skewX(-18deg) translateX(-700px); }
@@ -43,5 +69,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .app:not(.motion-allow) .hippo-logo svg { display: none; }
+  .app:not(.motion-allow) .hippo-logo { animation: none !important; }
 }
 .app.motion-reduce .hippo-logo svg { display: none; }
+.app.motion-reduce .hippo-logo { animation: none !important; }

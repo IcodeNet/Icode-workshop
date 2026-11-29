@@ -4,6 +4,7 @@
 // the help dialog. Enter goes on, Shift+Enter goes back, Escape skips.
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "./controls.jsx";
+import { HippoLogo } from "./logo.jsx";
 
 /** The stops, in order: where each one points, its title and its text. */
 export const TOUR_STOPS = [
@@ -42,12 +43,24 @@ export function placePopover(target, box, viewport, gap = 12) {
  * The tour. `index` is the open stop (0-based; TOUR_STOPS.length is the
  * closing card). `onShow(stop)` lets the app open the view a stop points at.
  */
-export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
+export function Tour({ index, onIndex, onClose, onShow, focusKeys, motion = "system", logoAnimation = true }) {
   const box = useRef(null);
   const heading = useRef(null);
   const [place, setPlace] = useState(null);
+  // The stop whose popover has been placed against its settled target.
+  const [placedIndex, setPlacedIndex] = useState(-1);
+  // True while a resize, scroll or header change waits to place it again.
+  const [pending, setPending] = useState(false);
+  // Places the popover; the target lookup calls it again once the target shows.
+  const reposition = useRef(null);
   const end = index >= TOUR_STOPS.length;
   const stop = end ? null : TOUR_STOPS[index];
+  // The hippo in the corner: it blinks when the stop changes and when the
+  // pointer or focus comes to the popover, and is pleased on the last stop.
+  const last = end || index === TOUR_STOPS.length - 1;
+  const [cue, setCue] = useState({ kind: "blink", key: 0 });
+  useEffect(() => setCue((c) => ({ kind: last ? "happy" : "blink", key: c.key + 1 })), [index]);
+  const nudge = () => setCue((c) => ({ kind: "blink", key: c.key + 1 }));
   // Open the stop's view, highlight its target and bring it into view.
   useEffect(() => {
     if (!stop) return;
@@ -59,11 +72,13 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
     // or a narrow-screen tab re-renders it first.
     const find = () => {
       const found = document.querySelector(stop.target);
-      if (found && !found.getClientRects().length && ++tries < 20) return (frame = requestAnimationFrame(find));
+      if (found && !found.getClientRects().length && ++tries < 120) return (frame = requestAnimationFrame(find));
       el = found;
       if (!el) return;
       el.classList.add("tour-target");
       el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      // The popover was placed before the target's tab or pane opened: place it again.
+      reposition.current?.();
     };
     frame = requestAnimationFrame(find);
     return () => {
@@ -71,23 +86,69 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
       el?.classList.remove("tour-target");
     };
   }, [index]);
-  // Keep the popover next to its target while panes scroll and the window resizes.
+  // Place the popover once its target is shown, highlighted and has kept
+  // the same box for one frame (a tab or pane that opens for the stop, and
+  // the scroll that brings the target into view, move it first). Focus moves
+  // only then. After that, resizing, scrolling and an explicit reposition
+  // place it again.
+  // Between stops the popover stays where it is (it keeps focus) until the
+  // next one is placed.
   useLayoutEffect(() => {
     let frame;
+    let settled = false;
+    let last = null;
+    let frames = 0;
+    const viewport = () => ({ width: window.innerWidth, height: window.innerHeight });
+    const size = () => box.current?.getBoundingClientRect() || { width: 320, height: 160 };
+    const apply = (rect) => {
+      const next = placePopover(rect, size(), viewport());
+      setPlace((p) => (p && p.left === next.left && p.top === next.top && p.side === next.side ? p : next));
+    };
+    const settle = () => {
+      const el = stop && document.querySelector(stop.target);
+      const ready = !stop || (el && el.getClientRects().length && el.classList.contains("tour-target"));
+      // A target that never shows (180 frames, about three seconds) gets a centred popover.
+      if (!ready && ++frames < 180) return (frame = requestAnimationFrame(settle));
+      const r = ready && el ? el.getBoundingClientRect() : null;
+      const key = r && [r.left, r.top, r.width, r.height].map(Math.round).join(",");
+      if (r && key !== last && ++frames < 180) {
+        last = key;
+        return (frame = requestAnimationFrame(settle));
+      }
+      settled = true;
+      apply(r && r.width && r.height ? r : null);
+      setPlacedIndex(index);
+      setPending(false);
+    };
     const update = () => {
+      if (!settled) return;
+      setPending(true);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const el = stop && document.querySelector(stop.target);
-        const rect = el?.getBoundingClientRect();
-        const size = box.current?.getBoundingClientRect() || { width: 320, height: 160 };
-        setPlace(placePopover(rect && rect.width && rect.height ? rect : null, size, { width: window.innerWidth, height: window.innerHeight }));
+        const r = el?.getClientRects().length ? el.getBoundingClientRect() : null;
+        apply(r && r.width && r.height ? r : null);
+        setPending(false);
       });
     };
-    update();
+    reposition.current = () => {
+      cancelAnimationFrame(frame);
+      setPending(true);
+      settled = false;
+      last = null;
+      frames = 0;
+      frame = requestAnimationFrame(settle);
+    };
+    frame = requestAnimationFrame(settle);
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
+    // A notice arriving in the header, or a tab bar whose status changes,
+    // moves the target without a scroll or resize event.
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(update) : null;
+    for (const el of document.querySelectorAll(".app-header, .narrow-tabs")) observer?.observe(el);
     return () => {
       cancelAnimationFrame(frame);
+      observer?.disconnect();
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update, true);
     };
@@ -95,10 +156,20 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
   // Each stop takes focus once the popover is placed (a hidden popover
   // cannot take it), so it is announced and the keys work at once. A dialog
   // that closes and gives focus back (the palette) goes first.
-  const placed = Boolean(place);
+  const placed = placedIndex === index;
+  // The first stop takes focus; later stops take it only while it is still
+  // in the tour (or nowhere), so a learner who has moved on to try something
+  // is not pulled back when the next stop is placed.
+  const focusedOnce = useRef(false);
   useEffect(() => {
     if (!placed) return;
-    const timer = setTimeout(() => heading.current?.focus({ preventScroll: true }), 0);
+    const timer = setTimeout(() => {
+      const active = document.activeElement;
+      const inTour = !active || active === document.body || box.current?.contains(active);
+      if (focusedOnce.current && !inTour) return;
+      focusedOnce.current = true;
+      heading.current?.focus({ preventScroll: true });
+    }, 0);
     return () => clearTimeout(timer);
   }, [index, placed]);
   // Escape skips the tour wherever focus is, except inside the code editor
@@ -124,8 +195,11 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
       aria-modal="false"
       aria-labelledby="tour-title"
       aria-describedby={focusKeys ? "tour-text tour-hint" : "tour-text"}
-      data-side={place?.side}
       style={place ? { left: place.left + "px", top: place.top + "px" } : { visibility: "hidden" }}
+      data-side={place?.side}
+      data-placed={placed && !pending ? "true" : "false"}
+      onMouseEnter={nudge}
+      onFocus={(event) => !event.currentTarget.contains(event.relatedTarget) && nudge()}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -140,7 +214,10 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
         }
       }}
     >
-      <p className="tour-count">{end ? "Tour complete" : index + 1 + " of " + TOUR_STOPS.length}</p>
+      <div className="tour-head">
+        <HippoLogo decorative className="hippo-mark" motion={motion} enabled={logoAnimation} cue={cue} />
+        <p className="tour-count">{end ? "Tour complete" : index + 1 + " of " + TOUR_STOPS.length}</p>
+      </div>
       <h2 id="tour-title" ref={heading} tabIndex={-1}>
         {title}
       </h2>

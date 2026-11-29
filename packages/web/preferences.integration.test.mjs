@@ -1,5 +1,6 @@
 // Over HTTP: the preference API (validation, persistence, origin,
-// Sec-Fetch-Site, session-token and mutation-gate checks), health, exercise
+// Sec-Fetch-Site and session-token checks; interface writes that never wait
+// for the operation gate), health, exercise
 // warnings and the offline OG image.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -155,7 +156,7 @@ test("preferences API: the pane layout is stored per viewport class, validated, 
   }
 });
 
-test("preferences API keeps the origin, Sec-Fetch-Site, session-token and mutation-gate checks", { timeout: 60000 }, async () => {
+test("preferences API keeps the origin, Sec-Fetch-Site and session-token checks, and writes while the operation gate is held", { timeout: 60000 }, async () => {
   const root = await nativeCourse({
     hooks: { postSetPlayground: "slow" },
     scripts: { slow: 'node -e "setTimeout(() => {}, 2500)"' },
@@ -183,12 +184,18 @@ test("preferences API keeps the origin, Sec-Fetch-Site, session-token and mutati
     // Hold the mutation gate with a slow post-set-playground hook.
     const select = api.call("/select", { method: "POST", body: { id: "01" } });
     await until(async () => api.log().includes("slow") || (await api.call("/processes")).body.processes.length > 0, 10000);
-    const blocked = await api.call("/preferences", { method: "PUT", body: { ui: { theme: "light" } } });
+    // Other operations wait for the gate; preference writes do not need it
+    // (they queue on their own), so saving the layout never fails mid-operation.
+    const blocked = await api.call("/select", { method: "POST", body: { id: "02" } });
     assert.equal(blocked.status, 409, blocked.text);
     assert.match(blocked.body.error, /Another workshop operation/);
+    const during = await api.call("/preferences", { method: "PUT", body: { ui: { theme: "light" } } });
+    assert.equal(during.status, 200, during.text);
+    // savePlaygrounds changes what an operation does: it waits for the gate.
+    const gated = await api.call("/preferences", { method: "PUT", body: { savePlaygrounds: false } });
+    assert.equal(gated.status, 409, gated.text);
     assert.equal((await select).status, 200);
-    const after = await api.call("/preferences", { method: "PUT", body: { ui: { theme: "light" } } });
-    assert.equal(after.status, 200, "the retry succeeds once the gate is free");
+    assert.equal((await api.call("/preferences")).body.ui.theme, "light");
   } finally {
     await api.stop();
     await rm(root, { recursive: true, force: true });
@@ -225,6 +232,34 @@ test("health, exercise warnings and the offline OG image", { timeout: 60000 }, a
       assert.ok(warning.paths.includes("exercises/01/problem/index.mjs"), JSON.stringify(warning));
       assert.ok(warning.paths.length <= 5);
     }
+  } finally {
+    await api.stop();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("preference writes never hold the operation gate: a step opens while the layout saves, and every write lands", { timeout: 60000 }, async () => {
+  const root = await nativeCourse();
+  const api = await start(root);
+  try {
+    const themes = ["light", "dark", "high-contrast"];
+    const writes = Array.from({ length: 12 }, (_, i) => api.call("/preferences", { method: "PUT", body: { ui: { uiScale: 100 + (i % 3) * 25, theme: themes[i % 3] } } }));
+    const selects = ["01", "02", "01"].map((id) => api.call("/select", { method: "POST", body: { id } }));
+    const [w, s] = [await Promise.all(writes), await Promise.all(selects)];
+    assert.deepEqual(w.map((r) => r.status), Array(12).fill(200), w.map((r) => r.text).join("\n"));
+    // Opening steps still queue behind each other on the gate (409 means wait),
+    // but never because of a preference write.
+    for (const r of s) assert.ok(r.status === 200 || /Another workshop operation/.test(r.text), r.text);
+    assert.ok(s.some((r) => r.status === 200));
+    // Queued writes are applied one after another: the file is valid JSON with the last values.
+    const stored = JSON.parse(await readFile(prefsFile(root), "utf8"));
+    assert.equal(stored.ui.theme, themes[11 % 3]);
+    assert.equal(stored.ui.uiScale, 100 + (11 % 3) * 25);
+    // With a step change holding the gate, a preference write still succeeds.
+    const slow = api.call("/select", { method: "POST", body: { id: "02" } });
+    const pref = await api.call("/preferences", { method: "PUT", body: { ui: { motion: "reduce" } } });
+    assert.equal(pref.status, 200, pref.text);
+    assert.equal((await slow).status, 200);
   } finally {
     await api.stop();
     await rm(root, { recursive: true, force: true });

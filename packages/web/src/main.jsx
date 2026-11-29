@@ -61,7 +61,7 @@ import { taskLine } from "./ux/task.js";
 import { COMMANDS, formatBinding, resolveBindings } from "./ux/shortcuts.js";
 import { THEMES } from "./ux/preferences.js";
 import { DEFAULT_LAYOUTS } from "./ux/layout.js";
-import { afterLayout, revealWhenSettled, testVerdict } from "./ux/results.js";
+import { afterLayout, failingTests, revealWhenSettled, testVerdict } from "./ux/results.js";
 import { LIMITS, PaneControls, PaneRail, Splitter, usePaneLayout, useSize } from "./panes.jsx";
 const api = async (path, options) => {
   const response = await fetch("/api" + path, {
@@ -125,6 +125,8 @@ function FileTree({ names, selected, busy, onSelect }) {
 /** Display names for runtime ids; unknown ids show as they are. */
 const RUNTIME_NAMES = { node: "Node.js", python: "Python", dotnet: ".NET", rust: "Rust", go: "Go", java: "Java", deno: "Deno", bun: "Bun" };
 const runtimeName = (id) => RUNTIME_NAMES[id] || id;
+/** Share of the workbench column the results take after a failed run. */
+const FAILED_OUTPUT_SHARE = 0.6;
 const VIEWS = {
   playground: { label: "Your code", line: "where you write and run", tip: "Your working copy of this step. Edits are saved in your course folder. Nothing here changes the starter or the solution." },
   problem: { label: "Starter", line: "what you began with, read-only", tip: "The code this step starts from. Read-only: looking at it never changes your code." },
@@ -233,6 +235,8 @@ function App() {
   // The More actions menu closes on Escape and on a click outside it.
   useEffect(() => {
     if (!menuOpen) return;
+    // While the menu is open the bar scrolls with the column (styles.css): start at the top so the menu is in view.
+    if (workRef.current) workRef.current.scrollTop = 0;
     const close = (event) => !event.target.closest?.(".menu-host") && setMenuOpen(false);
     const escape = (event) => event.key === "Escape" && setMenuOpen(false);
     document.addEventListener("pointerdown", close);
@@ -259,6 +263,9 @@ function App() {
   const [indicators, refreshIndicators] = useIndicators();
   // Preferences, theme, shortcuts, palette, status and warnings.
   const prefs = usePreferences();
+  // Module open/closed choices in the step lists, kept in the course preferences.
+  // Only once the server copy is read: an early default must not overwrite the learner's stored choices.
+  const setModules = (modules) => prefs.loaded && prefs.update({ modules });
   const theme = useTheme(prefs.ui);
   const bindings = useMemo(() => resolveBindings(prefs.ui.shortcuts), [prefs.ui.shortcuts]);
   // Learner-facing step numbers (0.1, 1.2 …); folder ids stay internal.
@@ -280,6 +287,8 @@ function App() {
   const layoutRef = useRef(null);
   const workRef = useRef(null);
   const [observeWork, workSize] = useSize();
+  // The pinned bar's height: scrolling a control into view in the column keeps it clear of the bar.
+  const [observeBar, barSize] = useSize();
   const workColumn = useCallback((node) => {
     workRef.current = node;
     observeWork(node);
@@ -1055,7 +1064,7 @@ function App() {
             finished = true;
             setTestSummary(event.summary);
             const line = testVerdict({ passed: event.passed, status: event.summary?.status, output: event.output });
-            setVerdict({ text: line, passed: Boolean(event.passed) });
+            setVerdict({ text: line, passed: Boolean(event.passed), failures: event.passed ? [] : failingTests(event.output) });
             announce(line);
             revealOutput();
             setRun({ passed: event.passed, status: event.summary?.status, variant });
@@ -1362,7 +1371,9 @@ function App() {
   function showNarrowTab(name) {
     if (name === narrowTab) return;
     const node = tabScroller(narrowTab);
-    tabScroll.current[narrowTab] = ownsScroll(node) ? { pane: node.scrollTop } : { page: document.scrollingElement.scrollTop };
+    // When the page scrolls as a whole, keep the place within the pane: a
+    // notice that arrives in the header meanwhile moves the pane down.
+    tabScroll.current[narrowTab] = ownsScroll(node) ? { pane: node.scrollTop } : { page: node ? -node.getBoundingClientRect().top : document.scrollingElement.scrollTop, inPane: Boolean(node) };
     setNarrowTab(name);
     try {
       sessionStorage.setItem("icode:narrow-tab", name);
@@ -1374,6 +1385,7 @@ function App() {
     const node = tabScroller(narrowTab);
     const apply = () => {
       if (ownsScroll(node)) node.scrollTop = saved.pane ?? 0;
+      else if (saved.inPane && node) document.scrollingElement.scrollTop += node.getBoundingClientRect().top + saved.page;
       else document.scrollingElement.scrollTop = saved.page ?? 0;
     };
     apply();
@@ -1414,8 +1426,10 @@ function App() {
   let workStyle;
   if (workH > 0) {
     const editor = panes.view.output ? Math.max(160, workH - 190) : Math.round(Math.min(Math.max(panes.layout.editor * workH, 160), Math.max(160, workH - 48)));
-    const output = outputFull ? Math.max(160, workH - 70) : Math.max(110, Math.round(workH - editor - 96));
-    workStyle = { "--editor-h": editor + "px", "--output-h": output + "px" };
+    let output = outputFull ? Math.max(160, workH - 70) : Math.max(110, Math.round(workH - editor - 96));
+    // A failed run grows the results to most of the column; the bar above stays pinned, the code scrolls under it.
+    if (run && !run.passed && run.status !== "cancelled" && !outputFull && !panes.view.output) output = Math.max(output, Math.round(workH * FAILED_OUTPUT_SHARE));
+    workStyle = { "--editor-h": editor + "px", "--output-h": output + "px", "--workbench-bar-h": Math.round(barSize.height) + "px" };
   }
   return (
     <div className={theme.className} style={theme.style}>
@@ -1509,6 +1523,8 @@ function App() {
       )}
       {shortcutsOpen && (
         <ShortcutsDialog
+          motion={prefs.ui.motion}
+          logoAnimation={prefs.ui.logoAnimation}
           bindings={bindings}
           onClose={() => setShortcutsOpen(false)}
           onTour={exercise ? () => (setShortcutsOpen(false), startTour()) : undefined}
@@ -1516,6 +1532,8 @@ function App() {
       )}
       {tourIndex !== null && exercise && (
         <Tour
+          motion={prefs.ui.motion}
+          logoAnimation={prefs.ui.logoAnimation}
           index={tourIndex}
           onIndex={setTourIndex}
           onClose={endTour}
@@ -1553,7 +1571,7 @@ function App() {
         >
           <div className="pane-bar sidebar-bar">
             <span className="pane-title">Steps</span>
-            <StepListActions ids={ids} completed={completed} busy={busy} bindings={bindings} onChoose={choose} />
+            <StepListActions ids={ids} completed={completed} busy={busy} bindings={bindings} onChoose={choose} modules={course?.modules} onModules={setModules} />
             <PaneControls pane="steps" panes={panes} bindings={bindings} maximisable={false} />
           </div>
           <h2 className="course-title">{course?.title || "Course"}</h2>
@@ -1567,7 +1585,7 @@ function App() {
             <button disabled={busy} aria-current={page === "finished" ? "page" : undefined} onClick={() => setPage("finished")}>Finish</button>
             <button disabled={busy} data-ui="preferences" aria-current={page === "preferences" ? "page" : undefined} onClick={() => setPage("preferences")}>Preferences</button>
           </nav>
-          <StepList course={course} ids={ids} catalog={catalog} completed={completed} selected={selected} busy={busy} onChoose={choose} labels={stepLabels} />
+          <StepList course={course} ids={ids} catalog={catalog} completed={completed} selected={selected} busy={busy} onChoose={choose} labels={stepLabels} moduleChoices={prefs.ui.modules} onModules={setModules} />
           <ReviewList disabled={busy} items={reviewItems} onOpen={openQuestion} labels={stepLabels} />
           <div className="sidebar-footer">
             Each step keeps its own copy of your code, saved in your course
@@ -1598,6 +1616,8 @@ function App() {
           {page && page !== "preferences" && (
             <PanelBoundary name="course page" resetKey={page}>
             <CoursePage
+                  moduleChoices={prefs.ui.modules}
+                  onModules={setModules}
                   labels={stepLabels}
               name={page}
               stepId={selected}
@@ -1746,7 +1766,9 @@ function App() {
                 </div>
                 <div className="workspace-column" data-scroll-pane="workbench" ref={workColumn} style={workStyle}>
                   <PanelBoundary name="code workbench" resetKey={selected}>
-                  <section className={"workbench" + (editorHidden ? " pane-hidden" : "")} data-live-reload={liveReload}>
+                  {/* The task strip and the toolbar stay at the top of the scrolling column, so Run tests and the
+                      code views stay in reach while the column scrolls to the results. */}
+                  <div className={"workbench-bar" + (editorHidden ? " pane-hidden" : "")} ref={observeBar}>
                     <section className="task-strip" aria-label="What to do" data-tour="strip">
                       <span className="task-label">What to do</span>
                       <span className="task-step">Step {stepNumber(stepLabels, selected)}</span>
@@ -1896,6 +1918,8 @@ function App() {
                         </span>
                       </div>
                     </div>
+                  </div>
+                  <section className={"workbench" + (editorHidden ? " pane-hidden" : "")} data-live-reload={liveReload}>
                     <p className="tab-description" id="workbench-view-description">
                       <strong>{VIEWS[tab]?.label}</strong>: {VIEWS[tab]?.line}
                       {tab !== "diff" && shownFile ? <span className="tab-file"> · {shownFile}</span> : null}
@@ -2308,6 +2332,26 @@ function App() {
                             {backLink}
                           </p>
                         )}
+                        {panel === "tests" && verdict?.failures?.length > 0 && (
+                          <ul className="failing-tests" aria-label="Failing tests">
+                            {verdict.failures.map((failure, index) => (
+                              <li key={index}>
+                                <details>
+                                  <summary>{failure.name}</summary>
+                                  {failure.message && <p className="failing-message">{failure.message}</p>}
+                                  {(failure.expected || failure.received) && (
+                                    <dl className="failing-values">
+                                      <dt>Expected</dt>
+                                      <dd><pre>{failure.expected || "(not reported)"}</pre></dd>
+                                      <dt>Received</dt>
+                                      <dd><pre>{failure.received || "(not reported)"}</pre></dd>
+                                    </dl>
+                                  )}
+                                </details>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                         {panel === "tests" && testSummary && (
                           <div className="execution-summary">
                             <strong>{testSummary.status}</strong> ·{" "}
@@ -2369,6 +2413,8 @@ function App() {
               />
               {ids.length > 0 && (
                 <CoursePage
+                  moduleChoices={prefs.ui.modules}
+                  onModules={setModules}
                   labels={stepLabels}
                   name="intro"
                   config={contentConfig}
