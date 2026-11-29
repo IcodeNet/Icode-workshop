@@ -5,6 +5,7 @@
 // 1440×900.
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { DEFAULT_LAYOUTS } from "../../packages/web/src/ux/layout.js";
 
 const CONFIGS = [
   { name: "1366×768", use: { viewport: { width: 1366, height: 768 } } },
@@ -205,8 +206,16 @@ for (const config of CONFIGS) {
       const editor = page.locator(".workbench");
       await s.editor.scrollIntoViewIfNeeded();
       const e0 = (await rect(editor)).height;
+      // The editor can grow only up to its maximum: on a short window (125%
+      // zoom, with notices in the header) that is less than the 40 px dragged.
+      const room = await s.editor.evaluate((n) => {
+        const column = document.querySelector('[data-scroll-pane="workbench"]').clientHeight;
+        return Math.floor(((Number(n.getAttribute("aria-valuemax")) - Number(n.getAttribute("aria-valuenow"))) / 100) * column);
+      });
+      const grow = Math.min(40, room);
+      expect(grow, "room for the editor to grow").toBeGreaterThan(8);
       await drag(page, s.editor, 0, 40);
-      await expect.poll(async () => Math.round((await rect(editor)).height - e0)).toBeGreaterThanOrEqual(38);
+      await expect.poll(async () => Math.round((await rect(editor)).height - e0)).toBeGreaterThanOrEqual(grow - 3);
       expect((await rect(editor)).height - e0).toBeLessThanOrEqual(42);
       await s.editor.focus();
       const e1 = (await rect(editor)).height;
@@ -398,7 +407,11 @@ for (const config of CONFIGS) {
       await expect(p.notice).toBeVisible();
       await expect.poll(() => value(s.lesson)).toBe(defaults.lesson);
       expect(await value(s.steps)).toBe(defaults.steps);
-      expect(await value(s.editor)).toBe(defaults.editor);
+      // The editor's default share, clamped to its limits for the current
+      // height: notices in the header can change that height between the
+      // start of the test and now.
+      const limits = { min: Number(await s.editor.getAttribute("aria-valuemin")), max: Number(await s.editor.getAttribute("aria-valuemax")) };
+      expect(await value(s.editor)).toBe(Math.min(limits.max, Math.max(limits.min, Math.round(DEFAULT_LAYOUTS.laptop.editor * 100))));
       await expect.poll(async () => (await storedLayout(page)).laptop).toBeUndefined();
       await page.reload();
       await openStep(page);
