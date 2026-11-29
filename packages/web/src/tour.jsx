@@ -48,6 +48,8 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
   const [place, setPlace] = useState(null);
   // The stop whose popover has been placed against its settled target.
   const [placedIndex, setPlacedIndex] = useState(-1);
+  // True while a resize, scroll or header change waits to place it again.
+  const [pending, setPending] = useState(false);
   // Places the popover; the target lookup calls it again once the target shows.
   const reposition = useRef(null);
   const end = index >= TOUR_STOPS.length;
@@ -109,18 +111,22 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
       settled = true;
       apply(r && r.width && r.height ? r : null);
       setPlacedIndex(index);
+      setPending(false);
     };
     const update = () => {
       if (!settled) return;
+      setPending(true);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const el = stop && document.querySelector(stop.target);
         const r = el?.getClientRects().length ? el.getBoundingClientRect() : null;
         apply(r && r.width && r.height ? r : null);
+        setPending(false);
       });
     };
     reposition.current = () => {
       cancelAnimationFrame(frame);
+      setPending(true);
       settled = false;
       last = null;
       frames = 0;
@@ -144,9 +150,19 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
   // cannot take it), so it is announced and the keys work at once. A dialog
   // that closes and gives focus back (the palette) goes first.
   const placed = placedIndex === index;
+  // The first stop takes focus; later stops take it only while it is still
+  // in the tour (or nowhere), so a learner who has moved on to try something
+  // is not pulled back when the next stop is placed.
+  const focusedOnce = useRef(false);
   useEffect(() => {
     if (!placed) return;
-    const timer = setTimeout(() => heading.current?.focus({ preventScroll: true }), 0);
+    const timer = setTimeout(() => {
+      const active = document.activeElement;
+      const inTour = !active || active === document.body || box.current?.contains(active);
+      if (focusedOnce.current && !inTour) return;
+      focusedOnce.current = true;
+      heading.current?.focus({ preventScroll: true });
+    }, 0);
     return () => clearTimeout(timer);
   }, [index, placed]);
   // Escape skips the tour wherever focus is, except inside the code editor
@@ -174,7 +190,7 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
       aria-describedby={focusKeys ? "tour-text tour-hint" : "tour-text"}
       style={place ? { left: place.left + "px", top: place.top + "px" } : { visibility: "hidden" }}
       data-side={place?.side}
-      data-placed={placed ? "true" : "false"}
+      data-placed={placed && !pending ? "true" : "false"}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();

@@ -61,12 +61,17 @@ test("the tour starts on the first step, highlights each stop, and moves with th
     const target = page.locator(".tour-target");
     await expect(target).toHaveCount(1);
     await expect(target).toBeInViewport();
-    const [t, d] = [await target.boundingBox(), await dialog.boundingBox()];
-    expect(d.x >= 0 && d.y >= 0 && d.x + d.width <= 1366 && d.y + d.height <= 768, title + ": popover inside the window").toBe(true);
-    if (t.width < 900 && t.height < 500) {
-      const overlap = !(d.x >= t.x + t.width || d.x + d.width <= t.x || d.y >= t.y + t.height || d.y + d.height <= t.y);
-      expect(overlap, title + ": popover beside its target").toBe(false);
-    }
+    // Polled: a notice that arrives in the header moves the target, and the
+    // popover follows a frame later (data-placed is false meanwhile).
+    await expect
+      .poll(async () => {
+        if ((await dialog.getAttribute("data-placed")) !== "true") return "placing";
+        const [t, d] = [await target.boundingBox(), await dialog.boundingBox()];
+        if (!(d.x >= 0 && d.y >= 0 && d.x + d.width <= 1366 && d.y + d.height <= 768)) return "outside the window";
+        if (t.width < 900 && t.height < 500 && !(d.x >= t.x + t.width || d.x + d.width <= t.x || d.y >= t.y + t.height || d.y + d.height <= t.y)) return "covers its target";
+        return "beside";
+      }, { message: title + ": popover inside the window and beside its target" })
+      .toBe("beside");
     if (i === 1) await expect(page.getByRole("tab", { name: "Your code", exact: true })).toHaveAttribute("aria-selected", "true");
     if (i === 3) await expect(target).toHaveText("Run tests");
     if (i === 2) await page.screenshot({ path: "docs/screenshots/tour-1366.png" });
