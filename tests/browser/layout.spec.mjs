@@ -612,6 +612,8 @@ for (const viewport of VIEWPORTS) {
 
     for (const theme of THEMES)
       test(`axe: no WCAG A/AA violations in the ${theme} theme with panes scrolled (${size})`, async ({ page }) => {
+        // Several full-page axe runs, the course home outline included.
+        test.setTimeout(90000);
         await page.goto("/");
         await putPreferences(page, { theme });
         await page.reload();

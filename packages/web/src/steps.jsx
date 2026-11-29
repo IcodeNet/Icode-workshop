@@ -1,14 +1,16 @@
 // Course navigation: the step header above the lesson and the step list in
-// the sidebar. Each step appears once, as a compact row with its state;
-// modules collapse and remember it; the arrow keys move through the list.
+// the sidebar and on the course home page. Each step appears once, as a
+// compact row with its state; modules are disclosure sections that start
+// closed, except the one holding the current step, and the learner's choices
+// are kept in the course's preferences; the arrow keys move through the list.
 import React, { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Badge, Icon, PageHeader, TipButton, shortBinding } from "./controls.jsx";
 import { isChecked, useQuestionProgress } from "./questions.jsx";
 import { stepNumber } from "./ux/step-numbers.js";
+import { allModules, isModuleOpen } from "./ux/modules.js";
 
 // ---------- per-step state, kept in this browser ----------
 const STATE_KEY = "icode:step-state";
-const COLLAPSED_KEY = "icode:collapsed-modules";
 const listeners = new Set();
 const read = (key, fallback) => {
   try {
@@ -18,7 +20,6 @@ const read = (key, fallback) => {
   }
 };
 let stepState = read(STATE_KEY, {});
-let collapsed = read(COLLAPSED_KEY, []);
 const emit = () => listeners.forEach((listener) => listener());
 const write = (key, value) => {
   try {
@@ -36,16 +37,9 @@ export const stepStore = {
     stepState = { ...stepState, [id]: { ...before, ...patch } };
     write(STATE_KEY, stepState);
   },
-  setCollapsed(moduleId, value) {
-    const next = collapsed.filter((id) => id !== moduleId);
-    if (value) next.push(moduleId);
-    collapsed = next;
-    write(COLLAPSED_KEY, collapsed);
-  },
 };
 const subscribe = (listener) => (listeners.add(listener), () => listeners.delete(listener));
 const useStepState = () => useSyncExternalStore(subscribe, () => stepState);
-const useCollapsed = () => useSyncExternalStore(subscribe, () => collapsed);
 
 /** Groups of a module: `exercises` when the course declares them, else one group. */
 export const moduleGroups = (module) => module.exercises || [{ id: module.id, title: "", steps: module.steps || [] }];
@@ -160,20 +154,25 @@ export function StepSummary({ ids, completed }) {
   );
 }
 
-export function StepList({ course, ids, catalog, completed, selected, busy, onChoose, labels }) {
-  const closed = useCollapsed();
+export function StepList({ course, ids, catalog, completed, selected, busy, onChoose, labels, moduleChoices, onModules, idPrefix = "module-steps-", label = "Steps", openStep = null, separator = false, moduleHeadings = true }) {
+  // The course home outline sits under its own heading; its module rows are not headings, so the page has one set.
+  const ModuleHead = moduleHeadings ? "h3" : "div";
+  const GroupHead = moduleHeadings ? "h4" : "p";
   const nav = useRef(null);
   const modules = course?.modules || [];
-  const current = modules.find((m) => moduleSteps(m).includes(selected));
-  // The current module opens whenever the step changes.
+  const current = modules.find((m) => moduleSteps(m).includes(selected ?? openStep));
+  const closed = modules.filter((m) => !isModuleOpen(moduleChoices, m.id, current?.id)).map((m) => m.id);
+  const setCollapsed = (moduleId, value) => onModules?.({ ...(moduleChoices || {}), [moduleId]: !value });
+  // The current module opens whenever the step changes, even if the learner closed it earlier.
   useEffect(() => {
-    if (current && closed.includes(current.id)) stepStore.setCollapsed(current.id, false);
+    if (selected && current && closed.includes(current.id)) setCollapsed(current.id, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, current?.id]);
   // The current step stays in view in the sidebar.
   useLayoutEffect(() => {
     nav.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: "nearest" });
-  }, [selected, closed]);
+    // Only when the step or the open modules change, not on every render.
+  }, [selected, closed.join("|")]);
   const title = (id) => catalog.find((item) => item.id === id)?.title || "Step " + stepNumber(labels, id);
   // One source for step state: the rows and the module counts both read it.
   const statuses = useStepStatuses(ids, completed);
@@ -205,33 +204,33 @@ export function StepList({ course, ids, catalog, completed, selected, busy, onCh
         return focus(items.at(-1));
       case "ArrowLeft":
         event.preventDefault();
-        if (isToggle) stepStore.setCollapsed(moduleId, true);
+        if (isToggle) setCollapsed(moduleId, true);
         else focus(el.closest("[data-module]")?.querySelector(".module-toggle"));
         return;
       case "ArrowRight":
         event.preventDefault();
-        if (isToggle && el.getAttribute("aria-expanded") === "false") stepStore.setCollapsed(moduleId, false);
+        if (isToggle && el.getAttribute("aria-expanded") === "false") setCollapsed(moduleId, false);
         else if (isToggle) focus(items[at + 1]);
         return;
     }
   }
 
   return (
-    <nav className="step-list" aria-label="Steps" ref={nav} onKeyDown={onKeyDown}>
+    <nav className="step-list" aria-label={label} ref={nav} onKeyDown={onKeyDown}>
       {modules.map((module) => {
         const steps = moduleSteps(module);
         const open = !closed.includes(module.id);
         const done = steps.filter((id) => statuses[id] === "complete").length;
         return (
           <section key={module.id} className="course-module" data-module={module.id}>
-            <h3>
+            <ModuleHead className="module-head">
               <button
                 type="button"
                 className="module-toggle"
                 tabIndex={!stopRow && module === stopModule ? 0 : -1}
                 aria-expanded={open}
-                aria-controls={"module-steps-" + module.id}
-                onClick={() => stepStore.setCollapsed(module.id, open)}
+                aria-controls={idPrefix + module.id}
+                onClick={() => setCollapsed(module.id, open)}
               >
                 <Icon name={open ? "expand" : "chevron-right"} />
                 <span className="module-title">{module.title}</span>
@@ -240,14 +239,14 @@ export function StepList({ course, ids, catalog, completed, selected, busy, onCh
                   <span className="visually-hidden">, {done} of {steps.length} complete</span>
                 </span>
               </button>
-            </h3>
-            <div id={"module-steps-" + module.id} hidden={!open}>
+            </ModuleHead>
+            <div id={idPrefix + module.id} hidden={!open}>
               {moduleGroups(module).map((group) => {
                 // A group label only when it adds something: two or more steps.
                 const label = group.title && group.steps.length > 1 ? group.title : "";
                 return (
                   <div key={group.id} className="exercise-group">
-                    {label && <h4>{label}</h4>}
+                    {label && <GroupHead className="group-head">{label}</GroupHead>}
                     {group.steps.map((id) => {
                       const status = statuses[id];
                       return (
@@ -263,6 +262,7 @@ export function StepList({ course, ids, catalog, completed, selected, busy, onCh
                           onClick={() => onChoose(id)}
                         >
                           <span className="number">{stepNumber(labels, id)}</span>
+                          {separator && <span className="number-sep"> · </span>}
                           <span className="step-title">{title(id)}</span>
                           <StatusMark status={status} />
                           <span className="visually-hidden">, {STATUS[status]}</span>
@@ -280,11 +280,23 @@ export function StepList({ course, ids, catalog, completed, selected, busy, onCh
   );
 }
 
-/** Next incomplete and export progress, as icon buttons in the sidebar header. */
-export function StepListActions({ ids, completed, busy, bindings, onChoose }) {
+/** Expand all and Collapse all, as icon buttons: in the sidebar header and on the course home outline. */
+export function ModuleToggles({ modules, onModules, align = "end" }) {
+  if (!modules?.length || !onModules) return null;
+  return (
+    <>
+      <TipButton iconOnly icon="expand-all" label="Expand all modules" data-ui="expand-modules" align={align} tip="Expand all modules" onClick={() => onModules(allModules(modules, true))} />
+      <TipButton iconOnly icon="collapse-all" label="Collapse all modules" data-ui="collapse-modules" align={align} tip="Collapse all modules" onClick={() => onModules(allModules(modules, false))} />
+    </>
+  );
+}
+
+/** Next incomplete, expand and collapse all, and export progress, as icon buttons in the sidebar header. */
+export function StepListActions({ ids, completed, busy, bindings, onChoose, modules, onModules }) {
   const next = ids.find((id) => !completed.includes(id));
   return (
     <span className="step-list-actions">
+      <ModuleToggles modules={modules} onModules={onModules} />
       <TipButton
         iconOnly
         icon="skip"

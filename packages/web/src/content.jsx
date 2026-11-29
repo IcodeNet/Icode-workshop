@@ -4,6 +4,7 @@
 import { stepNumber } from "./ux/step-numbers.js";
 import React, { useEffect, useId, useRef, useState, useCallback } from "react";
 import { mountQuestions } from "./questions.jsx";
+import { ModuleToggles, StepList } from "./steps.jsx";
 import { Badge, Button, Card, ExternalLink, Icon, PageHeader, Tip } from "./controls.jsx";
 
 const json = async (path, options) => {
@@ -636,7 +637,7 @@ export function Notifications({ sandboxOrigin }) {
 }
 
 // ---------- course pages ----------
-export function CoursePage({ name, stepId, config, course, ids, completed, catalog, onChoose, onClose, onLink, labels }) {
+export function CoursePage({ name, stepId, config, course, ids, completed, catalog, onChoose, onClose, onLink, labels, moduleChoices, onModules }) {
   const [page, setPage] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -681,27 +682,17 @@ export function CoursePage({ name, stepId, config, course, ids, completed, catal
       {page && (page.exists || name !== "intro") && <LessonHtml html={page.html} toc={page.toc} sandboxOrigin={config?.sandboxOrigin} label={page.title} />}
       {name === "intro" && (
         <section className="course-outline" aria-label="Course outline">
-          <h2>Outline</h2>
+          <div className="outline-head">
+            <h2>Outline</h2>
+            <span className="outline-actions">
+              <ModuleToggles modules={course?.modules} onModules={onModules} align="start" />
+            </span>
+          </div>
           <p>
             {completed.filter((id) => ids.includes(id)).length} of {ids.length} steps complete
           </p>
-          {(course?.modules || []).map((module) => (
-            <div key={module.id}>
-              <p className="outline-module">
-                <strong>{module.title}</strong>
-              </p>
-              <ol>
-                {(module.exercises?.flatMap((e) => e.steps) ?? module.steps).map((id) => (
-                  <li key={id}>
-                    <button className="link-button" onClick={() => onChoose(id)}>
-                      {stepNumber(labels, id)} · {catalog.find((c) => c.id === id)?.title ?? "Step " + stepNumber(labels, id)}
-                    </button>
-                    {completed.includes(id) ? " ✓" : ""}
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ))}
+          {/* The same rows as the sidebar: module disclosures, step state marks and the current step. */}
+          <StepList course={course} ids={ids} catalog={catalog} completed={completed} selected={stepId} busy={false} onChoose={onChoose} labels={labels} moduleChoices={moduleChoices} onModules={onModules} idPrefix="outline-steps-" label="Outline" openStep={next ?? ids[0]} separator moduleHeadings={false} />
           {ids.length > 0 && (
             <button className="primary" onClick={() => onChoose(next ?? ids[0])}>
               {completed.length ? "Continue" : "Start the course"} →

@@ -32,7 +32,11 @@ export const DEFAULT_UI = Object.freeze({
   shortcuts: {},
   // Pane sizes and collapsed panes per viewport class (layout.js).
   layout: {},
+  // Modules the learner opened (true) or closed (false) in the step list; others follow the current step.
+  modules: {},
 });
+export const MAX_MODULES = 200;
+const MODULE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/;
 
 const FORBIDDEN = new Set(["__proto__", "constructor", "prototype"]);
 const plain = (value) =>
@@ -65,7 +69,7 @@ export function validatePreferences(input, { partial = false } = {}) {
     fail("not serialisable");
   }
   if (size > MAX_BYTES) fail("too large");
-  const out = partial ? {} : structuredClone({ ...DEFAULT_UI, dismissedWarnings: [], shortcuts: {}, layout: {} });
+  const out = partial ? {} : structuredClone({ ...DEFAULT_UI, dismissedWarnings: [], shortcuts: {}, layout: {}, modules: {} });
   for (const key of keys) {
     const value = input[key];
     switch (key) {
@@ -116,6 +120,17 @@ export function validatePreferences(input, { partial = false } = {}) {
       case "layout":
         out[key] = validateLayout(value);
         continue;
+      case "modules": {
+        const ids = keysOf(value, "modules");
+        if (ids.length > MAX_MODULES) fail("modules: too many");
+        const modules = {};
+        for (const id of ids) {
+          if (!MODULE_ID.test(id) || typeof value[id] !== "boolean") fail("modules." + String(id).slice(0, 40));
+          modules[id] = value[id];
+        }
+        out[key] = modules;
+        continue;
+      }
       default:
         fail("unknown key " + JSON.stringify(String(key).slice(0, 40)));
     }

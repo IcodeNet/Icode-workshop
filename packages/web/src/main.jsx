@@ -263,6 +263,9 @@ function App() {
   const [indicators, refreshIndicators] = useIndicators();
   // Preferences, theme, shortcuts, palette, status and warnings.
   const prefs = usePreferences();
+  // Module open/closed choices in the step lists, kept in the course preferences.
+  // Only once the server copy is read: an early default must not overwrite the learner's stored choices.
+  const setModules = (modules) => prefs.loaded && prefs.update({ modules });
   const theme = useTheme(prefs.ui);
   const bindings = useMemo(() => resolveBindings(prefs.ui.shortcuts), [prefs.ui.shortcuts]);
   // Learner-facing step numbers (0.1, 1.2 …); folder ids stay internal.
@@ -1564,7 +1567,7 @@ function App() {
         >
           <div className="pane-bar sidebar-bar">
             <span className="pane-title">Steps</span>
-            <StepListActions ids={ids} completed={completed} busy={busy} bindings={bindings} onChoose={choose} />
+            <StepListActions ids={ids} completed={completed} busy={busy} bindings={bindings} onChoose={choose} modules={course?.modules} onModules={setModules} />
             <PaneControls pane="steps" panes={panes} bindings={bindings} maximisable={false} />
           </div>
           <h2 className="course-title">{course?.title || "Course"}</h2>
@@ -1578,7 +1581,7 @@ function App() {
             <button disabled={busy} aria-current={page === "finished" ? "page" : undefined} onClick={() => setPage("finished")}>Finish</button>
             <button disabled={busy} data-ui="preferences" aria-current={page === "preferences" ? "page" : undefined} onClick={() => setPage("preferences")}>Preferences</button>
           </nav>
-          <StepList course={course} ids={ids} catalog={catalog} completed={completed} selected={selected} busy={busy} onChoose={choose} labels={stepLabels} />
+          <StepList course={course} ids={ids} catalog={catalog} completed={completed} selected={selected} busy={busy} onChoose={choose} labels={stepLabels} moduleChoices={prefs.ui.modules} onModules={setModules} />
           <ReviewList disabled={busy} items={reviewItems} onOpen={openQuestion} labels={stepLabels} />
           <div className="sidebar-footer">
             Each step keeps its own copy of your code, saved in your course
@@ -1609,6 +1612,8 @@ function App() {
           {page && page !== "preferences" && (
             <PanelBoundary name="course page" resetKey={page}>
             <CoursePage
+                  moduleChoices={prefs.ui.modules}
+                  onModules={setModules}
                   labels={stepLabels}
               name={page}
               stepId={selected}
@@ -2404,6 +2409,8 @@ function App() {
               />
               {ids.length > 0 && (
                 <CoursePage
+                  moduleChoices={prefs.ui.modules}
+                  onModules={setModules}
                   labels={stepLabels}
                   name="intro"
                   config={contentConfig}
