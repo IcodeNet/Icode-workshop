@@ -8,7 +8,8 @@ import { readFile, lstat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { startProcess } from "../adapter-api/node.mjs";
-import { hostConfig } from "../core/layout.mjs";
+import { hostConfig, stepLayout } from "../core/layout.mjs";
+import { courseTracks, activeTrackId } from "../core/tracks.mjs";
 import { APPS_FORMAT, APPS_HOOK_ENV_PREFIX, APPS_SETTINGS_KEY } from "../core/apps-layout.mjs";
 import { validateId } from "../core/index.mjs";
 import { courseEnvironment, npmCLI } from "./setup.mjs";
@@ -126,7 +127,11 @@ export async function resolveHooks(root, { stepId, srcDir } = {}) {
   const resolved = validateHooks(course.hooks, scripts, "course.json");
   if (stepId !== undefined) {
     validateId(stepId);
-    const lab = await readJson(join(root, "exercises", stepId, "lab.json"));
+    let lab;
+    if (courseTracks(root).length) {
+      const { labManifest } = await import("./runtime.mjs");
+      lab = await labManifest(root, stepLayout(root, stepId));
+    } else lab = await readJson(join(root, "exercises", stepId, "lab.json"));
     if (lab?.hooks !== undefined) {
       const local = validateHooks(lab.hooks, scripts, "lab.json of " + stepId);
       if (local.postUpdate) throw new Error("postUpdate is a course-level hook");

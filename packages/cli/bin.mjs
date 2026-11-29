@@ -19,16 +19,138 @@ import { diffSides, ignorePatterns, compileIgnore } from "../web/diff.mjs";
 import { updateStatus, checkForUpdates, applyUpdate } from "../web/update.mjs";
 import { contentConfig } from "../web/content-config.mjs";
 import { validateQuestions, validateUiReferences } from "../web/lessons.mjs";
-import { validateTrackCourse } from "../web/track-validate.mjs";
+import { courseTracks, enterTrack, resolveTrack, runWithTrack, selectTrack, selectedTrack, trackSteps } from "../core/tracks.mjs";
+import { allProgress } from "../web/course.mjs";
+import { doctorAllTracks } from "../web/setup.mjs";
+import { validateTrackCourse, acceptanceRun } from "../web/track-validate.mjs";
 const args = process.argv.slice(2),
   command = args[0],
   contentFlag = args.indexOf("--content");
 const content = resolve(contentFlag < 0 ? "." : (args[contentFlag + 1] ?? "."));
 const id = args[1];
+const flagValue = (name) => {
+  const at = args.indexOf(name);
+  if (at < 0) return undefined;
+  const value = args[at + 1];
+  if (value === undefined || value.startsWith("--")) throw new Error(name + " needs a value");
+  return value;
+};
+const tracksSummary = () => ({
+  selected: selectedTrack(content),
+  tracks: courseTracks(content).map((track) => ({ id: track.id, title: track.title, runtime: track.runtime, steps: trackSteps(content, track).length, ...(track.entitlement ? { entitlement: track.entitlement } : {}) })),
+});
+/** Everything `validate` checks for one track (or a course without tracks). */
+async function validateOutline() {
+  const course = await courseConfig(content);
+  for (const step of course.ids) {
+    const config = await labConfig(content, step);
+    for (const variant of ["problem", "solution"]) {
+      const files = await listFiles(content, step, variant);
+      if (!files.includes(config.entry))
+        throw new Error(step + ": missing entry in " + variant);
+      for (const name of files)
+        await readProjectFile(content, step, name, variant);
+    }
+  }
+  const operations = await courseOperations(content);
+  // Hooks, saved-playground limits and diff ignore rules fail validation loudly.
+  for (const step of course.ids) await resolveHooks(content, { stepId: step });
+  await savedConfig(content);
+  const manifest = JSON.parse(await readFile(resolve(content, "course.json"), "utf8").catch(() => "{}"));
+  validateBackupConfig(manifest.backups);
+  const warnings = [];
+  if (manifest.uiReferences !== undefined && (typeof manifest.uiReferences !== "object" || manifest.uiReferences === null || !["boolean", "undefined"].includes(typeof manifest.uiReferences.autoLink)))
+    warnings.push('Content warning: uiReferences must be an object such as { "autoLink": false }; bold UI labels link automatically.');
+  await outputPatterns(content, course.ids);
+  compileIgnore(await ignorePatterns(content, []));
+  // Content settings are optional: invalid ones are dropped, reported here.
+  const contentSettings = await contentConfig(content);
+  for (const warning of contentSettings.warnings) warnings.push("Content warning: " + warning);
+  // Check questions: every invalid block is reported with its file and line.
+  const pages = Object.values(contentSettings.pages || {}).filter((p) => typeof p === "string").map((p) => resolve(content, ...p.split("/")));
+  const questions = await validateQuestions(content, course.ids, pages);
+  // UI references to unknown targets read as bold text: warnings, not failures.
+  for (const p of await validateUiReferences(content, course.ids, pages)) warnings.push(`${p.file}:${p.line}: warning: ${p.message}`);
+  if (questions.problems.length) {
+    for (const p of questions.problems) console.error(`${p.file}:${p.line}: invalid check question: ${p.message}`);
+    throw new Error(questions.problems.length + " check question problem" + (questions.problems.length === 1 ? "" : "s") + " found");
+  }
+  return { course, operations, questions, warnings };
+}
+/** `validate --run`: starters fail, solutions pass. Returns the number of failures. */
+async function acceptance(ids, label) {
+  const results = await acceptanceRun(content, ids, {
+    emit: (r) => console.log((r.ok ? "ok   " : "FAIL ") + label + r.id + ": problem " + r.problem + ", solution " + r.solution + (r.ok ? "" : " — " + r.message)),
+  });
+  return results.filter((r) => !r.ok).length;
+}
+async function validateTracks() {
+  const only = flagValue("--track");
+  if (only !== undefined) resolveTrack(content, only);
+  const structure = await validateTrackCourse(content, { only });
+  if (structure.errors.length) {
+    if (args.includes("--json")) console.log(JSON.stringify({ valid: false, errors: structure.errors, tracks: structure.report }, null, 2));
+    for (const error of structure.errors) console.error(error);
+    throw new Error(structure.errors.length + " track problem" + (structure.errors.length === 1 ? "" : "s") + " found");
+  }
+  let failures = 0;
+  const lines = [];
+  const warnings = [];
+  let last;
+  for (const track of courseTracks(content)) {
+    if (only && only !== track.id) continue;
+    await runWithTrack(track.id, async () => {
+      let checked;
+      try {
+        checked = await validateOutline();
+      } catch (error) {
+        throw new Error("track " + track.id + ": " + error.message);
+      }
+      last = checked;
+      warnings.push(...checked.warnings);
+      lines.push(track.id + " " + checked.course.ids.length + (checked.course.ids.length === 1 ? " step" : " steps"));
+      if (args.includes("--run")) failures += await acceptance(checked.course.ids, track.id + " ");
+    });
+  }
+  for (const warning of new Set(warnings)) console.warn(warning);
+  if (failures) throw new Error(failures + " step" + (failures === 1 ? "" : "s") + " failed the acceptance run");
+  if (args.includes("--json"))
+    return console.log(JSON.stringify({ valid: true, title: last.course.title, tracks: structure.report, actions: last.operations.actions.length, indicators: last.operations.indicators.length, sidecars: last.operations.sidecars.length, questions: last.questions.count }, null, 2));
+  return console.log(
+    "Valid course: " + last.course.title + " (tracks: " + lines.join(", ") + "; " + last.operations.actions.length + " actions, " + last.operations.indicators.length + " indicators, " + last.operations.sidecars.length + " sidecars, " + last.questions.count + " check questions)",
+  );
+}
 async function main() {
+  const tracked = command !== undefined && courseTracks(content).length > 0;
+  if (command === "tracks") return console.log(JSON.stringify(tracksSummary(), null, 2));
+  if (command === "track") {
+    if (!tracked) throw new Error("This course has no tracks");
+    if (id === undefined || id.startsWith("--")) {
+      const selected = selectedTrack(content);
+      if (!selected) throw new Error("No track is selected. Choose one with: workshop track <id> (" + courseTracks(content).map((t) => t.id).join(", ") + ")");
+      return console.log(selected);
+    }
+    return console.log("Selected track: " + selectTrack(content, id));
+  }
+  if (command === "validate" && tracked) return validateTracks();
+  if (command === "doctor" && args.includes("--all-tracks")) {
+    const reports = await doctorAllTracks(content, { runScript: true });
+    console.log(JSON.stringify(reports, null, 2));
+    process.exitCode = Object.values(reports).every((report) => report.ok) ? 0 : 1;
+    return;
+  }
+  if (command === "progress" && args.includes("--all-tracks")) return console.log(JSON.stringify({ selected: selectedTrack(content), tracks: await allProgress(content) }, null, 2));
+  // Every other command runs in one track: --track, otherwise the selected one.
+  const requested = flagValue("--track");
+  if (tracked || requested !== undefined) {
+    const track = resolveTrack(content, requested);
+    if (tracked && !track && command !== "start")
+      throw new Error("Choose a track first: workshop track <id> (" + courseTracks(content).map((t) => t.id).join(", ") + "), or pass --track <id>");
+    enterTrack(track);
+  }
   // setup and doctor end with one plain line; --json prints the full report instead.
   const report = (r) => console.log(args.includes("--json") ? JSON.stringify(r, null, 2) : reportSummary(r));
-  if (command === "doctor") { const r = await doctor(content); report(r); process.exitCode = r.ok ? 0 : 1; return; }
+  if (command === "doctor") { const r = await doctor(content, { runScript: true }); report(r); process.exitCode = r.ok ? 0 : 1; return; }
   if (command === "setup") return report(await setupCourse(content, { emit: (e) => process.stdout.write(e.text) }));
   if (command === "list")
     return console.log((await courseConfig(content)).ids.join("\n"));
@@ -46,68 +168,17 @@ async function main() {
     return;
   }
   if (command === "validate") {
-    const trackFlag = args.indexOf("--track");
-    const only = trackFlag < 0 ? undefined : args[trackFlag + 1];
-    if (trackFlag >= 0 && (!only || only.startsWith("--"))) throw new Error("--track needs a track id");
-    // Courses with tracks: declaration, folders and per-track problem/solution parity.
-    const tracks = await validateTrackCourse(content, { only });
-    if (!tracks.report && only !== undefined && !tracks.errors.length) throw new Error("This course declares no tracks; validate it without --track");
-    if (tracks.errors.length) {
-      if (args.includes("--json")) console.log(JSON.stringify({ valid: false, errors: tracks.errors, tracks: tracks.report }, null, 2));
-      for (const message of tracks.errors) console.error(message);
-      throw new Error(tracks.errors.length + " track problem" + (tracks.errors.length === 1 ? "" : "s") + " found");
-    }
-    const course = await courseConfig(content);
-    // The track check covers the entry and test files of every track's steps.
-    if (!tracks.report) for (const step of course.ids) {
-      const config = await labConfig(content, step);
-      for (const variant of ["problem", "solution"]) {
-        const files = await listFiles(content, step, variant);
-        if (!files.includes(config.entry))
-          throw new Error(step + ": missing entry in " + variant);
-        for (const name of files)
-          await readProjectFile(content, step, name, variant);
-      }
-    }
-    const operations = await courseOperations(content);
-    // Hooks, saved-playground limits and diff ignore rules fail validation loudly.
-    for (const step of course.ids) await resolveHooks(content, { stepId: step });
-    await savedConfig(content);
-    const manifest = JSON.parse(await readFile(resolve(content, "course.json"), "utf8").catch(() => "{}"));
-    validateBackupConfig(manifest.backups);
-    if (manifest.uiReferences !== undefined && (typeof manifest.uiReferences !== "object" || manifest.uiReferences === null || !["boolean", "undefined"].includes(typeof manifest.uiReferences.autoLink)))
-      console.warn('Content warning: uiReferences must be an object such as { "autoLink": false }; bold UI labels link automatically.');
-    // With tracks, a step's runtime depends on the track: the course's buildOutput is checked here.
-    await outputPatterns(content, tracks.report ? [] : course.ids);
-    compileIgnore(await ignorePatterns(content, []));
-    // Content settings are optional: invalid ones are dropped, reported here.
-    const contentSettings = await contentConfig(content);
-    for (const warning of contentSettings.warnings) console.warn("Content warning: " + warning);
-    // Check questions: every invalid block is reported with its file and line.
-    const pages = Object.values(contentSettings.pages || {}).filter((p) => typeof p === "string").map((p) => resolve(content, ...p.split("/")));
-    const questions = await validateQuestions(content, course.ids, pages);
-    // UI references to unknown targets read as bold text: warnings, not failures.
-    for (const p of await validateUiReferences(content, course.ids, pages)) console.warn(`${p.file}:${p.line}: warning: ${p.message}`);
-    if (questions.problems.length) {
-      for (const p of questions.problems) console.error(`${p.file}:${p.line}: invalid check question: ${p.message}`);
-      throw new Error(questions.problems.length + " check question problem" + (questions.problems.length === 1 ? "" : "s") + " found");
+    if (args.includes("--track")) throw new Error("This course declares no tracks; validate it without --track");
+    const { course, operations, questions, warnings } = await validateOutline();
+    for (const warning of warnings) console.warn(warning);
+    if (args.includes("--run")) {
+      const failures = await acceptance(course.ids, "");
+      if (failures) throw new Error(failures + " step" + (failures === 1 ? "" : "s") + " failed the acceptance run");
     }
     if (args.includes("--json"))
-      return console.log(JSON.stringify({ valid: true, title: course.title, steps: course.ids.length, ...(tracks.report ? { tracks: tracks.report } : {}), actions: operations.actions.length, indicators: operations.indicators.length, sidecars: operations.sidecars.length, questions: questions.count }, null, 2));
-    const listed = tracks.report && Object.entries(tracks.report).filter(([track]) => !only || track === only);
+      return console.log(JSON.stringify({ valid: true, title: course.title, steps: course.ids.length, actions: operations.actions.length, indicators: operations.indicators.length, sidecars: operations.sidecars.length, questions: questions.count }, null, 2));
     return console.log(
-      "Valid course: " +
-        course.title +
-        " (" +
-        (listed ? "tracks: " + listed.map(([track, info]) => track + " " + info.steps.length + (info.steps.length === 1 ? " step" : " steps")).join(", ") + "; " : course.ids.length + " steps, ") +
-        operations.actions.length +
-        " actions, " +
-        operations.indicators.length +
-        " indicators, " +
-        operations.sidecars.length +
-        " sidecars, " +
-        questions.count +
-        " check questions)",
+      "Valid course: " + course.title + " (" + course.ids.length + " steps, " + operations.actions.length + " actions, " + operations.indicators.length + " indicators, " + operations.sidecars.length + " sidecars, " + questions.count + " check questions)",
     );
   }
   if (command === "saved") {
@@ -207,7 +278,7 @@ async function main() {
     return;
   }
   throw new Error(
-    "Usage: workshop setup [--json]|doctor [--json]|list|set <id>|reset <id>|test <id>|diff <id>|diff <side> <side>|saved <id> [list|save|restore <savedId>]|update [--offline|--apply --confirm update [--stash]]|progress|validate [--track <id>] [--json]|start --content <path>",
+    "Usage: workshop setup [--json]|doctor [--json] [--all-tracks]|list|set <id>|reset <id>|test <id>|diff <id>|diff <side> <side>|saved <id> [list|save|restore <savedId>]|update [--offline|--apply --confirm update [--stash]]|progress [--all-tracks]|validate [--run] [--track <id>] [--json]|tracks|track [<id>]|start --content <path> [--track <id>]",
   );
 }
 main().catch((error) => {

@@ -10,6 +10,8 @@ import { labConfig } from "./runtime.mjs";
 import { courseConfig, readProgress } from "./course.mjs";
 import { activeNotifications, muteNotification } from "./notifications.mjs";
 import { randomBytes } from "node:crypto";
+import { stateDirName } from "../core/tracks.mjs";
+import { trackPrefix } from "./sandbox.mjs";
 
 // Changes on every engine start: the UI resets the sandbox origin once per value.
 export const SANDBOX_GENERATION = randomBytes(8).toString("hex");
@@ -44,14 +46,18 @@ Lessons are rendered without running any of their code. Apps and browser tests r
 function structure(root, id) {
   const layout = stepLayout(root, id);
   const rel = (p) => p.slice(root.length + 1).replaceAll("\\", "/");
-  return `\n## Workspace structure for step ${id}\n\n| Copy | Folder |\n|---|---|\n| Problem (read-only starting point) | \`${rel(layout.problem)}\` |\n| Solution (reference) | \`${rel(layout.solution)}\` |\n| Your playground | \`.workshop/playgrounds/${id}\` |\n\nThe course stores your progress, saved playgrounds and preferences under \`.workshop/\` in the course folder.\n`;
+  return `\n## Workspace structure for step ${id}\n\n| Copy | Folder |\n|---|---|\n| Problem (read-only starting point) | \`${rel(layout.problem)}\` |\n| Solution (reference) | \`${rel(layout.solution)}\` |\n| Your playground | \`${stateDirName(root)}/playgrounds/${id}\` |\n\nThe course stores your progress, saved playgrounds and preferences under \`.workshop/\` in the course folder.\n`;
 }
 
 export async function handleContent({ req, res, url, root, json, readBody, sandboxOrigin }) {
   const path = url.pathname;
   if (path === "/api/content/config" && req.method === "GET") {
     const c = await contentConfig(root);
-    const course = await courseConfig(root);
+    // Course settings do not depend on a track: they load before one is chosen.
+    const course = await courseConfig(root).catch((error) => {
+      if (error.code !== "TRACK_REQUIRED") throw error;
+      return { title: "Workshop" };
+    });
     const title = c.title ?? course.title;
     return json(res, 200, {
       sandboxOrigin,
@@ -119,7 +125,9 @@ export async function handleContent({ req, res, url, root, json, readBody, sandb
     return json(res, 200, {
       ...app,
       variant,
-      url: app.type ? `${sandboxOrigin}/${app.type === "export" ? "export" : "app"}/${id}/${variant}/` : null,
+      url: app.type ? `${sandboxOrigin}${trackPrefix(root)}/${app.type === "export" ? "export" : "app"}/${id}/${variant}/` : null,
+      // Prefix of in-browser test pages: <appBase>?__icode_test=<file>.
+      appBase: app.type ? `${sandboxOrigin}${trackPrefix(root)}/app/${id}/${variant}/` : null,
       exerciseForm: fillForm(c.forms.exercise, { workshopTitle: c.title ?? course.title, exerciseTitle: group?.title ?? module?.title ?? lab.title }),
       exercise: { title: group?.title ?? module?.title ?? lab.title, last: steps.at(-1) === id, steps },
     }), true;

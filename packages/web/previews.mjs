@@ -3,6 +3,7 @@ import { executionWorkspace } from "./variants.mjs";
 import { startProcess } from "../adapter-api/node.mjs";
 import { labConfig } from "./runtime.mjs";
 import { registerProcess } from "./processes.mjs";
+import { activeTrackId, trackKey } from "../core/tracks.mjs";
 const sessions = new Map();
 export function validatePreview(preview) {
   if (preview === undefined) return undefined;
@@ -19,19 +20,25 @@ export function validatePreview(preview) {
     throw new Error("Invalid preview configuration");
   return { command: preview.command, port: preview.port };
 }
-export async function stopPreview(id) {
-  const session = sessions.get(id);
+// Previews are keyed by track and step: the same step ID in two tracks is two
+// previews. `root` is omitted only by callers that hold a key already.
+const keyOf = (id, root) => (root === undefined ? id : trackKey(root, id));
+async function stopKey(key) {
+  const session = sessions.get(key);
   if (session) {
     await session.stop();
     await session.cleanup?.();
-    sessions.delete(id);
+    if (sessions.get(key) === session) sessions.delete(key);
   }
   return { running: false };
 }
+export const stopPreview = (id, root) => stopKey(keyOf(id, root));
 export async function startPreview(root, id, variant = "playground") {
   const config = await labConfig(root, id);
   if (!config.preview) throw new Error("This lab has no preview");
-  await stopPreview(id);
+  const key = keyOf(id, root);
+  const track = activeTrackId(root);
+  await stopKey(key);
   const { port, command } = config.preview;
   if ([...sessions.values()].some((s) => s.port === port))
     throw new Error("Preview port already used by another lab");
@@ -60,25 +67,27 @@ export async function startPreview(root, id, variant = "playground") {
   session.cleanup = workspace.cleanup;
   session.port = port;
   session.variant = variant;
-  sessions.set(id, session);
+  session.step = id;
+  session.track = track;
+  sessions.set(key, session);
   registerProcess({
     kind: "preview",
-    label: "Preview " + id + " (" + variant + ")",
+    label: "Preview " + id + " (" + variant + (track ? ", " + track : "") + ")",
     command,
     port,
     session,
-    stop: () => stopPreview(id),
+    stop: () => stopKey(key),
   });
   session.completion.then(
     () => {
       finished = true;
       workspace.cleanup().catch(() => {});
-      if (sessions.get(id) === session) sessions.delete(id);
+      if (sessions.get(key) === session) sessions.delete(key);
     },
     () => {
       finished = true;
       workspace.cleanup().catch(() => {});
-      if (sessions.get(id) === session) sessions.delete(id);
+      if (sessions.get(key) === session) sessions.delete(key);
     },
   );
   const url = "http://127.0.0.1:" + port;
@@ -90,17 +99,22 @@ export async function startPreview(root, id, variant = "playground") {
     } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }
-  await stopPreview(id);
+  await stopKey(key);
   throw new Error("Preview did not become ready: " + output);
 }
 export async function stopAllPreviews() {
-  await Promise.all([...sessions.keys()].map(stopPreview));
+  await Promise.all([...sessions.keys()].map(stopKey));
 }
 
-export function runningPreviews() {
-  return [...sessions.entries()].map(([id, s]) => ({
-    id,
-    port: s.port,
-    variant: s.variant,
-  }));
+/** Running previews; with `root`, those of the active track only. */
+export function runningPreviews(root) {
+  const track = root === undefined ? undefined : activeTrackId(root);
+  return [...sessions.values()]
+    .filter((s) => track === undefined || (s.track ?? null) === track)
+    .map((s) => ({
+      id: s.step,
+      port: s.port,
+      variant: s.variant,
+      ...(s.track ? { track: s.track } : {}),
+    }));
 }

@@ -7,11 +7,12 @@ import { SANDBOX_PORT } from "./content-config.mjs";
 import { integrationStatus, readIntegration } from "./integrations.mjs";
 import { planMigration, migrateWorkspace } from "./migration.mjs";
 import { askTutor, tutorConfig } from "./tutor.mjs";
-import { courseConfig, readProgress, updateProgress } from "./course.mjs";
+import { courseConfig, readProgress, updateProgress, allProgress } from "./course.mjs";
+import { activeTrackId, courseTracks, resolveTrack, runWithTrack, selectTrack, selectedTrack, trackError, trackSteps } from "../core/tracks.mjs";
 import { executionWorkspace } from "./variants.mjs";
 import { startPreview, stopPreview, stopAllPreviews } from "./previews.mjs";
 import {
-  courseOperations,
+  trackOperations,
   indicatorStatus,
   startAction,
   actionRun,
@@ -31,6 +32,7 @@ import {
 } from "./processes.mjs";
 import {
   startSidecars,
+  syncSidecars,
   listSidecars,
   sidecarLogs,
   restartSidecar,
@@ -81,6 +83,7 @@ import {
   selectWorkspace,
   saveWorkspace,
   workspacePath,
+  playgroundsDir,
 } from "./workspaces.mjs";
 
 const root = resolve(
@@ -189,6 +192,9 @@ async function gateDecision(req, pathname) {
   // Check questions touch only progress.json (serialised by its own queue):
   // a learner can answer them while a test run or hook holds the gate.
   if (QUESTION_ROUTES.has(pathname)) return "exempt";
+  // Selecting a track writes one small file; a test, a hook or an action in
+  // flight keeps the track it started in.
+  if (pathname === "/api/track") return "exempt";
   if (action && ACTION_EXCLUSIVE.has(pathname))
     return "A course action is running. Wait for it to finish or cancel it first.";
   if (mutationActive)
@@ -219,7 +225,68 @@ function ndjson(res) {
     if (!res.destroyed) res.write(JSON.stringify(event) + "\n");
   };
 }
-const server = createServer(async (req, res) => {
+// ---------- tracks (docs/course-tracks.md) ----------
+const TRACK_STATUS = { TRACK_REQUIRED: 409, UNKNOWN_TRACK: 400, TRACK_LOCKED: 403, STEP_NOT_IN_TRACK: 404 };
+/**
+ * The track a request names (x-icode-track header or ?track=), otherwise the
+ * selected track. The id is checked against the declared tracks before it is
+ * used for anything.
+ */
+function requestTrack(req) {
+  const header = req.headers["x-icode-track"];
+  let query = null;
+  try {
+    query = new URL(req.url, "http://localhost").searchParams.get("track");
+  } catch {}
+  if (header !== undefined && query !== null && header !== query)
+    throw trackError("UNKNOWN_TRACK", "The track header and the track parameter disagree");
+  return resolveTrack(root, header ?? query ?? undefined);
+}
+function tracksInfo(active) {
+  const tracks = courseTracks(root);
+  return {
+    tracks: tracks.map((track) => ({
+      id: track.id,
+      title: track.title,
+      description: track.description,
+      runtime: track.runtime,
+      steps: trackSteps(root, track).length,
+      ...(track.entitlement ? { entitlement: track.entitlement } : {}),
+    })),
+    selected: tracks.length ? selectedTrack(root) : null,
+    active: active ?? null,
+  };
+}
+// Scoped sidecars follow the selected track; while a course action runs, the
+// adjustment waits for it to end (the action may depend on a sidecar).
+let sidecarSyncPending = false;
+function syncSidecarsSoon() {
+  if (process.env.ICODE_SIDECARS === "0") return;
+  const sync = () => syncSidecars(root).catch((error) => console.error("Sidecars not adjusted: " + error.message));
+  const action = currentAction();
+  if (!action) return sync();
+  if (sidecarSyncPending) return;
+  sidecarSyncPending = true;
+  const { unsubscribe } = subscribeAction(action.runId, (event) => {
+    if (event.type !== "result") return;
+    sidecarSyncPending = false;
+    unsubscribe();
+    sync();
+  });
+}
+const server = createServer((req, res) => {
+  // The whole request runs in one track, resolved once: a switch made while
+  // it is in flight does not move it to another track.
+  let track = null,
+    trackFailure = null;
+  try {
+    track = requestTrack(req);
+  } catch (error) {
+    trackFailure = error;
+  }
+  return runWithTrack(track, () => handle(req, res, track, trackFailure));
+});
+async function handle(req, res, track, trackFailure) {
   // The API is never a document or a frame.
   res.setHeader("x-frame-options", "DENY");
   res.setHeader("content-security-policy", "default-src 'none'; frame-ancestors 'none'; sandbox");
@@ -255,7 +322,17 @@ const server = createServer(async (req, res) => {
   let ownsMutation = false;
   try {
     const url = new URL(req.url, "http://localhost");
+    // Selecting a track names it in the body; a stale header must not block it.
+    const selecting = url.pathname === "/api/track" || url.pathname === "/api/tracks";
+    if (trackFailure && !selecting) throw trackFailure;
+    if (url.pathname === "/api/tracks" && req.method === "GET") return json(res, 200, tracksInfo(track));
     const gate = await gateDecision(req, url.pathname);
+    if (url.pathname === "/api/track" && req.method === "PUT") {
+      const body = await readBody(req);
+      const selected = selectTrack(root, body.track);
+      syncSidecarsSoon();
+      return json(res, 200, tracksInfo(selected));
+    }
     if (gate !== "none" && gate !== "exempt") {
       if (gate !== "gated") return json(res, 409, { error: gate });
       mutationActive = true;
@@ -272,11 +349,11 @@ const server = createServer(async (req, res) => {
         200,
         url.pathname === "/api/start"
           ? await startPreview(root, id, variant)
-          : await stopPreview(id),
+          : await stopPreview(id, root),
       );
     }
     if (url.pathname === "/api/operations" && req.method === "GET") {
-      const { actions, sidecars } = await courseOperations(root);
+      const { actions, sidecars } = await trackOperations(root);
       return json(res, 200, {
         actions,
         sidecars: sidecars.map((sidecar) => ({
@@ -444,6 +521,17 @@ const server = createServer(async (req, res) => {
     }
     if (url.pathname === "/api/doctor" && req.method === "GET")
       return json(res, 200, await doctor(root));
+    if (url.pathname === "/api/doctor" && req.method === "POST")
+      // Also runs the active track's doctor script (a course script).
+      return json(
+        res,
+        200,
+        await doctor(root, {
+          runScript: true,
+          onSpawn: (session) =>
+            gateProcessIds.add(registerProcess({ kind: "doctor", label: "Track checks" + (track ? " (" + track + ")" : ""), command: ["doctor"], session, stop: () => session.stop() }).id),
+        }),
+      );
     if (url.pathname === "/api/integrations" && req.method === "GET")
       return json(res, 200, { integrations: integrationStatus() });
     if (url.pathname === "/api/integrations/read" && req.method === "POST")
@@ -474,7 +562,7 @@ const server = createServer(async (req, res) => {
           targetId,
           { operation: "migrate", source: { step: sourceId, variant: "playground" }, srcDir: workspacePath(root, sourceId) },
           async () => {
-            await stopPreview(targetId);
+            await stopPreview(targetId, root);
             return migrateWorkspace(root, sourceId, targetId);
           },
           { onSpawn: ownGate },
@@ -511,7 +599,7 @@ const server = createServer(async (req, res) => {
       const srcDir =
         backup === undefined
           ? variantRoot(root, sourceId, variant)
-          : join(root, ".workshop", "playgrounds", backup);
+          : join(playgroundsDir(root), backup);
       return json(
         res,
         200,
@@ -524,7 +612,7 @@ const server = createServer(async (req, res) => {
             srcDir,
           },
           async () => {
-            await stopPreview(id);
+            await stopPreview(id, root);
             return replaceWorkspace(root, id, { sourceId, variant, backup });
           },
           { onSpawn: ownGate },
@@ -542,7 +630,7 @@ const server = createServer(async (req, res) => {
           id,
           { operation: "reset", source: { step: id, variant: "problem" }, srcDir: stepLayout(root, id).problem },
           async () => {
-            await stopPreview(id);
+            await stopPreview(id, root);
             return resetWorkspace(root, id);
           },
           { onSpawn: ownGate },
@@ -580,7 +668,7 @@ const server = createServer(async (req, res) => {
           id,
           { operation: "restore", source: { step: id, variant: "saved", savedId }, srcDir },
           async () => {
-            await stopPreview(id);
+            await stopPreview(id, root);
             const restored = await restoreSaved(root, id, savedId);
             return { ...(await selectWorkspace(root, id)), backup: restored.previous };
           },
@@ -706,7 +794,11 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { saved: true });
     }
     if (url.pathname === "/api/progress") {
-      if (req.method === "GET") return json(res, 200, await readProgress(root));
+      if (req.method === "GET") {
+        const progress = await readProgress(root);
+        if (!courseTracks(root).length) return json(res, 200, progress);
+        return json(res, 200, { ...progress, track, ...(url.searchParams.get("all") === "1" ? { tracks: await allProgress(root) } : {}) });
+      }
       if (req.method === "PUT") {
         const { id, complete } = await readBody(req);
         return json(res, 200, await updateProgress(root, id, complete));
@@ -795,7 +887,7 @@ const server = createServer(async (req, res) => {
               gateProcessIds.add(
                 registerProcess({
                   kind: "test",
-                  label: "Tests " + id + " (" + variant + ")",
+                  label: "Tests " + id + " (" + variant + (track ? ", " + track : "") + ")",
                   command: ["test", id, variant],
                   session,
                   stop: () => controller.abort(),
@@ -834,9 +926,10 @@ const server = createServer(async (req, res) => {
           }) + "\n",
         );
     } else
-      json(res, 400, {
+      json(res, TRACK_STATUS[error.code] ?? 400, {
         error: error.message,
         ...(error.code === "PORT_OCCUPIED" ? { code: error.code, port: error.port } : {}),
+        ...(TRACK_STATUS[error.code] ? { code: error.code, ...(error.tracks ? { tracks: error.tracks } : {}), ...(error.step ? { step: error.step } : {}) } : {}),
         ...(error.hooks?.length ? { hooks: error.hooks } : {}),
       });
   } finally {
@@ -845,7 +938,7 @@ const server = createServer(async (req, res) => {
       gateProcessIds.clear();
     }
   }
-});
+}
 server.listen(port, host, () => {
   console.log(
     "Icode Workshop API on http://" + host + ":" + port + " using " + root,

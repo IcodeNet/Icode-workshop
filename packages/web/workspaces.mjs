@@ -4,6 +4,10 @@ import { cp, mkdir, readFile, stat, writeFile, rm } from "node:fs/promises";
 import { join, resolve, dirname, basename } from "node:path";
 import { validateId } from "../core/index.mjs";
 import { labConfig } from "./runtime.mjs";
+import { stateDir } from "../core/tracks.mjs";
+
+/** The folder that holds the active track's playgrounds and their backups. */
+export const playgroundsDir = (root) => join(stateDir(root), "playgrounds");
 
 async function exists(path) {
   try {
@@ -16,7 +20,7 @@ async function exists(path) {
 }
 export function workspacePath(root, id) {
   validateId(id);
-  return join(resolve(root), ".workshop", "playgrounds", id);
+  return join(playgroundsDir(root), id);
 }
 export async function selectWorkspace(root, id) {
   const path = workspacePath(root, id);
@@ -26,7 +30,7 @@ export async function selectWorkspace(root, id) {
   await assertSafePath(starter);
   if (!(await exists(starter))) throw new Error("Unknown exercise");
   if (!(await exists(path))) {
-    await mkdir(join(resolve(root), ".workshop", "playgrounds"), {
+    await mkdir(playgroundsDir(root), {
       recursive: true,
     });
     const { isQuestionLessonFile } = await import("./files.mjs");
@@ -105,7 +109,7 @@ const backupTime = (name) => Number(name.split(".backup-")[1]?.split("-")[0]) ||
 export async function pruneBackups(root, id) {
   const { limit, maxBytes } = await backupConfig(root);
   const names = (await listBackups(root, id)).sort((a, b) => backupTime(b) - backupTime(a) || b.localeCompare(a));
-  const parent = join(resolve(root), ".workshop", "playgrounds");
+  const parent = playgroundsDir(root);
   const removed = [];
   let total = 0;
   for (const [index, name] of names.entries()) {
@@ -144,7 +148,7 @@ export async function listBackups(root, id) {
   workspacePath(root, id);
   const { readdir } = await import("node:fs/promises");
   const { assertSafePath } = await import("./files.mjs");
-  const parent = join(resolve(root), ".workshop", "playgrounds");
+  const parent = playgroundsDir(root);
   await assertSafePath(parent);
   try {
     return (await readdir(parent, { withFileTypes: true }))
@@ -178,14 +182,14 @@ export async function replaceWorkspace(
       !(await listBackups(root, id)).includes(backup)
     )
       throw new Error("Unknown backup");
-    source = join(resolve(root), ".workshop", "playgrounds", backup);
+    source = join(playgroundsDir(root), backup);
   } else {
     source = variantRoot(root, sourceId, variant);
     await listFiles(root, sourceId, variant);
   }
   await assertSafePath(path);
   await assertSafePath(source);
-  await mkdir(join(resolve(root), ".workshop", "playgrounds"), {
+  await mkdir(playgroundsDir(root), {
     recursive: true,
   });
   const token = Date.now() + "-" + randomUUID();

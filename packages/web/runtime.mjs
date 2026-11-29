@@ -18,6 +18,7 @@ import { createAdapterRegistry, loadAdapters } from "../adapter-api/index.mjs";
 import { nodeAdapter } from "../adapter-api/node-adapter.mjs";
 import { createPythonAdapter } from "../adapter-api/python-adapter.mjs";
 import { validateId } from "../core/index.mjs";
+import { activeTrack, stateDir, trackLabManifest } from "../core/tracks.mjs";
 
 export const registry = createAdapterRegistry();
 registry.register(nodeAdapter);
@@ -32,17 +33,28 @@ for (const adapter of [
 // Explicit operator configuration, never derived from exercise manifests.
 await loadAdapters(registry, JSON.parse(process.env.WORKSHOP_ADAPTERS || "[]"));
 
+/**
+ * The raw lab manifest of a step (undefined when it has none). In a course
+ * with tracks it follows trackLabManifest (docs/course-tracks.md).
+ */
+export async function labManifest(root, layout) {
+  if (!layout.track) {
+    try {
+      return JSON.parse(await readFile(join(root, "exercises", layout.id, "lab.json"), "utf8"));
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      return undefined;
+    }
+  }
+  return trackLabManifest(layout, activeTrack(root)) ?? { runtime: "node", entry: "index.mjs" };
+}
 export async function labConfig(root, id) {
   validateId(id);
   let config;
   const layout = stepLayout(root, id);
   const host = hostConfig(root);
-  try {
-    config = JSON.parse(
-      await readFile(join(root, "exercises", id, "lab.json"), "utf8"),
-    );
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
+  config = await labManifest(root, layout);
+  if (config === undefined)
     config = layout.apps
       ? {
           runtime: "node",
@@ -64,7 +76,6 @@ export async function labConfig(root, id) {
             : undefined,
         }
       : { runtime: "node", entry: "index.mjs" };
-  }
   if (!registry.get(config.runtime))
     throw new Error("Unsupported lab runtime: " + config.runtime);
   const entry =
@@ -93,6 +104,7 @@ export async function labConfig(root, id) {
     testTab: config.testTab === undefined ? undefined : config.testTab === false ? false : (() => { throw new Error("testTab must be false or omitted"); })(),
     runtime: config.runtime,
     entry: config.entry || entry,
+    ...(layout.track ? { track: layout.track, handsOn: layout.kind } : {}),
     title: config.title ?? "Exercise " + id,
     description:
       config.description ?? "Complete the exercise and run its tests.",
@@ -127,7 +139,7 @@ async function runLab(
   try {
     const context = {
       workspaceRoot:
-        workspaceRoot || join(root, ".workshop", "playgrounds", id),
+        workspaceRoot || join(stateDir(root), "playgrounds", id),
       signal: controller.signal,
       env: courseEnvironment(root),
       onSpawn,

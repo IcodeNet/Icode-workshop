@@ -1,6 +1,7 @@
 // API routes: health, exercise warnings and the offline OG
 // image. Called by server.mjs after its Host, Origin, Sec-Fetch-Site and
 // session checks and the mutation gate; every route here is read-only.
+import { courseTracks } from "../core/tracks.mjs";
 import { git, parsePorcelain } from "./update.mjs";
 import { courseConfig } from "./course.mjs";
 import { contentConfig } from "./content-config.mjs";
@@ -12,10 +13,15 @@ let warningCache = { at: 0, value: null };
 /** Files under exercises/ that differ from the committed course. No git: none. */
 export async function exerciseWarnings(root, { maxAgeMs = 2000 } = {}) {
   if (warningCache.value && warningCache.root === root && Date.now() - warningCache.at < maxAgeMs) return warningCache.value;
-  const result = await git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "exercises"], { timeoutMs: 5000 });
+  // With tracks, track-own steps live under tracks/<id>/exercises.
+  let folders = ["exercises"];
+  try {
+    if (courseTracks(root).length) folders = ["exercises", "tracks"];
+  } catch {}
+  const result = await git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ...folders], { timeoutMs: 5000 });
   let value = { warnings: [] };
   if (result.code === 0) {
-    const paths = [...new Set(parsePorcelain(result.stdout))].filter((p) => p.startsWith("exercises/")).sort();
+    const paths = [...new Set(parsePorcelain(result.stdout))].filter((p) => folders.some((folder) => p.startsWith(folder + "/"))).sort();
     if (paths.length)
       value = {
         warnings: [

@@ -89,6 +89,8 @@ function lessonCandidates(root, layout) {
       ]
     : [
         ["Lesson", join(layout.base, "README.md")],
+        // Track hands-on can add notes to the shared lesson.
+        ...(layout.kind === "track" ? [["Track notes", join(layout.handsOn, "README.md")]] : []),
         ["Exercise wrap-up", join(layout.base, "FINISHED.md")],
       ];
 }

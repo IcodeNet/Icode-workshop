@@ -18,7 +18,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
 import { validateId } from "../core/index.mjs";
 import { assertSafePath } from "./files.mjs";
-import { pruneBackups, workspacePath } from "./workspaces.mjs";
+import { pruneBackups, workspacePath, playgroundsDir } from "./workspaces.mjs";
+import { stateDir } from "../core/tracks.mjs";
 import { compileIgnore } from "./ignore.mjs";
 import { outputPatterns } from "./exclusions.mjs";
 
@@ -59,7 +60,7 @@ export function validateSavedId(savedId) {
 }
 export function savedBase(root, id) {
   validateId(id);
-  return join(resolve(root), ".workshop", "saved-playgrounds", id);
+  return join(stateDir(root), "saved-playgrounds", id);
 }
 
 /** Course limits from course.json#savedPlaygrounds. Pure validation exported for tests. */
@@ -317,7 +318,7 @@ export async function restoreSaved(root, id, savedId) {
   const token = Date.now() + "-" + randomUUID();
   const staging = path + ".staging-" + token,
     previous = path + ".backup-" + token;
-  await mkdir(join(resolve(root), ".workshop", "playgrounds"), { recursive: true });
+  await mkdir(playgroundsDir(root), { recursive: true });
   const moved = [];
   try {
     await copyTree(source, staging, tree);
