@@ -294,6 +294,11 @@ export function handleContentLink(event, handlers) {
     handlers.course?.(decodeURIComponent(href.slice(8)));
     return true;
   }
+  if (href.startsWith("#ui=")) {
+    event.preventDefault();
+    handlers.ui?.(decodeURIComponent(href.slice(4)), anchor);
+    return true;
+  }
   if (href.startsWith("#step=")) {
     event.preventDefault();
     handlers.step?.(decodeURIComponent(href.slice(6)));

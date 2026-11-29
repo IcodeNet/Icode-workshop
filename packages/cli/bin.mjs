@@ -18,7 +18,7 @@ import { withPlaygroundHooks } from "../web/playground-ops.mjs";
 import { diffSides, ignorePatterns, compileIgnore } from "../web/diff.mjs";
 import { updateStatus, checkForUpdates, applyUpdate } from "../web/update.mjs";
 import { contentConfig } from "../web/content-config.mjs";
-import { validateQuestions } from "../web/lessons.mjs";
+import { validateQuestions, validateUiReferences } from "../web/lessons.mjs";
 const args = process.argv.slice(2),
   command = args[0],
   contentFlag = args.indexOf("--content");
@@ -60,6 +60,8 @@ async function main() {
     await savedConfig(content);
     const manifest = JSON.parse(await readFile(resolve(content, "course.json"), "utf8").catch(() => "{}"));
     validateBackupConfig(manifest.backups);
+    if (manifest.uiReferences !== undefined && (typeof manifest.uiReferences !== "object" || manifest.uiReferences === null || !["boolean", "undefined"].includes(typeof manifest.uiReferences.autoLink)))
+      console.warn('Content warning: uiReferences must be an object such as { "autoLink": false }; bold UI labels link automatically.');
     await outputPatterns(content, course.ids);
     compileIgnore(await ignorePatterns(content, []));
     // Content settings are optional: invalid ones are dropped, reported here.
@@ -68,6 +70,8 @@ async function main() {
     // Check questions: every invalid block is reported with its file and line.
     const pages = Object.values(contentSettings.pages || {}).filter((p) => typeof p === "string").map((p) => resolve(content, ...p.split("/")));
     const questions = await validateQuestions(content, course.ids, pages);
+    // UI references to unknown targets read as bold text: warnings, not failures.
+    for (const p of await validateUiReferences(content, course.ids, pages)) console.warn(`${p.file}:${p.line}: warning: ${p.message}`);
     if (questions.problems.length) {
       for (const p of questions.problems) console.error(`${p.file}:${p.line}: invalid check question: ${p.message}`);
       throw new Error(questions.problems.length + " check question problem" + (questions.problems.length === 1 ? "" : "s") + " found");

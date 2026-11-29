@@ -347,7 +347,7 @@ export function useIndicators() {
 export function IndicatorBanner({ indicators }) {
   if (!indicators.length) return null;
   return (
-    <div className="indicator-banners" role="region" aria-label="Course status">
+    <div className="indicator-banners" role="region" aria-label="Course status" data-ui="cost-banner">
       {indicators.map((item) => (
         <p key={item.path} className={"indicator " + item.level}>
           <strong>

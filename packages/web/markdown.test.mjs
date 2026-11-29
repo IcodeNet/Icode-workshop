@@ -322,3 +322,27 @@ test("a heading's accessible name is its own text: the section link sits beside 
   for (const [, inner] of html.matchAll(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/g)) assert.doesNotMatch(inner, /<a |aria-label|#/);
   assert.equal([...html.matchAll(/class="heading-anchor"/g)].length, 3);
 });
+
+test("UI references: ui: links to registry targets, bold labels that link themselves, unknown targets read as bold", async () => {
+  const { renderLesson, uiReferenceProblems } = await import("./markdown.mjs");
+  const source = [
+    "Press [Run tests](ui:run-tests), then open **Your code**.",
+    "**Tools** stays bold: generic words never link themselves.",
+    "[Nowhere](ui:nowhere) and [Odd](ui:Run Tests) read as bold.",
+    "## **Run tests** in a heading stays a heading",
+    "`[code](ui:nope)`",
+  ].join("\n\n");
+  const on = await renderLesson(source, {});
+  assert.match(on.html, /<a href="#ui=run-tests" class="engine-link ui-ref"[^>]*>Run tests<\/a>/);
+  assert.match(on.html, /<a href="#ui=your-code" class="engine-link ui-ref"[^>]*><strong>Your code<\/strong><\/a>/);
+  assert.match(on.html, /<strong>Tools<\/strong>/);
+  assert.match(on.html, /<strong>Nowhere<\/strong>/);
+  assert.doesNotMatch(on.html, /href="ui:/);
+  assert.equal((on.html.match(/#ui=/g) || []).length, 2);
+  assert.ok(on.warnings.some((w) => w.includes("Unknown UI target (ui:nowhere)")));
+  const off = await renderLesson(source, { autoLink: false });
+  assert.equal((off.html.match(/#ui=/g) || []).length, 1);
+  assert.deepEqual(uiReferenceProblems(source + "\n\n```md\n[x](ui:fenced)\n```\n[Save](ui:save)", "exercises/01/README.md"), [
+    { file: "exercises/01/README.md", line: 5, message: 'unknown UI target "nowhere"' },
+  ]);
+});

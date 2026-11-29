@@ -2,6 +2,7 @@
 // is rewritten, never evaluated; HTML is sanitised with an explicit allowlist;
 // every URL passes an explicit policy; code is highlighted server-side with
 // Shiki from text only. See docs/content.md.
+import { AUTO_LINK_LABELS, UI_TARGET_IDS, uiHref } from "./src/ux/ui-targets.js";
 import { contrast, parseColor } from "./src/ux/contrast.js";
 import { unified } from "unified";
 import remarkParse from "remark-parse";
@@ -265,6 +266,48 @@ export function policy(raw, { kind = "link", root = null, docDir = "", sandboxOr
   return { href: "#course=" + encodeURIComponent(joined) };
 }
 
+// ---------- UI references: [Run tests](ui:run-tests) ----------
+/** A link to a workshop control: `#ui=<id>`, drawn as a button-like link. */
+const uiLink = (id, children) => el("a", { href: "#ui=" + id, className: ["engine-link", "ui-ref"], title: "Show this in the workshop" }, children);
+/**
+ * A `ui:` link becomes a UI reference when its target is in the registry.
+ * An unknown target reads as bold text, as in any other renderer, and is
+ * reported.
+ */
+function uiReference(node, ctx) {
+  const id = uiHref(node.properties.href);
+  if (id && UI_TARGET_IDS.has(id)) {
+    Object.assign(node, uiLink(id, node.children));
+    return false;
+  }
+  ctx.warnings.push("Unknown UI target (" + String(node.properties.href).trim().slice(0, 60) + ")");
+  node.tagName = "strong";
+  node.properties = {};
+  return false;
+}
+/** Bold text that is exactly an `auto` registry label links itself (course setting uiReferences.autoLink). */
+function autoLinkUi(ctx) {
+  return (tree) => {
+    if (!ctx.autoLink) return;
+    const skip = new Set(["a", "h1", "h2", "h3", "h4", "h5", "h6", "code", "pre", "summary", "button"]);
+    const visit = (node, depth) => {
+      if (depth > 5000) throw new RangeError("Document nested too deeply");
+      if (!node.children) return;
+      node.children = node.children.map((child) => {
+        if (child.type !== "element") return child;
+        if (skip.has(child.tagName) || classes(child).includes("callout-label")) return child;
+        if (child.tagName === "strong" && child.children?.length === 1 && child.children[0].type === "text") {
+          const id = AUTO_LINK_LABELS.get(child.children[0].value.trim());
+          if (id) return uiLink(id, [child]);
+        }
+        visit(child, depth + 1);
+        return child;
+      });
+    };
+    visit(tree, 0);
+  };
+}
+
 /** Text appended, visually hidden, to every link that opens a new tab. */
 export const NEW_TAB_HINT = " (opens in a new tab)";
 function applyPolicy(ctx) {
@@ -278,6 +321,7 @@ function applyPolicy(ctx) {
         if (node.tagName === "img") node.tagName = "span";
         return;
       }
+      if (node.tagName === "a" && /^\s*ui:/i.test(String(p[attr]))) return uiReference(node, ctx);
       const result = policy(String(p[attr]), { kind: node.tagName === "img" ? "image" : "link", docDir: ctx.docDir, sandboxOrigin: ctx.sandboxOrigin });
       if (result.blocked) {
         delete p[attr];
@@ -828,7 +872,8 @@ function pipeline(ctx, options = {}) {
     .use(rehypeRaw)
     .use(() => components(ctx))
     .use(rehypeSanitize, schema)
-    .use(() => applyPolicy(ctx));
+    .use(() => applyPolicy(ctx))
+    .use(() => autoLinkUi(ctx));
   // Headings inside a question get no ids or TOC entries.
   if (!options.nested) processor.use(() => headings(ctx));
   return processor.use(() => code(ctx));
@@ -850,6 +895,7 @@ export async function renderLesson(source, options = {}) {
     docPath: options.docPath ?? "",
     sandboxOrigin: options.sandboxOrigin ?? "",
     mdx: Boolean(options.mdx),
+    autoLink: options.autoLink !== false,
     warnings: [],
     toc: [],
     questions: [],
@@ -959,3 +1005,27 @@ export async function renderCached(key, source, options) {
   return result;
 }
 export { escapeHtml };
+
+/**
+ * `ui:` references to targets the registry does not know, with their line:
+ * workshop validate reports them as warnings. Code blocks and inline code
+ * are skipped.
+ */
+export function uiReferenceProblems(source, file) {
+  const problems = [];
+  let fence = null;
+  String(source).split(/\r?\n/).forEach((line, index) => {
+    const marker = /^\s*(```+|~~~+)/.exec(line);
+    if (marker) {
+      if (!fence) fence = marker[1][0];
+      else if (marker[1][0] === fence) fence = null;
+      return;
+    }
+    if (fence) return;
+    for (const match of line.replace(/`[^`]*`/g, "").matchAll(/\]\(\s*ui:([^)\s]*)\s*\)/gi)) {
+      const id = uiHref("ui:" + match[1]);
+      if (!id || !UI_TARGET_IDS.has(id)) problems.push({ file, line: index + 1, message: 'unknown UI target "' + match[1].slice(0, 60) + '"' });
+    }
+  });
+  return problems;
+}

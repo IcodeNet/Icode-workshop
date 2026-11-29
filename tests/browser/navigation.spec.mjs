@@ -56,7 +56,7 @@ test("the step header stays in view while the lesson scrolls, and counts steps w
   await expect(head.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
   expect(await place()).toEqual(before);
   // Previous and next say what they do and show their shortcut.
-  await expect(head.getByRole("button", { name: "Next step" })).toBeDisabled();
+  await expect(head.getByRole("button", { name: "Next step" })).toBeEnabled();
   await head.getByRole("button", { name: "Previous step" }).focus();
   await expect(page.getByRole("tooltip").filter({ hasText: "Previous step" })).toBeVisible();
   await expect(page.getByRole("tooltip").filter({ hasText: "Previous step" }).locator("kbd").first()).toBeVisible();
@@ -202,7 +202,7 @@ test("learners see step numbers within each module; folder ids with gaps stay in
   const numbers = await nav.locator("button.exercise .number").allTextContents();
   expect(numbers.slice(0, 8)).toEqual(["1.1", "1.2", "2.1", "2.2", "2.3", "3.1", "3.2", "4.1"]);
   expect(numbers.slice(8, 18)).toEqual(Array.from({ length: 10 }, (_, i) => "5." + (i + 1)));
-  expect(numbers.at(-1)).toBe("6.1");
+  expect(numbers.slice(-2)).toEqual(["6.1", "7.1"]);
   expect(numbers.filter((n) => /^\d\d$/.test(n))).toEqual([]);
   // The step header, the lesson and the palette use the same number.
   await openStep(page, /^6\.1 Pane layout/);

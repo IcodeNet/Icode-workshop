@@ -119,8 +119,8 @@ export function StepHeader({ course, ids, selected, exercise, busy, bindings, on
               Questions {checked}/{questions.length}
             </Badge>
           )}
-          <TipButton iconOnly icon="chevron-left" label="Previous step" align="end" tip="Previous step" binding={shortBinding(bindings["nav.prev"])} disabled={busy || !prev} onClick={() => onChoose(prev)} />
-          <TipButton iconOnly icon="chevron-right" label="Next step" align="end" tip="Next step" binding={shortBinding(bindings["nav.next"])} disabled={busy || !next} onClick={() => onChoose(next)} />
+          <TipButton iconOnly icon="chevron-left" label="Previous step" data-ui="previous-step" align="end" tip="Previous step" binding={shortBinding(bindings["nav.prev"])} disabled={busy || !prev} onClick={() => onChoose(prev)} />
+          <TipButton iconOnly icon="chevron-right" label="Next step" data-ui="next-step" align="end" tip="Next step" binding={shortBinding(bindings["nav.next"])} disabled={busy || !next} onClick={() => onChoose(next)} />
         </>
       }
       description={exercise.description}
@@ -289,6 +289,7 @@ export function StepListActions({ ids, completed, busy, bindings, onChoose }) {
         iconOnly
         icon="skip"
         label="Next incomplete step"
+        data-ui="next-incomplete"
         align="end"
         tip={next ? "Next incomplete step" : "Every step is complete"}
         binding={shortBinding(bindings["nav.incomplete"])}
@@ -296,7 +297,7 @@ export function StepListActions({ ids, completed, busy, bindings, onChoose }) {
         onClick={() => onChoose(next)}
       />
       <span className="tip-host" data-align="end">
-        <a className="icon-button" href="/api/progress" download="workshop-progress.json" aria-label="Export progress" aria-describedby="export-progress-tip">
+        <a className="icon-button" data-ui="export-progress" href="/api/progress" download="workshop-progress.json" aria-label="Export progress" aria-describedby="export-progress-tip">
           <Icon name="download" />
         </a>
         <span role="tooltip" id="export-progress-tip" className="tooltip">

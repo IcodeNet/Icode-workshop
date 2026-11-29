@@ -1,0 +1,138 @@
+// Lesson text that points at the UI: a reference reveals its control (opening
+// a collapsed pane, the right view or the right output panel first), scrolls
+// it into view, highlights it briefly and moves focus to it. A control that is
+// not on the page gets a short note instead.
+import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+const THEMES = ["dark", "light", "high-contrast"];
+test.use({ viewport: { width: 1366, height: 768 } });
+
+async function putPreferences(page, ui) {
+  await page.evaluate(async (ui) => {
+    const { token } = await (await fetch("/api/session")).json();
+    for (let i = 0; i < 20; i++) {
+      const r = await fetch("/api/preferences", { method: "PUT", headers: { "content-type": "application/json", "x-icode-session": token }, body: JSON.stringify({ ui }) });
+      if (r.ok) return;
+      await new Promise((res) => setTimeout(res, 250));
+    }
+    throw new Error("could not store preferences");
+  }, ui);
+}
+const lesson = (page) => page.locator(".lesson-panel .lesson-html").first();
+const ref = (page, name) => lesson(page).getByRole("link", { name, exact: true });
+
+async function openUiStep(page, ui = {}) {
+  await page.goto("/");
+  await putPreferences(page, { theme: "dark", layout: {}, ...ui });
+  await page.reload();
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /^7\.1 UI references/ }).click();
+  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+  await expect(ref(page, "Run tests")).toBeVisible();
+}
+/** Clicking a reference focuses the control, marks it and scrolls it into view. */
+async function expectRevealed(page, name, control) {
+  await ref(page, name).click();
+  await expect(control).toBeFocused();
+  await expect(control).toHaveClass(/ui-highlight/);
+  await expect(control).toBeInViewport();
+}
+
+test("references render as button-like links; unknown targets and generic bold words stay plain bold", async ({ page }) => {
+  await openUiStep(page);
+  const html = lesson(page);
+  await expect(html.locator("a.ui-ref")).toHaveCount(13);
+  // **Run tests** links itself; **Tools** does not; an unknown target is bold text.
+  await expect(ref(page, "Run tests")).toHaveAttribute("href", "#ui=run-tests");
+  await expect(html.locator("strong", { hasText: "Tools" }).locator("xpath=ancestor::a")).toHaveCount(0);
+  await expect(html.getByRole("link", { name: "Nowhere" })).toHaveCount(0);
+  await expect(html.locator("strong", { hasText: "Nowhere" })).toHaveCount(1);
+  // Button-like: a border and no underline.
+  const style = await ref(page, "Run tests").evaluate((n) => [getComputedStyle(n).borderTopStyle, getComputedStyle(n).textDecorationLine]);
+  expect(style).toEqual(["solid", "none"]);
+});
+
+test("each kind of target is revealed, highlighted and focused: workbench controls, views, output panels, header and sidebar", async ({ page }) => {
+  await openUiStep(page);
+  await expectRevealed(page, "Run tests", page.locator('[data-ui="run-tests"]'));
+  await expectRevealed(page, "Your code", page.getByRole("tab", { name: "Your code", exact: true }));
+  // A control inside another view: the view opens first.
+  await expectRevealed(page, "Reset your code to the starter", page.getByRole("button", { name: "Reset your code to the starter", exact: true }));
+  await expect(page.getByRole("tab", { name: "Starter", exact: true })).toHaveAttribute("aria-selected", "true");
+  // An output panel: the tab is selected and its panel shows.
+  await expectRevealed(page, "Actions", page.getByRole("tab", { name: /^Actions/ }));
+  await expect(page.getByRole("tab", { name: /^Actions/ })).toHaveAttribute("aria-selected", "true");
+  await expectRevealed(page, "Test results", page.getByRole("tab", { name: "Test results", exact: true }));
+  // A disabled control (the last step has no next) is marked, with a note on why.
+  await ref(page, "Next step").click();
+  await expect(page.locator(".step-heading").getByRole("button", { name: "Next step" })).toHaveClass(/ui-highlight/);
+  await expect(page.locator(".ui-notice")).toHaveText("This is the last step.");
+  await expect(ref(page, "Next step")).toBeFocused();
+  await expectRevealed(page, "Commands", page.locator(".topbar").getByRole("button", { name: "Commands", exact: true }));
+  // A lesson target that is not a control: it takes focus for the reveal.
+  await expectRevealed(page, "check questions", page.locator(".lesson-panel .check-question").first());
+  // The highlight ends.
+  await expect(page.locator(".ui-highlight")).toHaveCount(0, { timeout: 4000 });
+});
+
+test("targets inside collapsed panes: the pane opens first", async ({ page }) => {
+  await openUiStep(page);
+  // Collapse the steps pane and the output drawer.
+  await page.keyboard.press("Control+b");
+  await expect(page.locator("#pane-steps")).toBeHidden();
+  await page.keyboard.press("Control+j");
+  await expect(page.locator("#pane-output")).toHaveClass(/output-collapsed/);
+  await expectRevealed(page, "Steps", page.locator("#pane-steps .step-list"));
+  await expect(page.locator("#pane-steps")).toBeVisible();
+  await expectRevealed(page, "Test results", page.getByRole("tab", { name: "Test results", exact: true }));
+  await expect(page.locator("#pane-output")).not.toHaveClass(/output-collapsed/);
+  // Collapse the workbench: a workbench control brings it back.
+  await page.locator("#pane-workbench").getByRole("button", { name: /Collapse/ }).first().click();
+  await expect(page.locator("#pane-workbench")).toBeHidden();
+  await expectRevealed(page, "Compare", page.getByRole("tab", { name: "Compare", exact: true }));
+  await expect(page.locator("#pane-workbench")).toBeVisible();
+});
+
+test("a target that is not on the page gets a note beside the link; focus stays on the link", async ({ page }) => {
+  await openUiStep(page);
+  const link = ref(page, "cost banner");
+  await link.click();
+  const note = page.locator(".ui-notice");
+  await expect(note).toHaveText(/cost banner appears here while course resources are running/);
+  await expect(page.locator(".ui-notice-region")).toHaveAttribute("aria-live", "polite");
+  await expect(link).toBeFocused();
+  const [a, n] = [await link.boundingBox(), await note.boundingBox()];
+  expect(n.y).toBeGreaterThanOrEqual(a.y + a.height);
+  await page.keyboard.press("Escape");
+  await expect(note).toHaveCount(0);
+});
+
+test("with reduced motion the control is marked without animating, and scrolling is instant", async ({ page }) => {
+  await openUiStep(page, { motion: "reduce" });
+  await ref(page, "Run tests").click();
+  const control = page.locator('[data-ui="run-tests"]');
+  await expect(control).toHaveClass(/ui-highlight/);
+  const [duration, outline] = await control.evaluate((n) => [parseFloat(getComputedStyle(n).animationDuration), getComputedStyle(n).outlineStyle]);
+  expect(duration).toBeLessThan(0.01);
+  expect(outline).toBe("solid");
+});
+
+test("keyboard: Enter on a reference reveals its control", async ({ page }) => {
+  await openUiStep(page);
+  await ref(page, "Solution").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab", { name: "Solution", exact: true })).toBeFocused();
+});
+
+for (const theme of THEMES)
+  test(`axe: references, a highlighted control and the note pass in the ${theme} theme`, async ({ page }) => {
+    await openUiStep(page, { theme });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await ref(page, "Run tests").click();
+    await expect(page.locator('[data-ui="run-tests"]')).toHaveClass(/ui-highlight/);
+    await ref(page, "cost banner").click();
+    await expect(page.locator(".ui-notice")).toBeVisible();
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+    const results = await new AxeBuilder({ page }).include(".lesson-panel").include(".ui-notice-region").include(".task-strip").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(results.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+  });
