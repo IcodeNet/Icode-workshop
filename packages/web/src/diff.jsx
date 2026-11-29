@@ -1,9 +1,10 @@
 // Rich diff view: any two sides (problem, solution, playground or a saved
 // playground of any lesson), side-by-side or unified, with word highlights,
 // deep links, keyboard shortcuts and per-file sync into a playground.
+import { stepNumber } from "./ux/step-numbers.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { TokenLine, lineTokens, useTokens } from "./highlighted.jsx";
-import { Button, Select } from "./controls.jsx";
+import { Button, Select, Tip } from "./controls.jsx";
 
 const request = async (path, options) => {
   const response = await fetch("/api" + path, {
@@ -23,6 +24,15 @@ export function splitSide(spec) {
   return { step, version: variant === "saved" ? "saved." + savedId : variant };
 }
 const joinSide = (step, version) => step + "." + version;
+const VERSION_NAME = { playground: "Your code", problem: "Starter", solution: "Solution" };
+/** A side as a learner reads it: "Starter", or "Step 1.2 · Solution" for another step. */
+export function sideName({ step, version }, selected, saved = [], labels) {
+  const name = VERSION_NAME[version] ?? (() => {
+    const item = saved.find((s) => "saved." + s.savedId === version);
+    return "Saved version" + (item ? " · " + new Date(item.createdAt).toLocaleString() : "");
+  })();
+  return step === selected ? name : "Step " + stepNumber(labels, step) + " · " + name;
+}
 
 /** Resolve a lesson-link or URL value to [a, b] (validated again by the server). */
 export function resolveDiffLink(value, { selected, ids }) {
@@ -127,35 +137,40 @@ function Hunks({ file, view, sideA, sideB }) {
   ));
 }
 
-function SideSelect({ label, step, version, catalog, saved, onChange, disabled }) {
+/** Which version a side shows: Your code, Starter, Solution or a saved version. */
+function VersionSelect({ side, step, version, saved, onChange, disabled }) {
   return (
-    <span className="diff-side">
-      <label className="field">
-        {label} lesson{" "}
-        <Select aria-label={"Diff " + label.toLowerCase() + " lesson"} value={step} disabled={disabled} onChange={(e) => onChange(e.target.value, version.startsWith("saved.") ? "playground" : version)}>
+    <Tip text={"Choose the version shown on the " + side + ". Read-only: comparing never changes your code."}>
+      <Select aria-label={"Compare " + side + " version"} value={version} disabled={disabled} onChange={(e) => onChange(step, e.target.value)}>
+        {VARIANTS.map((v) => (
+          <option key={v} value={v}>
+            {VERSION_NAME[v]}
+          </option>
+        ))}
+        {saved.map((s) => (
+          <option key={s.savedId} value={"saved." + s.savedId}>
+            Saved version · {new Date(s.createdAt).toLocaleString()} {s.label ? "· " + s.label : ""}
+          </option>
+        ))}
+      </Select>
+    </Tip>
+  );
+}
+/** Which step a side comes from (this step unless another is chosen). */
+function StepSelect({ side, step, version, catalog, labels, onChange, disabled }) {
+  return (
+    <label className="field">
+      {side[0].toUpperCase() + side.slice(1)}{" "}
+      <Tip text={"Choose the step whose code is shown on the " + side + "."}>
+        <Select aria-label={"Compare " + side + " step"} value={step} disabled={disabled} onChange={(e) => onChange(e.target.value, version.startsWith("saved.") ? "playground" : version)}>
           {catalog.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.id} · {item.title}
+              {stepNumber(labels, item.id)} · {item.title}
             </option>
           ))}
         </Select>
-      </label>
-      <label className="field">
-        version{" "}
-        <Select aria-label={"Diff " + label.toLowerCase() + " version"} value={version} disabled={disabled} onChange={(e) => onChange(step, e.target.value)}>
-          {VARIANTS.map((v) => (
-            <option key={v} value={v}>
-              {v}
-            </option>
-          ))}
-          {saved.map((s) => (
-            <option key={s.savedId} value={"saved." + s.savedId}>
-              saved · {new Date(s.createdAt).toLocaleString()} {s.label ? "· " + s.label : ""}
-            </option>
-          ))}
-        </Select>
-      </label>
-    </span>
+      </Tip>
+    </label>
   );
 }
 
@@ -169,7 +184,7 @@ const SHORTCUTS = [
   ["?", "show or hide shortcuts"],
 ];
 
-export function DiffView({ catalog, selected, initial, dirty, busy, onOpenFile, onSynced, onMessage }) {
+export function DiffView({ catalog, labels, selected, initial, dirty, busy, onOpenFile, onSynced, onMessage }) {
   const [a, setA] = useState(() => splitSide(initial?.a ?? selected + ".playground"));
   const [b, setB] = useState(() => splitSide(initial?.b ?? selected + ".solution"));
   const [view, setView] = useState(initial?.view === "unified" ? "unified" : "split");
@@ -253,8 +268,8 @@ export function DiffView({ catalog, selected, initial, dirty, busy, onOpenFile, 
     const name = playgroundSide === a ? file.path : file.from ?? file.path;
     const absent = playgroundSide === a ? file.status === "deleted" : file.status === "added";
     const message = absent
-      ? "Delete " + name + " from the " + playgroundSide.step + " playground (it does not exist in " + sourceSide + ")? The playground is saved first."
-      : "Replace " + name + " in the " + playgroundSide.step + " playground with the " + sourceSide + " version? The playground is saved first.";
+      ? "Delete " + name + " from " + playgroundName + "? It is not in " + sourceName + ". A copy of your code is saved first."
+      : "Replace " + name + " in " + playgroundName + " with the " + sourceName + " version? A copy of your code is saved first.";
     if (!window.confirm(message)) return;
     try {
       await request("/file/sync", {
@@ -323,33 +338,68 @@ export function DiffView({ catalog, selected, initial, dirty, busy, onOpenFile, 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+  const leftName = sideName(a, selected, saved[a.step] ?? [], labels),
+    rightName = sideName(b, selected, saved[b.step] ?? [], labels);
+  const playgroundName = playgroundSide ? sideName(playgroundSide, selected, [], labels) : "";
+  const sourceName = playgroundSide === a ? rightName : leftName;
   const statusLabel = (f) => (f.status === "renamed" ? "renamed from " + f.from : f.status);
   return (
     <div className="diff-view" ref={root}>
-      <div className="file-tools diff-controls">
-        <SideSelect label="From" step={a.step} version={a.version} catalog={catalog} saved={saved[a.step] ?? []} disabled={loading} onChange={(step, version) => setA({ step, version })} />
-        <button aria-label="Swap diff sides" disabled={loading} onClick={() => { setA(b); setB(a); }}>⇄</button>
-        <SideSelect label="To" step={b.step} version={b.version} catalog={catalog} saved={saved[b.step] ?? []} disabled={loading} onChange={(step, version) => setB({ step, version })} />
+      <div className="file-tools diff-controls diff-pick" role="group" aria-label="What to compare">
+        <span>Compare</span>
+        <VersionSelect side="left" step={a.step} version={a.version} saved={saved[a.step] ?? []} disabled={loading} onChange={(step, version) => setA({ step, version })} />
+        <span>with</span>
+        <VersionSelect side="right" step={b.step} version={b.version} saved={saved[b.step] ?? []} disabled={loading} onChange={(step, version) => setB({ step, version })} />
+        <Tip text="Swap the left and right sides. Changes nothing.">
+          <button disabled={loading} onClick={() => { setA(b); setB(a); }}>Swap sides</button>
+        </Tip>
+        <details className="diff-steps" open={a.step !== selected || b.step !== selected || undefined}>
+          <Tip text="Compare with another step's code. Read-only.">
+            <summary>Other steps</summary>
+          </Tip>
+          <div className="file-tools">
+            <StepSelect side="left" step={a.step} version={a.version} catalog={catalog} labels={labels} disabled={loading} onChange={(step, version) => setA({ step, version })} />
+            <StepSelect side="right" step={b.step} version={b.version} catalog={catalog} labels={labels} disabled={loading} onChange={(step, version) => setB({ step, version })} />
+          </div>
+        </details>
       </div>
+      <p className="diff-explain">
+        <span className="del-count">Red</span> lines are only in <strong>{leftName}</strong>. <span className="add-count">Green</span> lines are only in <strong>{rightName}</strong>. Unchanged lines are in both.
+      </p>
       <div className="file-tools diff-controls">
         <div role="group" aria-label="Diff layout">
-          <button aria-pressed={view === "split"} onClick={() => setView("split")}>Side by side</button>
-          <button aria-pressed={view === "unified"} onClick={() => setView("unified")}>Unified</button>
+          <Tip text="Show the two versions next to each other. Shortcut: u.">
+            <button aria-pressed={view === "split"} onClick={() => setView("split")}>Side by side</button>
+          </Tip>
+          <Tip text="Show the changes as one list, left side first. Shortcut: u.">
+            <button aria-pressed={view === "unified"} onClick={() => setView("unified")}>Unified</button>
+          </Tip>
         </div>
         <label>
-          <input type="checkbox" checked={whitespace} onChange={(e) => setWhitespace(e.target.checked)} /> Ignore whitespace changes
+          <Tip text="Hide differences that are only spaces or indentation. Shortcut: w.">
+            <input type="checkbox" checked={whitespace} onChange={(e) => setWhitespace(e.target.checked)} />
+          </Tip>{" "}
+          Ignore whitespace changes
         </label>
         <label className="field">
           Context{" "}
-          <Select aria-label="Context lines" value={context} onChange={(e) => setContext(e.target.value)}>
-            <option value="3">3 lines</option>
-            <option value="10">10 lines</option>
-            <option value="all">Whole file</option>
-          </Select>
+          <Tip text="How many unchanged lines to show around each change.">
+            <Select aria-label="Context lines" value={context} onChange={(e) => setContext(e.target.value)}>
+              <option value="3">3 lines</option>
+              <option value="10">10 lines</option>
+              <option value="all">Whole file</option>
+            </Select>
+          </Tip>
         </label>
-        <Button onClick={load} loading={loading}>Refresh diff</Button>
-        <button onClick={copyLink}>Copy link</button>
-        <button aria-expanded={help} onClick={() => setHelp((h) => !h)}>Shortcuts</button>
+        <Tip text="Compare again, after you save an edit. Changes nothing.">
+          <Button onClick={load} loading={loading}>Refresh diff</Button>
+        </Tip>
+        <Tip text="Copies a link that reopens this comparison. Shortcut: c.">
+          <Button onClick={copyLink}>Copy link</Button>
+        </Tip>
+        <Tip text="Show or hide the keyboard shortcuts for comparing. Shortcut: ?.">
+          <Button aria-expanded={help} onClick={() => setHelp((h) => !h)}>Shortcuts</Button>
+        </Tip>
       </div>
       {help && (
         <dl className="diff-shortcuts" aria-label="Diff keyboard shortcuts">
@@ -377,6 +427,7 @@ export function DiffView({ catalog, selected, initial, dirty, busy, onOpenFile, 
         return (
           <section key={file.path} className={"diff-file" + (focus === file.path ? " focused" : "")} data-path={file.path} aria-label={"Diff of " + file.path}>
             <header className="diff-file-head">
+              <Tip text={"Show or hide the changes in " + file.path + ". Shortcut: o for every file."}>
               <button
                 className="diff-toggle"
                 aria-expanded={isOpen}
@@ -391,17 +442,22 @@ export function DiffView({ catalog, selected, initial, dirty, busy, onOpenFile, 
               >
                 {isOpen ? "▾" : "▸"} <code>{file.path}</code>
               </button>
+              </Tip>
               <span className={"diff-status " + file.status}>{statusLabel(file)}</span>
               <span className="add-count">+{file.additions}</span> <span className="del-count">−{file.deletions}</span>
               {playgroundSide && (
-                <button disabled={busy} onClick={() => sync(file)} aria-label={"Use " + sourceSide + " version of " + file.path + " in playground"}>
-                  Use {sourceSide} version
-                </button>
+                <Tip text={"Copies the " + sourceName + " version of " + file.path + " into " + playgroundName.toLowerCase() + ". Destructive: replaces that file, asks first, and saves a copy of your code."}>
+                  <button disabled={busy} onClick={() => sync(file)} aria-label={"Use " + sourceName + " version of " + file.path + " in " + playgroundName.toLowerCase()}>
+                    Use {sourceName} version
+                  </button>
+                </Tip>
               )}
               {playgroundSide && playgroundSide.step === selected && !(playgroundSide === a ? file.status === "added" : file.status === "deleted") && (
-                <button disabled={busy} onClick={() => onOpenFile?.(file.path, file.hunks?.[0]?.[playgroundSide === a ? "aStart" : "bStart"] || 1)}>
-                  Open in playground
-                </button>
+                <Tip text={"Opens " + file.path + " in Your code at the first change. Changes nothing."}>
+                  <button disabled={busy} onClick={() => onOpenFile?.(file.path, file.hunks?.[0]?.[playgroundSide === a ? "aStart" : "bStart"] || 1)}>
+                    Open in your code
+                  </button>
+                </Tip>
               )}
             </header>
             {isOpen && (
@@ -411,7 +467,10 @@ export function DiffView({ catalog, selected, initial, dirty, busy, onOpenFile, 
                 {file.truncated && <p className="diff-note">Diff truncated to keep the page responsive.</p>}
                 {file.deferred && (
                   <p className="diff-note">
-                    Large diff not loaded yet. <button onClick={() => loadFile(file.path)}>Load diff</button>
+                    Large diff not loaded yet.{" "}
+                    <Tip text="Loads the changes in this large file. Changes nothing.">
+                      <button onClick={() => loadFile(file.path)}>Load diff</button>
+                    </Tip>
                   </p>
                 )}
                 {file.hunks?.length > 0 && (
@@ -421,6 +480,20 @@ export function DiffView({ catalog, selected, initial, dirty, busy, onOpenFile, 
                         <col key={i} className={"diff-col-" + kind} />
                       ))}
                     </colgroup>
+                    <thead>
+                      {view === "split" ? (
+                        <tr className="diff-side-head">
+                          <th scope="col" colSpan={2}>{leftName} · {file.from ?? file.path}</th>
+                          <th scope="col" colSpan={2}>{rightName} · {file.path}</th>
+                        </tr>
+                      ) : (
+                        <tr className="diff-side-head">
+                          <th scope="col" colSpan={3}>
+                            <span className="del-count">−</span> {leftName} · {file.from ?? file.path} <span className="add-count">+</span> {rightName} · {file.path}
+                          </th>
+                        </tr>
+                      )}
+                    </thead>
                     <Hunks file={file} view={view} sideA={sideA} sideB={sideB} />
                   </table>
                 )}

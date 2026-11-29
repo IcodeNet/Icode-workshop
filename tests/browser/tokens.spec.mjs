@@ -106,14 +106,14 @@ test("buttons: one control height, and hover, pressed, focus-visible, disabled a
     await new Promise((r) => setTimeout(r, 1500));
     await route.continue();
   });
-  await page.getByRole("tab", { name: "Diff", exact: true }).click();
+  await page.getByRole("tab", { name: "Compare", exact: true }).click();
   const refresh = page.getByRole("button", { name: "Refresh diff" });
   await expect(refresh).toHaveAttribute("aria-busy", "true");
   await expect(refresh).toBeDisabled();
   expect(await refresh.evaluate((n) => getComputedStyle(n, "::after").content)).toBe('""');
   await expect(refresh).not.toHaveAttribute("aria-busy", "true", { timeout: 10000 });
   await expect(refresh).toBeEnabled();
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
 });
 
 /**
@@ -144,13 +144,14 @@ test("every button variant and tab shows a visible hover and a distinct pressed 
     await page.evaluate(LOOK);
     await openStep(page, /6\.1 Pane layout/);
     await page.getByRole("tab", { name: "Actions", exact: true }).click();
+    await page.getByRole("button", { name: "More actions", exact: true }).click();
     const variants = {
-      secondary: page.getByRole("button", { name: "Reload file", exact: true }),
+      secondary: page.getByRole("group", { name: "More actions" }).getByRole("button", { name: "Reload from disk", exact: true }),
       primary: page.getByRole("button", { name: "Run tests", exact: true }),
       ghost: page.locator(".top-actions .status-button"),
       danger: page.getByRole("button", { name: "Deploy demo", exact: true }),
       icon: page.locator(".pane-controls .icon-button").first(),
-      tab: page.getByRole("tab", { name: "Problem", exact: true }),
+      tab: page.getByRole("tab", { name: "Starter", exact: true }),
     };
     for (const [variant, control] of Object.entries(variants)) {
       const label = `${theme} ${variant}`;
@@ -229,7 +230,7 @@ test("compact density: smaller spacing and controls from the same tokens; code t
   expect(g.token).toBe(16);
   expect(g.gap).toBe(16);
   expect((await styleOf(page.locator(".lesson-panel").first(), "fontSize")).fontSize).toBe("14px");
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
   const codeSize = await page.locator(".cm-content, .workbench textarea").first().evaluate((n) => getComputedStyle(n).fontSize);
   expect(codeSize).toBe("12px");
   for (const theme of ["dark", "light", "high-contrast"]) {

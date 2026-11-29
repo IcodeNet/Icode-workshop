@@ -4,7 +4,7 @@
 import { stepNumber } from "./ux/step-numbers.js";
 import React, { useEffect, useId, useRef, useState, useCallback } from "react";
 import { mountQuestions } from "./questions.jsx";
-import { Badge, Button, Card, ExternalLink, Icon, PageHeader } from "./controls.jsx";
+import { Badge, Button, Card, ExternalLink, Icon, PageHeader, Tip } from "./controls.jsx";
 
 const json = async (path, options) => {
   const response = await fetch("/api" + path, { ...options, headers: { "content-type": "application/json", ...options?.headers } });
@@ -487,7 +487,9 @@ export function CloudLinks({ cloud }) {
   if (!cloud) return null;
   return (
     <details className="cloud-links">
-      <summary>Open in a cloud editor</summary>
+      <Tip text="Links to this step's starter and solution in online editors. Your code stays local.">
+        <summary>Open in a cloud editor</summary>
+      </Tip>
       {["problem", "solution"].map((variant) =>
         cloud[variant] ? (
           <p key={variant}>

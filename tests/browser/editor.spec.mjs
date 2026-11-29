@@ -1,10 +1,10 @@
 // Workbench code: highlighted read-only views (Problem, Solution, Diff), the
-// CodeMirror Playground editor (typing, Save, Run tests, Reset, undo, search,
+// CodeMirror editor for Your code (typing, Save, Run tests, Reset, undo, search,
 // soft wrap, keyboard focus) and the large-file fallback, with axe in every
 // theme. Step 09 carries one file per language (tests/browser/serve.mjs).
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { editorText, expectEditor } from "./editor.mjs";
+import { editorText, expectEditor, moreAction, moreControl } from "./editor.mjs";
 
 const SAMPLES = { "sample.ts": "ts", "sample.js": "js", "sample.json": "json", "sample.py": "py", "Sample.cs": "cs", "notes.md": "md", "config.yaml": "yaml" };
 
@@ -32,9 +32,9 @@ async function axe(page, label) {
   );
   expect(summary, label).toEqual([]);
 }
-const editor = (page) => page.getByRole("textbox", { name: "Playground code editor" });
+const editor = (page) => page.getByRole("textbox", { name: "Your code editor" });
 async function openPlaygroundFile(page, name) {
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await page.getByLabel("Project file").selectOption(name);
   await expect(editor(page)).toBeVisible();
 }
@@ -45,7 +45,7 @@ test.afterEach(async ({ page }) => {
 
 test("read-only views highlight ts, js, json, py, cs, md and yaml; diffs keep add/remove backgrounds", async ({ page }) => {
   await openStep09(page);
-  await page.getByRole("tab", { name: "Problem", exact: true }).click();
+  await page.getByRole("tab", { name: "Starter", exact: true }).click();
   const view = page.locator("pre.code.highlighted");
   for (const [name, lang] of Object.entries(SAMPLES)) {
     await page.getByLabel("Reference file").selectOption(name);
@@ -71,7 +71,7 @@ test("read-only views highlight ts, js, json, py, cs, md and yaml; diffs keep ad
 
 test("large files fall back to plain text in read-only views and the editor", async ({ page }) => {
   await openStep09(page);
-  await page.getByRole("tab", { name: "Problem", exact: true }).click();
+  await page.getByRole("tab", { name: "Starter", exact: true }).click();
   await page.getByLabel("Reference file").selectOption("large.ts");
   await expect(page.getByRole("status").filter({ hasText: "Large file: shown as plain text" })).toBeVisible();
   await expect(page.locator("pre.code.highlighted")).toHaveAttribute("data-language", "plain");
@@ -83,7 +83,7 @@ test("large files fall back to plain text in read-only views and the editor", as
   expect(await page.locator(".code-editor [class*='tok-']").count()).toBe(0);
 });
 
-test("Playground editor: highlighting, typing, undo, search, soft wrap, Save, Run tests and Reset", async ({ page }) => {
+test("Your code editor: highlighting, typing, undo, search, soft wrap, Save, Run tests and Reset", async ({ page }) => {
   await openStep09(page);
   await openPlaygroundFile(page, "sample.ts");
   await expect(page.locator(".code-editor")).toHaveAttribute("data-language", "TypeScript");
@@ -122,7 +122,7 @@ test("Playground editor: highlighting, typing, undo, search, soft wrap, Save, Ru
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
   await expect(page.getByRole("status").first()).toContainText(/^PASS/);
   page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "Reset file to problem", exact: true }).click();
+  await (await moreAction(page, "Reset this file to the starter")).click();
   await expectEditor(page).toBe("export const value = 1;\n");
   expect(await editorText(page)).toBe("export const value = 1;\n");
 });
@@ -158,7 +158,7 @@ for (const theme of ["dark", "light", "high-contrast"])
     await openPlaygroundFile(page, "sample.ts");
     await expect(page.locator(".code-editor .tok-keyword").first()).toBeVisible();
     await axe(page, theme + " editor");
-    await page.getByRole("tab", { name: "Problem", exact: true }).click();
+    await page.getByRole("tab", { name: "Starter", exact: true }).click();
     for (const name of Object.keys(SAMPLES)) {
       await page.getByLabel("Reference file").selectOption(name);
       await expect(page.locator("pre.code.highlighted")).toHaveAttribute("data-language", SAMPLES[name]);
@@ -172,13 +172,14 @@ for (const theme of ["dark", "light", "high-contrast"])
 test("the editor and its languages load only when needed", async ({ page }) => {
   const scripts = [];
   page.on("request", (r) => r.resourceType() === "script" && scripts.push(r.url()));
-  await openStep09(page);
-  await page.getByRole("tab", { name: "Problem", exact: true }).click();
-  await expect(page.locator("pre.code.highlighted")).toHaveAttribute("data-language", /./);
-  expect(scripts.filter((u) => /code-editor|codemirror|lezer|language-data/i.test(u)), "nothing of the editor before the Playground opens").toEqual([]);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /^5\.1 Code samples/ }).first()).toBeVisible();
+  expect(scripts.filter((u) => /code-editor|codemirror|lezer|language-data/i.test(u)), "nothing of the editor before a step opens").toEqual([]);
+  await page.getByRole("button", { name: /^5\.1 Code samples/ }).first().click();
+  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
   await openPlaygroundFile(page, "sample.ts");
   await expect(page.locator(".code-editor .tok-keyword").first()).toBeVisible();
-  expect(scripts.some((u) => /code-editor/.test(u)), "the editor module loads with the Playground").toBe(true);
+  expect(scripts.some((u) => /code-editor/.test(u)), "the editor module loads with Your code").toBe(true);
   // A language loads when a file of that language first opens, and only then.
   let before = scripts.length;
   await page.getByLabel("Project file").selectOption("sample.py");
@@ -199,7 +200,7 @@ test("markup in code renders as text in every highlighted view and the editor", 
     expect(await page.locator(".workbench script, .workbench img[src='x'], .workbench code code").count(), where).toBe(0);
   };
   await openStep09(page);
-  for (const tab of ["Problem", "Solution"]) {
+  for (const tab of ["Starter", "Solution"]) {
     await page.getByRole("tab", { name: tab, exact: true }).click();
     await page.getByLabel("Reference file").selectOption("markup.ts");
     const view = page.locator("pre.code.highlighted");

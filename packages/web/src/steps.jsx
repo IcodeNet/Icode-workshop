@@ -174,7 +174,7 @@ export function StepList({ course, ids, catalog, completed, selected, busy, onCh
   useLayoutEffect(() => {
     nav.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: "nearest" });
   }, [selected, closed]);
-  const title = (id) => catalog.find((item) => item.id === id)?.title || "Step " + id;
+  const title = (id) => catalog.find((item) => item.id === id)?.title || "Step " + stepNumber(labels, id);
   // One source for step state: the rows and the module counts both read it.
   const statuses = useStepStatuses(ids, completed);
   // Exactly one tab stop for the list: the current step, or its module's

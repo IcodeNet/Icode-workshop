@@ -51,7 +51,8 @@ import {
 } from "./ux.jsx";
 import { StepHeader, StepList, StepListActions, StepSummary, stepStore } from "./steps.jsx";
 import { stepNumber, stepNumbers } from "./ux/step-numbers.js";
-import { Badge, ExternalLink, PageHeader, Prose, Select, Tab, TipButton, shortBinding } from "./controls.jsx";
+import { Badge, Button, ExternalLink, Icon, PageHeader, Prose, Select, Tab, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
+import { taskLine } from "./ux/task.js";
 import { COMMANDS, resolveBindings } from "./ux/shortcuts.js";
 import { THEMES } from "./ux/preferences.js";
 import { DEFAULT_LAYOUTS } from "./ux/layout.js";
@@ -84,14 +85,16 @@ function FileTree({ names, selected, busy, onSelect }) {
       {Object.entries(node).map(([name, value]) => (
         <li key={name}>
           {typeof value === "string" ? (
-            <button
-              className="tree-item"
-              disabled={busy}
-              aria-current={selected === value ? "true" : undefined}
-              onClick={() => onSelect(value)}
-            >
-              {name}
-            </button>
+            <Tip text={"Open " + value + " in this view. Changes nothing."}>
+              <button
+                className="tree-item"
+                disabled={busy}
+                aria-current={selected === value ? "true" : undefined}
+                onClick={() => onSelect(value)}
+              >
+                {name}
+              </button>
+            </Tip>
           ) : (
             <details open>
               <summary>{name}/</summary>
@@ -104,11 +107,33 @@ function FileTree({ names, selected, busy, onSelect }) {
   );
   return (
     <details className="project-tree">
-      <summary>Project file tree</summary>
+      <Tip text="Show or hide every file in this view, as a tree. Changes nothing.">
+        <summary>Project file tree</summary>
+      </Tip>
       {render(root)}
     </details>
   );
 }
+// The workbench's views, in the learner's words: the tab label, the line
+// under the tab bar, and the tooltip.
+const VIEWS = {
+  playground: { label: "Your code", line: "where you write and run", tip: "Your working copy of this step. Edits are saved in your course folder. Nothing here changes the starter or the solution." },
+  problem: { label: "Starter", line: "what you began with, read-only", tip: "The code this step starts from. Read-only: looking at it never changes your code." },
+  solution: { label: "Solution", line: "a reference answer, read-only", tip: "One way to solve this step. Read-only: opening it does not change your code." },
+  diff: { label: "Compare", line: "the differences between two versions, read-only", tip: "Shows the differences between two versions, for example the starter and the solution. Read-only." },
+};
+const OUTPUT_TIPS = {
+  preview: "The running app for this step, when it has one.",
+  tools: "Tools this step provides, such as an inspector.",
+  console: "Messages from the workshop: saves, resets and errors.",
+  tests: "Results of the last test run for this step.",
+  actions: "Scripts the course provides, such as set-up and shutdown. Paid or destructive ones are marked and ask first.",
+  processes: "Programs the workshop started, with a stop button for each.",
+  saved: "Copies of your code, kept automatically before every reset or replace.",
+  update: "Check for and apply updates to this course.",
+  tutor: "Ask the configured model about this step.",
+};
+
 function App() {
   const [preview, setPreview] = useState(null);
   const [integrations, setIntegrations] = useState([]);
@@ -145,6 +170,21 @@ function App() {
   const [testSummary, setTestSummary] = useState(null);
   const [panel, setPanel] = useState("console");
   const [busy, setBusy] = useState(false);
+  // The last test run of this step ("What to do" strip): passed, status, variant, edited since.
+  const [run, setRun] = useState(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  // The More actions menu closes on Escape and on a click outside it.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event) => !event.target.closest?.(".menu-host") && setMenuOpen(false);
+    const escape = (event) => event.key === "Escape" && setMenuOpen(false);
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [menuOpen]);
   const [portConflict, setPortConflict] = useState(null);
   const [editors, setEditors] = useState([]);
   const [editorId, setEditorId] = useState("");
@@ -445,7 +485,7 @@ function App() {
   }
   /** Put one file back to the step's problem version. */
   async function resetFile(name) {
-    if (!window.confirm("Reset " + name + " to the problem version? The playground is saved first.")) return;
+    if (!window.confirm("Reset " + name + " to the starter? A copy of your code is saved first, so you can restore it from Saved.")) return;
     setBusy(true);
     setActivity("Resetting " + name);
     try {
@@ -473,9 +513,14 @@ function App() {
     setPanel("console");
   };
   async function reset() {
-    setActivity("Resetting playground");
+    // The one reset path, for the Starter view's button, the More actions
+    // menu and the palette: it names unsaved edits and keeps a backup.
+    setActivity("Resetting your code");
     if (
-      !window.confirm("Reset this playground? Current files will be backed up.")
+      !window.confirm(
+        "Reset your code to the starter? All your files for this step are replaced. A backup of your saved files is kept; restore it with More actions → Restore a backup." +
+          (dirty ? "\n\nYou have unsaved edits in " + file + ". They are lost." : ""),
+      )
     )
       return;
     setBusy(true);
@@ -489,6 +534,7 @@ function App() {
       setDraft(data.code);
       setReference(exercise.solution);
       setDirty(false);
+      setTab("playground");
       setPreview(null);
       setWorkspaceKey((k) => k + 1);
       if (data.previewRestarted && typeof data.previewRestarted === "string") setPreview(data.previewRestarted);
@@ -504,7 +550,7 @@ function App() {
     if (
       !sourceId ||
       !window.confirm(
-        "Migrate saved edits from the previous lesson onto this lesson's starter? Current saved files will be backed up. Unsaved edits will be discarded only if migration succeeds.",
+        "Bring your code from the previous step? Your saved changes there are applied on top of this step's starter. Your current files are backed up first; unsaved edits here are discarded only if this succeeds.",
       )
     )
       return;
@@ -581,9 +627,16 @@ function App() {
     }
   }
   async function replaceFrom(sourceId, sourceVariant, backup) {
+    const what = backup
+      ? "Restore this backup over your code?"
+      : sourceVariant === "solution"
+        ? "Replace your code with the solution?"
+        : sourceId !== selected
+          ? "Start from your previous step's code?"
+          : "Replace your code with the starter?";
     if (
       !window.confirm(
-        "Replace this playground? Current files will be backed up; unsaved edits will be discarded.",
+        what + " Your current files are backed up first." + (dirty ? " Your unsaved edits are lost." : ""),
       )
     )
       return;
@@ -648,7 +701,7 @@ function App() {
     const to =
       action === "rename" ? window.prompt("New path", name) : undefined;
     if (action === "rename" && !to) return;
-    if (action === "delete" && !window.confirm("Delete " + name + "?")) return;
+    if (action === "delete" && !window.confirm("Delete " + name + " from your code?")) return;
     setBusy(true);
     try {
       await api("/file", {
@@ -722,7 +775,7 @@ function App() {
     if (
       dirty &&
       !window.confirm(
-        "Your changes are not saved. Switch exercise and discard them?",
+        "Your code has unsaved edits. Switch step and discard them?",
       )
     )
       return;
@@ -759,7 +812,9 @@ function App() {
         .catch(() => setAppInfo(null));
       setDraft(data.code);
       setDirty(false);
-      setTab(diff ? "diff" : "description");
+      setTab(diff ? "diff" : "playground");
+      setRun(null);
+      setMenuOpen(false);
       if (diff) setDiffInitial({ ...diff, key: Date.now() });
       setWorkspaceKey((k) => k + 1);
       const summary = operationSummary(data);
@@ -840,6 +895,7 @@ function App() {
     setBusy(true);
     setActivity("Running " + variant + " tests");
     setTestSummary(null);
+    setRun({ running: true, variant });
     setPanel("tests");
     if (panes.view.output) panes.setCollapsed("output", false);
     setResult("Starting tests…\n");
@@ -876,6 +932,7 @@ function App() {
           if (event.type === "result") {
             finished = true;
             setTestSummary(event.summary);
+            setRun({ passed: event.passed, status: event.summary?.status, variant });
             if (variant === "playground") stepStore.note(selected, { tests: event.passed ? "passing" : "failing" });
             setResult(
               (event.passed ? "PASS" : "FAIL") +
@@ -892,11 +949,58 @@ function App() {
         throw new Error("Test connection ended before a result was received.");
     } catch (e) {
       setResult(e.name === "AbortError" ? "Test run cancelled." : e.message);
+      setRun({ passed: false, status: e.name === "AbortError" ? "cancelled" : "error", variant });
     } finally {
       testController.current = null;
       setBusy(false);
     }
   }
+  // ---------- "What to do" strip ----------
+  const position = ids.indexOf(selected);
+  const nextId = position >= 0 ? ids[position + 1] : undefined;
+  const task = exercise ? taskLine(exercise) : null;
+  const runStatus = !run
+    ? "No run yet"
+    : run.running
+      ? "Running tests…"
+      : run.passed
+        ? "✓ " + (run.variant === "playground" ? "" : VIEWS[run.variant].label + " · ") + "Tests pass"
+        : ["failed", undefined].includes(run.status)
+          ? "✗ " + (run.variant === "playground" ? "" : VIEWS[run.variant].label + " · ") + "Tests fail"
+          : "Tests did not finish: " + run.status;
+  const editedSinceRun = run && !run.running && run.variant === "playground" && (dirty || run.edited);
+  const stripStatus = runStatus + (editedSinceRun ? " · edited since the last run" : "");
+  // The next action: run, read what failed, or move on.
+  const next = !run || run.running || editedSinceRun || variant !== run.variant
+    ? "run"
+    : run.passed
+      ? nextId ? "next" : "run"
+      : "failures";
+  function showFailures() {
+    setPanel("tests");
+    if (panes.view.output) panes.setCollapsed("output", false);
+    requestAnimationFrame(() => document.getElementById("pane-output")?.scrollIntoView?.({ block: "nearest" }));
+  }
+  const runTip =
+    variant === "playground"
+      ? "Saves your code, then runs this step's tests against it. Results open in the output below."
+      : "Runs this step's tests against the " + VIEWS[variant].label.toLowerCase() + ", in a temporary copy. Changes nothing.";
+  const readOnlyView = ["problem", "solution"].includes(tab);
+  const shownFile = readOnlyView ? referenceFile : file;
+  const menuItem = (label, tip, onClick, disabled = false, danger = false) => (
+    <Tip key={label} text={tip}>
+      <Button
+        variant={danger ? "danger" : "secondary"}
+        disabled={busy || disabled}
+        onClick={() => {
+          setMenuOpen(false);
+          onClick();
+        }}
+      >
+        {label}
+      </Button>
+    </Tip>
+  );
   // Engine links: #app=, #course=, #h- headings.
   function contentClick(event) {
     return handleContentLink(event, {
@@ -1390,254 +1494,183 @@ function App() {
                 <div className="workspace-column" data-scroll-pane="workbench" ref={workColumn} style={workStyle}>
                   <PanelBoundary name="code workbench" resetKey={selected}>
                   <section className={"workbench" + (panes.view.editorHidden ? " pane-hidden" : "")} data-live-reload={liveReload}>
-                    <div className="workbench-head">
-                      <div>
-                        <h2>Code workbench</h2>
-                        <CloudLinks cloud={appInfo?.cloud} />
-                        <p>
-                          Write code, save it locally, then run the exercise
-                          tests.
-                        </p>
-                      </div>
-                      <div className="top-actions">
-                        <button
-                          disabled={busy || !dirty || !file}
-                          onClick={save}
-                        >
-                          Save
-                        </button>
-                        <button disabled={busy || !file} onClick={() => openFile(file).catch(e=>setResult(e.message))}>Reload file</button>
-                        <button
-                          disabled={busy}
-                          className="primary"
-                          onClick={test}
-                        >
-                          Run tests
-                        </button>
-                      </div>
-                    </div>
-                    <div className="tabs" role="tablist" aria-label="Code view">
-                      {[
-                        "description",
-                        "playground",
-                        "problem",
-                        "solution",
-                        "diff",
-                      ].map((item) => (
-                        <Tab
-                          key={item}
-                          selected={tab === item}
-                          disabled={busy}
-                          onClick={() =>
-                            item === "diff" ? openDiff() : setTab(item)
-                          }
-                        >
-                          {item === "description"
-                            ? "Lab description"
-                            : item === "playground"
-                              ? "Playground"
-                              : item === "diff"
-                                ? "Diff"
-                                : item[0].toUpperCase() + item.slice(1)}
-                        </Tab>
-                      ))}
-                    </div>
-                    {["problem", "solution"].includes(tab) ? (
-                      <div className="file-tools">
-                        <label className="field">
-                          Reference file{" "}
-                          <Select
-                            aria-label="Reference file"
-                            value={referenceFile}
-                            disabled={busy}
-                            onChange={(e) => openReference(e.target.value)}
-                          >
-                            {referenceFiles.map((name) => (
-                              <option key={name}>{name}</option>
-                            ))}
-                          </Select>
-                        </label>
-                        <span>
-                          Read-only {variant} · tests run in a temporary copy
-                        </span>
-                        <button
-                          disabled={busy}
-                          onClick={() => replaceFrom(selected, variant)}
-                        >
-                          Use {variant} in playground
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="file-tools">
-                        <label className="field">
-                          Project file{" "}
-                          <Select
-                            aria-label="Project file"
-                            disabled={busy}
-                            value={file}
-                            onChange={(e) =>
-                              openFile(e.target.value).catch((e) =>
-                                setResult(e.message),
-                              )
-                            }
-                          >
-                            {files.map((name) => (
-                              <option key={name}>{name}</option>
-                            ))}
-                          </Select>
-                        </label>
-                        <button disabled={busy} onClick={restoreBackup}>
-                          Restore backup
-                        </button>
-                        <button
-                          disabled={busy || ids.indexOf(selected) < 1}
-                          onClick={() =>
-                            replaceFrom(
-                              ids[ids.indexOf(selected) - 1],
-                              "playground",
-                            )
-                          }
-                        >
-                          Copy previous playground
-                        </button>
-                        <button disabled={busy} onClick={reset}>
-                          Reset playground
-                        </button>
-                        <button disabled={busy || !file} onClick={() => resetFile(file)}>
-                          Reset file to problem
-                        </button>
-                        <button
-                          disabled={busy}
-                          onClick={() => fileAction("create")}
-                        >
-                          New file
-                        </button>
-                        <button
-                          disabled={busy || !file}
-                          onClick={() => fileAction("rename")}
-                        >
-                          Rename
-                        </button>
-                        <button
-                          disabled={busy || !file}
-                          onClick={() => fileAction("delete")}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    )}
-                    <div className="file-tools">
-                      {editors.some((e) => e.available) && (
-                        <>
-                          <label className="field">
-                            Editor{" "}
-                            <Select
-                              aria-label="Editor"
-                              value={editorId}
-                              disabled={busy}
-                              onChange={(e) => setEditorId(e.target.value)}
-                            >
-                              {editors
-                                .filter((e) => e.available)
-                                .map((e) => (
-                                  <option key={e.id} value={e.id}>
-                                    {e.label}
-                                  </option>
-                                ))}
-                            </Select>
-                          </label>
-                          <button
-                            disabled={busy || !(file || referenceFile)}
-                            onClick={launchInEditor}
-                          >
-                            Open in editor
-                          </button>
-                        </>
+                    <section className="task-strip" aria-label="What to do">
+                      <span className="task-label">What to do</span>
+                      <span className="task-step">Step {stepNumber(stepLabels, selected)}</span>
+                      <Tip text={(task?.text ?? "") + " This is the task for this step."}>
+                        <p className="task-line">{task?.text}</p>
+                      </Tip>
+                      <span className="task-status" aria-live="polite">{stripStatus}</span>
+                      {next === "failures" && (
+                        <Tip text="Opens the test results at the top, where the first failing check is named. Changes nothing.">
+                          <Button variant="primary" onClick={showFailures}>See what failed</Button>
+                        </Tip>
                       )}
-                      <button
-                        disabled={busy || !(file || referenceFile)}
-                        onClick={openEditor}
-                      >
-                        Open in VS Code
-                      </button>
-                      <button
-                        disabled={busy || ids.indexOf(selected) < 1}
-                        onClick={migrate}
-                      >
-                        Migrate previous edits
-                      </button>
+                      {next === "next" && (
+                        <Tip text={"All tests pass. Opens step " + stepNumber(stepLabels, nextId) + "; your code for this step is kept."} binding={bindings["nav.next"]?.[0]}>
+                          <Button variant="primary" disabled={busy} onClick={() => choose(nextId)}>Next step →</Button>
+                        </Tip>
+                      )}
+                      <Tip text={runTip} binding={bindings["tests.run"]?.[0]}>
+                        <Button variant={next === "run" ? "primary" : "secondary"} disabled={busy} onClick={test}>
+                          Run tests
+                        </Button>
+                      </Tip>
+                    </section>
+                    <div className="workbench-toolbar">
+                      <div className="tabs" role="tablist" aria-label="Code view">
+                        {["playground", "problem", "solution", "diff"].map((item) => (
+                          <Tip key={item} text={VIEWS[item].tip}>
+                            <Tab
+                              selected={tab === item}
+                              aria-controls="workbench-view"
+                              disabled={busy}
+                              onClick={() => {
+                                setMenuOpen(false);
+                                item === "diff" ? openDiff() : setTab(item);
+                              }}
+                            >
+                              {VIEWS[item].label}
+                            </Tab>
+                          </Tip>
+                        ))}
+                      </div>
+                      <div className="toolbar-actions">
+                        {readOnlyView ? (
+                          <>
+                            <Tip text={"Choose which " + VIEWS[tab].label.toLowerCase() + " file to read. Changes nothing."}>
+                              <Select aria-label="Reference file" value={referenceFile} disabled={busy} onChange={(e) => openReference(e.target.value)}>
+                                {referenceFiles.map((name) => (
+                                  <option key={name}>{name}</option>
+                                ))}
+                              </Select>
+                            </Tip>
+                            {tab === "problem" ? (
+                              <Tip text="Replaces all your files for this step with the starter. Destructive: asks first, and keeps a backup of your current code.">
+                                <Button variant="danger" disabled={busy} onClick={reset}>
+                                  Reset your code to the starter
+                                </Button>
+                              </Tip>
+                            ) : (
+                              <Tip text="Copies the solution over your code, so you can run it or move on. Destructive: asks first, and keeps a backup of your current code.">
+                                <Button variant="danger" disabled={busy} onClick={() => replaceFrom(selected, "solution")}>
+                                  Replace your code with the solution
+                                </Button>
+                              </Tip>
+                            )}
+                          </>
+                        ) : tab === "playground" ? (
+                          <>
+                            <Tip text="Choose which of your files to edit. Changes nothing.">
+                              <Select aria-label="Project file" disabled={busy} value={file} onChange={(e) => openFile(e.target.value).catch((e) => setResult(e.message))}>
+                                {files.map((name) => (
+                                  <option key={name}>{name}</option>
+                                ))}
+                              </Select>
+                            </Tip>
+                            <Tip text={dirty ? "Saves this file to your course folder. Run tests also saves first." : "Nothing to save: this file matches your course folder."} binding={bindings["file.save"]?.[0]}>
+                              <Button disabled={busy || !dirty || !file} onClick={save}>
+                                Save
+                              </Button>
+                            </Tip>
+                          </>
+                        ) : null}
+                        <span className="menu-host">
+                          <Tip text="More actions for this view: files, resets, the previous step and editors. Changes nothing until you choose one.">
+                            <Button
+                              variant="icon"
+                              icon="more"
+                              label="More actions"
+                              title=""
+                              aria-expanded={menuOpen}
+                              aria-controls={menuOpen ? "workbench-menu" : undefined}
+                              onClick={() => setMenuOpen((open) => !open)}
+                            />
+                          </Tip>
+                          {menuOpen && (
+                            <div
+                              id="workbench-menu"
+                              className="workbench-menu"
+                              role="group"
+                              aria-label="More actions"
+                              onKeyDown={(event) => {
+                                if (event.key === "Escape") {
+                                  setMenuOpen(false);
+                                  event.currentTarget.parentElement.querySelector("button")?.focus();
+                                }
+                              }}
+                            >
+                              {tab === "playground" && (
+                                <>
+                                  {menuItem("Reload from disk", "Reads this file from your course folder again, for example after editing it in another editor. Asks first if you have unsaved edits.", () => openFile(file).catch((e) => setResult(e.message)), !file)}
+                                  {menuItem("New file", "Adds a file to your code. Asks for a name.", () => fileAction("create"))}
+                                  {menuItem("Rename", "Renames this file in your code. Asks for the new name.", () => fileAction("rename"), !file)}
+                                  {menuItem("Delete", "Deletes this file from your code. Destructive: asks first.", () => fileAction("delete"), !file, true)}
+                                  <hr />
+                                  {menuItem("Reset this file to the starter", "Replaces only this file with its starter version. Destructive: asks first, and saves a copy of your code.", () => resetFile(file), !file, true)}
+                                  {menuItem("Reset your code to the starter", "Replaces all your files for this step with the starter. Destructive: asks first, and keeps a backup of your current code.", reset, false, true)}
+                                  {menuItem("Restore a backup", "Brings back your code from a backup taken before a reset or replace. Destructive: asks which backup, then replaces your files.", restoreBackup)}
+                                  <hr />
+                                  {menuItem("Start from your previous step's code", (position < 1 ? "Not available on the first step. " : "") + "Replaces your code for this step with what you wrote in the previous step. Destructive: asks first, and keeps a backup.", () => replaceFrom(ids[position - 1], "playground"), position < 1, true)}
+                                  {menuItem("Bring your code from the previous step", (position < 1 ? "Not available on the first step. " : "") + "Applies the changes you made in the previous step on top of this step's starter. Asks first, and keeps a backup.", migrate, position < 1)}
+                                  <hr />
+                                </>
+                              )}
+                              {editors.some((e) => e.available) && (
+                                <>
+                                  <label className="field">
+                                    Editor{" "}
+                                    <Tip text="The editor that Open in editor uses. Changes nothing.">
+                                      <Select aria-label="Editor" value={editorId} disabled={busy} onChange={(e) => setEditorId(e.target.value)}>
+                                        {editors
+                                          .filter((e) => e.available)
+                                          .map((e) => (
+                                            <option key={e.id} value={e.id}>
+                                              {e.label}
+                                            </option>
+                                          ))}
+                                      </Select>
+                                    </Tip>
+                                  </label>
+                                  {menuItem("Open in editor", "Opens " + (shownFile || "this file") + " in the chosen editor. Changes you save there appear here.", launchInEditor, !shownFile)}
+                                </>
+                              )}
+                              {menuItem("Open in VS Code", "Opens " + (shownFile || "this file") + " in VS Code through a vscode: link. Changes you save there appear here.", openEditor, !shownFile)}
+                            </div>
+                          )}
+                        </span>
+                      </div>
                     </div>
-                    {tab !== "diff" && (
-                      <TouchedFiles
-                        selected={selected}
-                        refreshKey={workspaceKey}
-                        busy={busy}
-                        canLaunch={editors.some((e) => e.available && !e.terminal)}
-                        onOpen={(name, line) => openAtLine(name, line).catch((e) => setResult(e.message))}
-                        onLaunch={launchAt}
-                        onReset={resetFile}
-                        onDiff={(name) => openDiff({ a: selected + ".problem", b: selected + ".solution", file: name })}
-                      />
-                    )}
-                    <FileTree
-                      names={
-                        ["problem", "solution"].includes(tab)
-                          ? referenceFiles
-                          : files
-                      }
-                      selected={
-                        ["problem", "solution"].includes(tab)
-                          ? referenceFile
-                          : file
-                      }
-                      busy={busy}
-                      onSelect={(name) =>
-                        (["problem", "solution"].includes(tab)
-                          ? openReference(name)
-                          : openFile(name)
-                        ).catch((e) => {
-                          setResult(e.message);
-                          setPanel("console");
-                        })
-                      }
-                    />
-                    <div className="editor-head">
-                      <span>
-                        {["problem", "solution"].includes(tab)
-                          ? referenceFile
-                          : file}
-                      </span>
-                      <span>
-                        {tab === "playground"
-                          ? "Editable playground"
-                          : tab === "diff"
-                            ? "Rich diff · press ? for shortcuts"
-                            : "Read-only reference"}
-                      </span>
-                    </div>
+                    <p className="tab-description" id="workbench-view-description">
+                      <strong>{VIEWS[tab]?.label}</strong>: {VIEWS[tab]?.line}
+                      {tab !== "diff" && shownFile ? <span className="tab-file"> · {shownFile}</span> : null}
+                    </p>
                     {tab === "playground" && diskChange?.name === file && (
                       <div className="disk-change" role="alert">
                         {file} changed on disk while you have unsaved edits.{" "}
-                        <button
-                          onClick={() => {
-                            setDraft(diskChange.code);
-                            setDirty(false);
-                            setDiskChange(null);
-                          }}
-                        >
-                          Load disk version
-                        </button>{" "}
-                        <button onClick={() => setDiskChange(null)}>
-                          Keep my edits
-                        </button>
+                        <Tip text="Replaces your unsaved edits with the file on disk. Destructive: your unsaved edits are lost.">
+                          <Button
+                            onClick={() => {
+                              setDraft(diskChange.code);
+                              setDirty(false);
+                              setDiskChange(null);
+                            }}
+                          >
+                            Load disk version
+                          </Button>
+                        </Tip>{" "}
+                        <Tip text="Keeps your edits here. Saving later overwrites the file on disk.">
+                          <Button onClick={() => setDiskChange(null)}>Keep my edits</Button>
+                        </Tip>
                       </div>
                     )}
+                    <div id="workbench-view" role="tabpanel" aria-label={VIEWS[tab]?.label} aria-describedby="workbench-view-description">
                     {tab === "playground" ? (
                       <Suspense fallback={<div className="code">Loading the editor…</div>}>
                         <CodeEditor
                           viewRef={editorRef}
                           disabled={busy || !file}
-                          label="Playground code editor"
+                          label="Your code editor"
                           fileName={file}
                           value={draft}
                           softWrap={prefs.ui.softWrap}
@@ -1645,12 +1678,14 @@ function App() {
                           onChange={(code) => {
                             setDraft(code);
                             setDirty(true);
+                            setRun((r) => (r && !r.running ? { ...r, edited: true } : r));
                           }}
                         />
                       </Suspense>
                     ) : tab === "diff" ? (
                       <DiffView
                         catalog={catalog}
+                        labels={stepLabels}
                         selected={selected}
                         initial={diffInitial}
                         dirty={dirty}
@@ -1666,25 +1701,48 @@ function App() {
                         }}
                         onMessage={setResult}
                       />
-                    ) : tab === "description" ? (
-                      <pre className="code" tabIndex={0} role="group" aria-label="Lab description and starting code">
-                        {exercise.description + "\n\nSTARTING CODE\n" + exercise.problem}
-                      </pre>
                     ) : (
                       <HighlightedCode
                         side={selected + "." + tab}
                         path={referenceFile}
                         code={referenceCode}
                         empty="Empty reference file."
-                        label={"Read-only " + tab + " code"}
+                        label={"Read-only " + VIEWS[tab].label.toLowerCase() + " code"}
                       />
                     )}
+                    </div>
                     <div className="editor-footer">
                       <span>
-                        {dirty ? "Unsaved changes" : "Saved / reference"}
+                        {tab === "playground" ? (dirty ? "Unsaved changes" : "Saved") : "Read-only"}
                       </span>
                       <span>{exercise.runtime}</span>
                     </div>
+                    {tab !== "diff" && (
+                      <TouchedFiles
+                        selected={selected}
+                        refreshKey={workspaceKey}
+                        busy={busy}
+                        canLaunch={editors.some((e) => e.available && !e.terminal)}
+                        onOpen={(name, line) => openAtLine(name, line).catch((e) => setResult(e.message))}
+                        onLaunch={launchAt}
+                        onReset={resetFile}
+                        onDiff={(name) => openDiff({ a: selected + ".problem", b: selected + ".solution", file: name })}
+                      />
+                    )}
+                    {tab !== "diff" && (
+                      <FileTree
+                        names={readOnlyView ? referenceFiles : files}
+                        selected={shownFile}
+                        busy={busy}
+                        onSelect={(name) =>
+                          (readOnlyView ? openReference(name) : openFile(name)).catch((e) => {
+                            setResult(e.message);
+                            setPanel("console");
+                          })
+                        }
+                      />
+                    )}
+                    <CloudLinks cloud={appInfo?.cloud} />
                   </section>
                   </PanelBoundary>
                   {!panes.view.editorHidden && (
@@ -1711,22 +1769,23 @@ function App() {
                     >
                       {["preview", "tools", "console", "tests", "actions", "processes", "saved", "update", "tutor"].map(
                         (item) => (
-                          <Tab
-                            key={item}
-                            selected={panel === item}
-                            onClick={() => {
-                              setPanel(item);
-                              if (panes.view.output) panes.setCollapsed("output", false);
-                            }}
-                          >
-                            {item === "tests"
-                              ? "Test results"
-                              : item === "saved"
-                                ? "Saved"
-                              : item === "actions" && actions.running
-                                ? "Actions ●"
-                                : item[0].toUpperCase() + item.slice(1)}
-                          </Tab>
+                          <Tip key={item} text={OUTPUT_TIPS[item] + " Changes nothing."} binding={bindings["panel." + item]?.[0]}>
+                            <Tab
+                              selected={panel === item}
+                              onClick={() => {
+                                setPanel(item);
+                                if (panes.view.output) panes.setCollapsed("output", false);
+                              }}
+                            >
+                              {item === "tests"
+                                ? "Test results"
+                                : item === "saved"
+                                  ? "Saved"
+                                : item === "actions" && actions.running
+                                  ? "Actions ●"
+                                  : item[0].toUpperCase() + item.slice(1)}
+                            </Tab>
+                          </Tip>
                         ),
                       )}
                     </div>
@@ -2009,7 +2068,9 @@ function App() {
                           text={
                             panel === "preview"
                               ? "Preview is available for labs that provide a browser application. This lab uses the console and test runner."
-                              : result || "Run tests to view output here."
+                              : panel === "tests" && !run
+                                ? "No run yet — Run tests to see which checks fail."
+                                : result || "Nothing yet. Messages about saving, resetting and running appear here."
                           }
                         />
                       </>
@@ -2019,12 +2080,14 @@ function App() {
                   <section className={"hint" + (panes.maximised === "output" ? " pane-hidden" : "")}>
                     <span className="hint-icon">i</span>
                     <div>
-                      <strong>Playground workflow</strong>
+                      <strong>How the workbench works</strong>
                       <p>
-                        The problem and solution remain unchanged. Save edits to
-                        your playground. Run tests against the saved files. Each
-                        exercise keeps its own playground, so you can return to
-                        earlier work.
+                        <strong>Your code</strong> is where you write and run.{" "}
+                        <strong>Starter</strong> is what you began with.{" "}
+                        <strong>Solution</strong> is a reference answer. Starter
+                        and Solution are read-only: looking at them never changes
+                        your code. Each step keeps its own copy of your code, so
+                        you can return to earlier work.
                       </p>
                     </div>
                   </section>
@@ -2056,6 +2119,7 @@ function App() {
               )}
             </>
           )}
+          <TipLayer />
           {!exercise && result && (
             <pre className="notice" role="status">
               {result}

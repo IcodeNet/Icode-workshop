@@ -1569,7 +1569,7 @@ html, body { height: 100%; }
    Body text avoids a lone last word; headings and summaries balance their
    lines. Code keeps its own white-space rules. */
 .app { text-wrap-style: pretty; }
-.app :is(h1, h2, h3, h4, h5, h6, summary, legend, figcaption, .heading p, .workbench-head p, .cq-prompt, .subtitle) { text-wrap-style: balance; }
+.app :is(h1, h2, h3, h4, h5, h6, summary, legend, figcaption, .heading p, .tab-description, .cq-prompt, .subtitle) { text-wrap-style: balance; }
 .app :is(pre, code, textarea, .code, .notice, .diff-table) { text-wrap-style: auto; }
 
 /* ---------- Focus ring ----------
@@ -1615,6 +1615,8 @@ html, body { height: 100%; }
 .tip-host[data-align="end"] .tooltip { left: auto; right: 0; transform: none; }
 .tip-host[data-align="start"] .tooltip { left: 0; transform: none; }
 .tip-host:hover .tooltip, .tip-host:focus-within .tooltip { visibility: visible; opacity: 1; }
+/* A tooltip never takes the pointer from the controls it covers. */
+.tip-host .tooltip { pointer-events: none; }
 .tip-host.tip-dismissed .tooltip { visibility: hidden; opacity: 0; }
 /* A status that is always read, and shown as a tooltip only on hover or focus. */
 .tooltip.tooltip-read { visibility: visible; opacity: 1; }
@@ -1834,6 +1836,85 @@ html, body { height: 100%; }
 .app.dark .tok-inserted { color: #7ee787; }
 .app.dark .tok-deleted, .app.dark .tok-invalid { color: #ffa198; }
 
+/* ---------- Self-explaining workbench ----------
+   The "What to do" strip, one toolbar row (views, file, Save, More), the
+   line that says what the open view is, and one floating tooltip. Buttons
+   are the Button component (components.css). */
+.app .task-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--border-width) solid var(--line);
+  background: var(--raised);
+  min-width: 0;
+}
+.app .task-label { flex: none; font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-bold); text-transform: uppercase; letter-spacing: 0.04em; color: var(--soft); }
+/* The task wraps to two lines at most; the full line is its tooltip. */
+.app .task-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.app .task-status { flex: none; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--soft); }
+.app .task-strip button { flex: none; white-space: nowrap; }
+.app .workbench-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  border-bottom: var(--border-width) solid var(--line);
+  min-width: 0;
+}
+.app .workbench-toolbar .tabs { border-bottom: 0; flex: 0 1 auto; min-width: 0; }
+.app .toolbar-actions { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; padding: var(--space-1) var(--space-2); min-width: 0; }
+.app .tab-description { margin: 0; padding: var(--space-1) var(--space-3); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--soft); background: var(--panel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .tab-description strong { color: var(--ink); font-weight: var(--weight-medium); }
+.app .menu-host { position: relative; display: inline-flex; }
+.app .workbench-menu {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+  min-width: 280px;
+  padding: var(--space-2);
+  background: var(--panel);
+  border: var(--border-width) solid var(--control-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--elevation-2);
+}
+.app .workbench-menu button { justify-content: flex-start; text-align: left; }
+.app .workbench-menu hr { width: 100%; margin: var(--space-1) 0; border: 0; border-top: var(--border-width) solid var(--line); }
+.app .workbench-menu label.field { justify-content: space-between; font-size: var(--text-sm); }
+.tooltip.tip-layer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  transform: none;
+  z-index: 1000;
+  max-width: 320px;
+  white-space: normal;
+  visibility: visible;
+  opacity: 1;
+  pointer-events: none;
+}
+.app .diff-explain { margin: 0; padding: var(--space-1) var(--space-3); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--soft); }
+.app .diff-explain strong { color: var(--ink); }
+.app .diff-steps summary { font-size: var(--text-sm); cursor: pointer; }
+.app .diff-steps[open] { flex-basis: 100%; }
+.app .diff-side-head th { padding: var(--space-1) var(--space-2); font-family: var(--font-ui); font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-medium); text-align: left; color: var(--ink); background: var(--panel); border-bottom: var(--border-width) solid var(--line); }
 /* ---------- Sidebar: one compact row per step ---------- */
 .app .sidebar .course-title { font-size: var(--text-lg); line-height: 1.3; margin: 0 0 var(--space-0); text-wrap: balance; }
 .app .sidebar .course-progress { margin: 0 0 var(--space-2); font-size: var(--text-sm); color: var(--soft); }
@@ -1870,3 +1951,4 @@ html, body { height: 100%; }
 /* Export progress is a download link drawn as an icon button. */
 .app .step-list-actions a.icon-button { display: inline-flex; align-items: center; justify-content: center; color: var(--control-ink); background: var(--panel); border: var(--border-width) solid var(--control-border); border-radius: var(--radius-sm); }
 .app .step-list-actions a.icon-button:hover { background: var(--control-hover-bg); }
+.app .task-step { flex: none; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--soft); font-variant-numeric: tabular-nums; }

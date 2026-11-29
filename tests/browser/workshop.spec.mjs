@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { expectEditor, fillEditor } from "./editor.mjs";
+import { expectEditor, fillEditor, moreAction, moreControl } from "./editor.mjs";
 import { readFile } from "node:fs/promises";
 test("Node and Python learner journeys, multi-file CRUD, persistence, compare and reset", async ({
   page,
@@ -10,21 +10,21 @@ test("Node and Python learner journeys, multi-file CRUD, persistence, compare an
   await page.getByRole("button", { name: /1\.1 Approved/ }).click();
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("FAIL");
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
-  const editor = page.getByRole("textbox", { name: "Playground code editor" });
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "Your code editor" });
   await fillEditor(page, 
     await readFile("examples/exercises/01/solution/index.mjs", "utf8"),
   );
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("PASS");
   page.once("dialog", (d) => d.accept("src/helper.mjs"));
-  await page.getByRole("button", { name: "New file", exact: true }).click();
+  await (await moreAction(page, "New file")).click();
   await fillEditor(page, "export const helper = 42\n");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   page.once("dialog", (d) => d.accept("src/value.mjs"));
-  await page.getByRole("button", { name: "Rename", exact: true }).click();
+  await (await moreAction(page, "Rename")).click();
   await expect(page.getByLabel("Project file")).toHaveValue("src/value.mjs");
-  await page.getByRole("tab", { name: "Diff", exact: true }).click();
+  await page.getByRole("tab", { name: "Compare", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Diff of src/value.mjs" }),
   ).toContainText("deleted");
@@ -32,17 +32,17 @@ test("Node and Python learner journeys, multi-file CRUD, persistence, compare an
   await page.getByRole("button", { name: /1\.1 Approved/ }).click();
   await page.getByText("Project file tree", { exact: true }).click();
   await page.getByRole("button", { name: "value.mjs", exact: true }).click();
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await expectEditor(page).toBe("export const helper = 42\n");
   page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await (await moreAction(page, "Delete")).click();
   await expect(
     page.getByLabel("Project file").locator("option"),
   ).not.toContainText(["src/value.mjs"]);
   await page.getByRole("button", { name: /1\.2 Python/ }).click();
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("FAIL");
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await fillEditor(page, 
     await readFile("examples/exercises/02/solution/main.py", "utf8"),
   );
@@ -53,9 +53,7 @@ test("Node and Python learner journeys, multi-file CRUD, persistence, compare an
     fullPage: true,
   });
   page.once("dialog", (d) => d.accept());
-  await page
-    .getByRole("button", { name: "Reset playground", exact: true })
-    .click();
+  await (await moreAction(page, "Reset your code to the starter")).click();
   await expect(page.getByRole("status")).toContainText("Reset completed");
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("FAIL");
@@ -72,7 +70,7 @@ test("live preview starts, shows edited code, and stops; lesson remains visible"
   await expect(page.getByRole("article")).toContainText(
     "Connect a pure function",
   );
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await fillEditor(page, "export const message = () => 'Hello, Icode Workshop!'\n");
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("PASS");
@@ -104,8 +102,8 @@ test("unsaved navigation can be cancelled and mobile layout stays within viewpor
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /1\.1 Approved/ }).click();
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
-  const editor = page.getByRole("textbox", { name: "Playground code editor" });
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "Your code editor" });
   await fillEditor(page, "// unsaved draft");
   page.once("dialog", (d) => d.dismiss());
   await page.getByRole("button", { name: /1\.2 Python/ }).click();
@@ -176,7 +174,7 @@ test("hippo, module navigation, independent reference execution and durable prog
   await expect(page.getByLabel("Reference file")).toHaveValue("index.mjs");
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("PASS · solution");
-  await page.getByRole("tab", { name: "Problem", exact: true }).click();
+  await page.getByRole("tab", { name: "Starter", exact: true }).click();
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("FAIL · problem");
   await page
@@ -200,13 +198,13 @@ test("running indicator, streamed output, cancellation and keyboard save", async
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /1\.1 Approved/ }).click();
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
   page.once("dialog", (d) => d.accept("slow.test.mjs"));
-  await page.getByRole("button", { name: "New file", exact: true }).click();
+  await (await moreAction(page, "New file")).click();
   await fillEditor(page, 
       'import test from "node:test"; test("slow", async () => { console.log("streaming marker"); await new Promise(r => setTimeout(r, 10000)); });',
     );
-  await page.getByLabel("Playground code editor").press("Control+s");
+  await page.getByLabel("Your code editor").press("Control+s");
   await expect(page.getByText("Unsaved changes", { exact: true })).toHaveCount(
     0,
   );
@@ -228,7 +226,7 @@ test("running indicator, streamed output, cancellation and keyboard save", async
   await expect(page.getByRole("status")).toContainText("Test run cancelled");
   await expect(page.getByLabel("Workshop activity")).toContainText("Ready");
   page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await (await moreAction(page, "Delete")).click();
 });
 
 test("reference preview restart and backup restoration preserve the learner workspace", async ({
@@ -249,13 +247,13 @@ test("reference preview restart and backup restoration preserve the learner work
     page.frameLocator('iframe[title="Live preview"]').locator("body"),
   ).toContainText("Hello, Icode Workshop!");
   await page.getByRole("button", { name: "Stop app", exact: true }).click();
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await fillEditor(page, 'export const message = () => "My saved work";');
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page.getByRole("tab", { name: "Problem", exact: true }).click();
+  await page.getByRole("tab", { name: "Starter", exact: true }).click();
   page.once("dialog", (d) => d.accept());
   await page
-    .getByRole("button", { name: "Use problem in playground", exact: true })
+    .getByRole("button", { name: "Reset your code to the starter", exact: true })
     .click();
   await expectEditor(page).not.toMatch(
     /My saved work/,
@@ -263,9 +261,7 @@ test("reference preview restart and backup restoration preserve the learner work
   const accept = (d) =>
     d.accept(d.type() === "prompt" ? d.defaultValue() : undefined);
   page.on("dialog", accept);
-  await page
-    .getByRole("button", { name: "Restore backup", exact: true })
-    .click();
+  await (await moreAction(page, "Restore a backup")).click();
   await expectEditor(page).toBe(
     'export const message = () => "My saved work";',
   );
@@ -283,9 +279,10 @@ test("diffs support other lessons and transcript remains alongside the workspace
   await expect(page.getByRole("article")).toContainText(
     "A preview is a running local application.",
   );
-  await page.getByRole("tab", { name: "Diff", exact: true }).click();
-  await page.getByLabel("Diff from version").selectOption("problem");
-  await page.getByLabel("Diff to lesson").selectOption("01");
+  await page.getByRole("tab", { name: "Compare", exact: true }).click();
+  await page.getByLabel("Compare left version").selectOption("problem");
+  await page.getByText("Other steps", { exact: true }).click();
+  await page.getByLabel("Compare right step").selectOption("01");
   await expect(
     page.getByRole("region", { name: "Diff of index.mjs" }),
   ).toContainText("added");

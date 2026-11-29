@@ -183,14 +183,14 @@ test("palette commands cannot skip a confirmation (window.confirm and the server
   for (const [query, label] of [[">reset playground", "Reset playground to this step's problem"], [">use the solution", "Use the solution in the playground"]]) {
     const asked = new Promise((resolve) => page.once("dialog", (d) => resolve(d.message()) || d.dismiss()));
     await runFromPalette(page, query, label);
-    expect(await asked).toMatch(/Reset this playground|Replace this playground/);
+    expect(await asked).toMatch(/^(Reset your code to the starter|Replace your code with the solution)\?/);
   }
   // "s p" is the same command.
   await page.locator(".heading h1").click();
   const asked = new Promise((resolve) => page.once("dialog", (d) => resolve(d.message()) || d.dismiss()));
   await page.keyboard.press("s");
   await page.keyboard.press("p");
-  expect(await asked).toMatch(/Reset this playground/);
+  expect(await asked).toMatch(/^Reset your code to the starter\?/);
   await page.waitForTimeout(300);
   expect(mutations.filter((p) => ["/api/reset", "/api/replace-workspace"].includes(p))).toEqual([]);
   // A destructive course action from the palette still needs the typed word.
@@ -237,8 +237,8 @@ test("shortcuts dialog, g-sequences, typing guard, Diff '?' and remapping with c
   await page.keyboard.press("p");
   await expect(page.locator(".heading h1", { hasText: "Approved documents only" })).toBeVisible();
   // Typing "g n" in the editor types; it does not navigate.
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
-  const editor = page.getByRole("textbox", { name: "Playground code editor" });
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "Your code editor" });
   await expectEditor(page).not.toBe("");
   const original = await editorText(page);
   await editor.focus();
@@ -254,7 +254,7 @@ test("shortcuts dialog, g-sequences, typing guard, Diff '?' and remapping with c
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   // In the Diff tab, "?" keeps the diff's own help.
-  await page.getByRole("tab", { name: "Diff", exact: true }).click();
+  await page.getByRole("tab", { name: "Compare", exact: true }).click();
   await page.locator(".diff-view").click({ position: { x: 4, y: 4 } });
   await page.keyboard.press("?");
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toHaveCount(0);
@@ -343,8 +343,8 @@ test("theme: light, dark, high contrast and system; Shiki and Mermaid follow; fo
   await expect(app).toHaveClass(/motion-reduce/);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "high-contrast");
   await openStep(page, /1\.1 Approved/);
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
-  const editor = page.getByRole("textbox", { name: "Playground code editor" });
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "Your code editor" });
   await expect(editor).toHaveCSS("font-size", "18px");
   expect(await editor.evaluate((n) => getComputedStyle(n).fontFamily)).toMatch(/Courier/);
   expect(await app.evaluate((n) => getComputedStyle(n).zoom)).toBe("1.25");
@@ -642,7 +642,7 @@ test("error boundaries: a crashing lesson panel is contained and the rest of the
   await expect(failed).toContainText("The lesson panel failed to render.");
   await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
   // The workbench, output panel and sidebar still work.
-  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await expectEditor(page).toMatch(/./);
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
   await expect(page.getByRole("status").first()).toContainText(/PASS|FAIL/, { timeout: 30000 });
