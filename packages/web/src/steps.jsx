@@ -127,7 +127,7 @@ export function StepHeader({ course, ids, selected, exercise, busy, bindings, on
 function titleIfTruncated(event, title) {
   const row = event.currentTarget;
   const text = row.querySelector(".step-title");
-  if (text) row.title = text.scrollWidth > text.clientWidth ? title : "";
+  if (text) row.title = text.scrollHeight > text.clientHeight + 1 || text.scrollWidth > text.clientWidth + 1 ? title : "";
 }
 
 /** Rows and module toggles that are shown, in order, for the arrow keys. */

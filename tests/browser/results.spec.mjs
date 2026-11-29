@@ -210,6 +210,7 @@ for (const theme of THEMES)
     const q = lessonPane(page).locator(".check-question").filter({ hasText: "long code line scroll" });
     await q.getByRole("radio", { name: /The whole lesson pane/ }).check();
     await q.getByRole("button", { name: "Check" }).click();
+    await q.getByRole("button", { name: "Show answer" }).click();
     await expect(q.locator(".cq-explanation")).toBeVisible();
     await codeBlock(page).getByRole("button", { name: "Wrap long lines" }).click();
     const results = await new AxeBuilder({ page })
