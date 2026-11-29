@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "title": "Streaming results",
+  "description": "Yield approved documents one at a time with a generator."
+}

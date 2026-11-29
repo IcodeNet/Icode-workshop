@@ -2,6 +2,7 @@
 // playground of any lesson), side-by-side or unified, with word highlights,
 // deep links, keyboard shortcuts and per-file sync into a playground.
 import { stepNumber } from "./ux/step-numbers.js";
+import { withTrack } from "./track-client.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { TokenLine, lineTokens, useTokens } from "./highlighted.jsx";
 import { Button, Select, Tip } from "./controls.jsx";
@@ -243,7 +244,7 @@ export function DiffView({ catalog, labels, selected, initial, dirty, busy, onOp
     if (a.step && b.step) load();
   }, [params]);
   useEffect(() => {
-    if (data) window.history.replaceState(null, "", window.location.pathname + link);
+    if (data) window.history.replaceState(null, "", window.location.pathname + withTrack(link));
   }, [link, data]);
   useEffect(() => {
     if (!focus || !data) return;
@@ -304,7 +305,7 @@ export function DiffView({ catalog, labels, selected, initial, dirty, busy, onOp
     hunks[index].scrollIntoView?.({ block: "center" });
   }
   async function copyLink() {
-    const url = window.location.origin + window.location.pathname + link;
+    const url = window.location.origin + window.location.pathname + withTrack(link);
     try {
       await navigator.clipboard.writeText(url);
       onMessage?.("Copied diff link: " + url);

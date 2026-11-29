@@ -1,0 +1,11 @@
+{
+  "name": "tracks-course",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "doctor:node": "node scripts/doctor.mjs node",
+    "doctor:python": "node scripts/doctor.mjs python",
+    "describe": "node scripts/describe.mjs",
+    "lint:python": "node scripts/doctor.mjs python"
+  }
+}

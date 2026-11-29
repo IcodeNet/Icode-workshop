@@ -2113,3 +2113,27 @@ html, body { height: 100%; }
 .tour .tour-head .tour-count { margin: 0; }
 .dialog.shortcuts .page-head { display: flex; align-items: center; gap: var(--space-2); }
 .dialog.shortcuts .page-head h2 { flex: 1 1 auto; min-width: 0; margin: 0; }
+
+/* ---------- Course tracks: chooser, track control, steps that are not in the track ---------- */
+.track-loading { padding: var(--space-6); color: var(--ink); }
+.track-chooser { max-width: 860px; margin: 0 auto; padding: var(--space-7) var(--space-5); color: var(--ink); }
+.track-chooser h1 { margin: var(--space-1) 0 var(--space-3); font-size: var(--text-xl); line-height: var(--leading-xl); }
+.track-chooser h1:focus { outline: none; }
+.track-chooser p { font-size: var(--text-body); line-height: var(--leading-body); max-width: 68ch; }
+.track-cards { list-style: none; padding: 0; margin: var(--space-5) 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3); }
+.track-card { width: 100%; height: 100%; text-align: left; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-md); border: var(--border-width) solid var(--control-border); background: var(--panel); color: var(--ink); cursor: pointer; font: inherit; font-size: var(--text-ui); }
+.track-card strong { font-size: var(--text-lg); line-height: var(--leading-lg); }
+.track-card small { font-size: var(--text-sm); color: var(--control-ink); }
+.track-card:hover:not(:disabled) { border-color: var(--accent); }
+.track-card:focus-visible { border-color: var(--accent); outline: var(--ring); outline-offset: var(--ring-offset); }
+.app .top-actions .track-button { --btn-ink: var(--soft); gap: var(--space-2); padding: 0 var(--space-2); font-size: var(--text-sm); max-width: 220px; }
+.app .top-actions .track-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prefs .track-setting label { display: flex; align-items: baseline; gap: var(--space-2); }
+.prefs .track-setting small { font-size: var(--text-sm); }
+.app .exercise.not-in-track-step { display: flex; cursor: default; border: var(--border-width) dashed var(--line); background: transparent; }
+.not-in-track { padding: var(--space-2) 0 var(--space-5); }
+.not-in-track .link-button { margin-right: var(--space-3); }
+.track-doctor { margin-top: var(--space-3); font-size: var(--text-sm); }
+.track-doctor ul { list-style: none; padding: 0; margin: var(--space-2) 0; }
+.track-doctor li { margin: var(--space-1) 0; overflow-wrap: anywhere; }
+.track-doctor pre { white-space: pre-wrap; max-height: 160px; overflow: auto; margin: var(--space-1) 0 0; font-family: var(--font-mono); }

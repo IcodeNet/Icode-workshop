@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "runtime": "node",
+  "entry": "index.mjs",
+  "title": "Approved documents only",
+  "description": "Filter records by their approval state. This step uses the same project in every track."
+}

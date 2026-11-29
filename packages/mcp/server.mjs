@@ -50,6 +50,7 @@ const tracksSummary = () => ({
   tracks: courseTracks(root).map((item) => ({
     id: item.id,
     title: item.title,
+    ...(item.language ? { language: item.language } : {}),
     description: item.description,
     runtime: item.runtime,
     steps: trackSteps(root, item).length,

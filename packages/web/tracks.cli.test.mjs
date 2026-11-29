@@ -18,7 +18,7 @@ const exists = (path) => access(path).then(() => true, () => false);
 test("choosing, listing and switching tracks from the CLI", async () => {
   const root = await tracksCourse();
   const listed = JSON.parse(cli(root, "tracks").out);
-  assert.deepEqual(listed, { selected: null, tracks: [{ id: "alpha", title: "Alpha", runtime: "node", steps: 3 }, { id: "beta", title: "Beta", runtime: "node", steps: 3, entitlement: "pro" }] });
+  assert.deepEqual(listed, { selected: null, tracks: [{ id: "alpha", title: "Alpha", language: "JavaScript", runtime: "node", steps: 3 }, { id: "beta", title: "Beta", language: "JavaScript", runtime: "node", steps: 3, entitlement: "pro" }] });
   // Nothing selected: commands say how to choose instead of guessing.
   for (const args of [["list"], ["set", "01"], ["progress"], ["test", "01"], ["track"]]) {
     const result = cli(root, ...args);

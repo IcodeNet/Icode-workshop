@@ -2,6 +2,7 @@
 // contents, sandboxed Mermaid, the in-workshop browser, in-browser tests,
 // course pages, notifications and cloud-editor links.
 import { stepNumber } from "./ux/step-numbers.js";
+import { trackPath } from "./track-client.js";
 import React, { useEffect, useId, useRef, useState, useCallback } from "react";
 import { mountQuestions } from "./questions.jsx";
 import { ModuleToggles, StepList } from "./steps.jsx";
@@ -507,7 +508,7 @@ export function BrowserTests({ id, variant, tests, sandboxOrigin, onSummary }) {
         iframe.title = "Browser test " + file;
         iframe.className = "browser-test-frame";
         iframe.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin allow-modals");
-        iframe.src = `${sandboxOrigin}/app/${id}/${variant}/?__icode_test=${encodeURIComponent(file)}`;
+        iframe.src = `${sandboxOrigin}${trackPath()}/app/${id}/${variant}/?__icode_test=${encodeURIComponent(file)}`;
         let settled = false;
         const finish = (patch) => {
           if (settled) return;
@@ -637,7 +638,7 @@ export function Notifications({ sandboxOrigin }) {
 }
 
 // ---------- course pages ----------
-export function CoursePage({ name, stepId, config, course, ids, completed, catalog, onChoose, onClose, onLink, labels, moduleChoices, onModules }) {
+export function CoursePage({ name, stepId, config, course, ids, completed, catalog, onChoose, onClose, onLink, labels, moduleChoices, onModules, trackTitle }) {
   const [page, setPage] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -692,7 +693,7 @@ export function CoursePage({ name, stepId, config, course, ids, completed, catal
             {completed.filter((id) => ids.includes(id)).length} of {ids.length} steps complete
           </p>
           {/* The same rows as the sidebar: module disclosures, step state marks and the current step. */}
-          <StepList course={course} ids={ids} catalog={catalog} completed={completed} selected={stepId} busy={false} onChoose={onChoose} labels={labels} moduleChoices={moduleChoices} onModules={onModules} idPrefix="outline-steps-" label="Outline" openStep={next ?? ids[0]} separator moduleHeadings={false} />
+          <StepList course={course} ids={ids} catalog={catalog} completed={completed} selected={stepId} busy={false} onChoose={onChoose} labels={labels} moduleChoices={moduleChoices} onModules={onModules} idPrefix="outline-steps-" label="Outline" openStep={next ?? ids[0]} separator moduleHeadings={false} trackTitle={trackTitle} />
           {ids.length > 0 && (
             <button className="primary" onClick={() => onChoose(next ?? ids[0])}>
               {completed.length ? "Continue" : "Start the course"} →

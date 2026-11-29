@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "title": "Typed documents",
+  "description": "Describe a document with a dataclass."
+}

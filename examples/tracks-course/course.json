@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "title": "Trusted retrieval in two languages",
+  "tracks": [
+    {
+      "id": "node",
+      "title": "Node.js",
+      "description": "JavaScript on Node.js with the built-in test runner.",
+      "runtime": "node",
+      "doctor": "doctor:node",
+      "language": "JavaScript"
+    },
+    {
+      "id": "python",
+      "title": "Python",
+      "description": "Python 3 with pytest.",
+      "runtime": "python",
+      "doctor": "doctor:python",
+      "exclude": [
+        "03"
+      ],
+      "language": "Python"
+    }
+  ],
+  "modules": [
+    {
+      "id": "basics",
+      "title": "01 · Basics",
+      "steps": [
+        "01",
+        "02"
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "02 · Practice",
+      "steps": [
+        "03",
+        "04"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "describe",
+      "label": "Describe this track",
+      "script": "describe",
+      "group": "Course"
+    },
+    {
+      "id": "lint-python",
+      "label": "Check Python syntax",
+      "script": "lint:python",
+      "group": "Python",
+      "tracks": [
+        "python"
+      ]
+    }
+  ]
+}

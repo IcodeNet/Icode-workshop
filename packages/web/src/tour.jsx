@@ -1,4 +1,4 @@
-// The first-run guided tour: seven stops, each a small popover anchored to a
+// The first-run guided tour: seven stops (eight in a course with tracks), each a small popover anchored to a
 // real control, which it highlights. It never blocks the page (no backdrop,
 // not modal), can be skipped at every stop and replayed from the palette and
 // the help dialog. Enter goes on, Shift+Enter goes back, Escape skips.
@@ -16,6 +16,15 @@ export const TOUR_STOPS = [
   { id: "views", target: '[data-tour="views"]', title: "Stuck? Look, then compare", text: "Starter and Solution are read-only. Compare shows your code next to the solution, line by line." },
   { id: "next", target: ".step-heading .page-header-actions", title: "Check your understanding, then move on", text: "Answer the check questions in the lesson. When the tests pass, go to the next step." },
 ];
+/** In a course with tracks: the stop that explains the track, after the lesson. */
+export const TRACK_STOP = {
+  id: "track",
+  target: '[data-tour="track"]',
+  title: "Your track",
+  text: "The lessons and check questions are the same in every track. Your code, its tests and Run tests use this track's language and tools. Change the track in Preferences: each track keeps its own code and progress.",
+};
+/** The stops for a course: with tracks, the track stop comes second. */
+export const tourStops = (tracked) => (tracked ? [TOUR_STOPS[0], TRACK_STOP, ...TOUR_STOPS.slice(1)] : TOUR_STOPS);
 export const TOUR_END = {
   title: "That is the whole loop",
   text: "Read, write, run, compare, check, next. Replay this tour any time from the command palette or the keyboard shortcuts dialog.",
@@ -43,7 +52,7 @@ export function placePopover(target, box, viewport, gap = 12) {
  * The tour. `index` is the open stop (0-based; TOUR_STOPS.length is the
  * closing card). `onShow(stop)` lets the app open the view a stop points at.
  */
-export function Tour({ index, onIndex, onClose, onShow, focusKeys, motion = "system", logoAnimation = true }) {
+export function Tour({ index, onIndex, onClose, onShow, focusKeys, motion = "system", logoAnimation = true, stops = TOUR_STOPS }) {
   const box = useRef(null);
   const heading = useRef(null);
   const [place, setPlace] = useState(null);
@@ -53,11 +62,11 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys, motion = "sys
   const [pending, setPending] = useState(false);
   // Places the popover; the target lookup calls it again once the target shows.
   const reposition = useRef(null);
-  const end = index >= TOUR_STOPS.length;
-  const stop = end ? null : TOUR_STOPS[index];
+  const end = index >= stops.length;
+  const stop = end ? null : stops[index];
   // The hippo in the corner: it blinks when the stop changes and when the
   // pointer or focus comes to the popover, and is pleased on the last stop.
-  const last = end || index === TOUR_STOPS.length - 1;
+  const last = end || index === stops.length - 1;
   const [cue, setCue] = useState({ kind: "blink", key: 0 });
   useEffect(() => setCue((c) => ({ kind: last ? "happy" : "blink", key: c.key + 1 })), [index]);
   const nudge = () => setCue((c) => ({ kind: "blink", key: c.key + 1 }));
@@ -216,7 +225,7 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys, motion = "sys
     >
       <div className="tour-head">
         <HippoLogo decorative className="hippo-mark" motion={motion} enabled={logoAnimation} cue={cue} />
-        <p className="tour-count">{end ? "Tour complete" : index + 1 + " of " + TOUR_STOPS.length}</p>
+        <p className="tour-count">{end ? "Tour complete" : index + 1 + " of " + stops.length}</p>
       </div>
       <h2 id="tour-title" ref={heading} tabIndex={-1}>
         {title}
@@ -236,7 +245,7 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys, motion = "sys
         <span className="tour-spacer" />
         {index > 0 && <Button onClick={back}>Back</Button>}
         <Button variant="primary" onClick={next}>
-          {end ? "Done" : index === TOUR_STOPS.length - 1 ? "Finish" : "Next"}
+          {end ? "Done" : index === stops.length - 1 ? "Finish" : "Next"}
         </Button>
       </div>
     </div>
