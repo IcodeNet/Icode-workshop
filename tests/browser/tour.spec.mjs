@@ -53,6 +53,8 @@ test("the tour starts on the first step, highlights each stop, and moves with th
   for (const [i, title] of TITLES.entries()) {
     await expect(dialog.getByRole("heading", { level: 2 })).toHaveText(title);
     await expect(dialog).toContainText(i + 1 + " of 7");
+    // Measured once the popover is placed against its settled target.
+    await expect(dialog).toHaveAttribute("data-placed", "true");
     // Focus is on the stop, so it is announced and Enter works at once.
     await expect(dialog.locator("#tour-title")).toBeFocused();
     // Exactly one target is highlighted, it is on screen, and the popover does not cover it.
@@ -229,17 +231,22 @@ test("focus: each stop takes it, Ctrl/Cmd+. brings it back, and ending the tour 
 for (const [width, height] of [[600, 800], [390, 844]])
   test(`on a narrow screen (${width}×${height}) every stop opens its tab, highlights a visible target and places the popover beside it`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    await fresh(page);
+    await fresh(page, { layout: {} });
     await page.waitForFunction(() => document.querySelector("#pane-steps button.exercise"));
-    await page.getByRole("button", { name: "Expand steps", exact: true }).click();
-    await page.getByRole("button", { name: /1\.1 Approved/ }).first().click();
-    await expect(page.locator(".heading h1")).toHaveText("Approved documents only");
+    const row = page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /^1\.1 Approved/ });
+    // The steps open over the content; choosing a step closes them.
+    await expect(async () => {
+      if (!(await row.isVisible())) await page.getByRole("button", { name: "Expand steps", exact: true }).click();
+      await row.click({ timeout: 2000 });
+      await expect(page.locator(".heading h1")).toHaveText("Approved documents only", { timeout: 2000 });
+    }).toPass({ timeout: 20000 });
     const dialog = tour(page);
     await expect(dialog).toBeVisible();
     const tabs = page.getByRole("tablist", { name: "Panes" });
     const expectedTab = ["Lesson", "Your code", "Your code", "Your code", "Output", "Your code", null];
     for (const [i, title] of TITLES.entries()) {
       await expect(dialog.getByRole("heading", { level: 2 })).toHaveText(title);
+      await expect(dialog).toHaveAttribute("data-placed", "true");
       if (expectedTab[i]) await expect(tabs.getByRole("tab", { name: new RegExp("^" + expectedTab[i]) })).toHaveAttribute("aria-selected", "true");
       const target = page.locator(".tour-target");
       await expect(target, title).toHaveCount(1);
