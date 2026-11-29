@@ -54,6 +54,7 @@ export function HippoLogo({ motion = "system", enabled = true, paused = false, d
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   const end = useRef(null);
+  const frame = useRef(null);
 
   useEffect(() => {
     const query = reducedQuery();
@@ -75,9 +76,11 @@ export function HippoLogo({ motion = "system", enabled = true, paused = false, d
   const play = (kind) => {
     if (pausedRef.current || document.hidden || (!decorative && dialogOpen())) return;
     clearTimeout(end.current);
+    cancelAnimationFrame(frame.current);
     setAnim(null);
     // A frame without data-anim restarts the animation when the same kind repeats.
-    requestAnimationFrame(() => {
+    frame.current = requestAnimationFrame(() => {
+      frame.current = null;
       setAnim(kind);
       end.current = setTimeout(() => setAnim(null), DURATION[kind] + 40);
     });
@@ -93,6 +96,7 @@ export function HippoLogo({ motion = "system", enabled = true, paused = false, d
   useEffect(() => {
     if (state !== "animated" || decorative) {
       clearTimeout(end.current);
+      cancelAnimationFrame(frame.current);
       setAnim(null);
       return;
     }
@@ -108,7 +112,13 @@ export function HippoLogo({ motion = "system", enabled = true, paused = false, d
     schedule();
     return () => clearTimeout(timer);
   }, [state]);
-  useEffect(() => () => clearTimeout(end.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(end.current);
+      cancelAnimationFrame(frame.current);
+    },
+    [],
+  );
 
   return (
     <span

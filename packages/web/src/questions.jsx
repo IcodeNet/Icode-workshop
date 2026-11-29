@@ -179,6 +179,9 @@ export function Question({ step, qid, kind, promptHtml, options, source, promptI
       // The first wrong answer only says so: the answer and explanation wait for a second wrong answer or "Show answer".
       const held = !data.correct && misses === 0;
       if (!data.correct) setMisses((n) => n + 1);
+      // Enable the controls in the same render that shows the result and moves focus to it: a keyboard user who
+      // presses Tab at once must reach them, not skip past them while they are still disabled.
+      setBusy(false);
       setResult(held ? { ...data, held: true } : data);
       setAnnounce(data.correct ? "Correct." : held ? "Not quite, try again." : `Not quite. The correct answer is ${letter(data.answerIndex)}.`);
     });
@@ -187,6 +190,8 @@ export function Question({ step, qid, kind, promptHtml, options, source, promptI
       questionStore.saveAttempt(step, qid, attempt);
       const data = await post("reveal", { id: step, question: qid, attempt });
       questionStore.record(step, qid, data.progress);
+      // As in check: "Got it" and "Review again" are enabled in the render that shows the model answer.
+      setBusy(false);
       setResult(data);
       setAnnounce("Model answer shown. Compare it with yours, then mark how you did.");
     });
