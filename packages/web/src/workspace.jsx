@@ -27,8 +27,11 @@ export function operationSummary(data) {
   return parts.join("\n");
 }
 
+/** What the step does to each file, in the learner's terms (the starter-to-solution change). */
+const STEP_CHANGE = { modified: "to change", added: "to add", deleted: "to delete" };
+/** The learner's progress on a file. An untouched starter has no badge until the first edit. */
 const PLAYGROUND_STATE = {
-  unchanged: "not started",
+  unchanged: "",
   edited: "edited",
   done: "matches solution",
   missing: "missing",
@@ -71,7 +74,7 @@ export function TouchedFiles({ selected, refreshKey, busy, canLaunch, onOpen, on
                 {file.path}
               </button>
             </Tip>
-            <span className={"diff-status " + file.status}>{file.status === "renamed" ? "renamed from " + file.from : file.status}</span>
+            <span className={"diff-status " + file.status}>{file.status === "renamed" ? "to rename from " + file.from : STEP_CHANGE[file.status] ?? file.status}</span>
             {PLAYGROUND_STATE[file.playground] && <span className={"touched-state " + file.playground}>{PLAYGROUND_STATE[file.playground]}</span>}
             <span className="touched-actions">
               <Tip text={"Compares the starter and the solution of " + file.path + ". Read-only."}>

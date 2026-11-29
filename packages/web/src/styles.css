@@ -1959,7 +1959,8 @@ html, body { height: 100%; }
   font-size: var(--text-ui); line-height: var(--leading-ui); border-radius: var(--radius-md);
 }
 .app .sidebar .exercise .number { flex: none; min-width: var(--space-5); font-size: var(--text-ui); font-variant-numeric: tabular-nums; }
-.step-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Step titles wrap to two lines at most; the rest is clipped with an ellipsis. */
+.step-title { flex: 1 1 auto; min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .app .sidebar .exercise[aria-current="step"] { font-weight: var(--weight-medium); }
 .app .module-toggle:hover, .app .sidebar .exercise:hover:not(:disabled):not([aria-current]) { background: var(--raised); }
 /* Step state: shape and colour both carry it. */

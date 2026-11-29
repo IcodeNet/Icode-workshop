@@ -555,6 +555,7 @@ for (const theme of ["dark", "light", "high-contrast"])
     if (await mc.getByRole("button", { name: "Try again" }).isVisible()) await mc.getByRole("button", { name: "Try again" }).click();
     await mc.getByRole("radio", { name: /In the prompt/ }).check();
     await mc.getByRole("button", { name: "Check" }).click();
+    if (await mc.getByRole("button", { name: "Show answer" }).isVisible()) await mc.getByRole("button", { name: "Show answer" }).click();
     await expect(mc.locator(".cq-explanation")).toBeVisible();
     const free = questions.filter({ hasText: "What do they prove" });
     await free.getByRole("textbox", { name: "Your answer" }).fill("An attempt for the " + theme + " theme.");

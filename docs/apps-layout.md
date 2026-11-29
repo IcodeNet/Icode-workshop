@@ -57,7 +57,7 @@ node packages/cli/bin.mjs doctor --content /path/to/course
 node packages/cli/bin.mjs start --content /path/to/course
 ```
 
-A course can supply `npm run setup`, `npm run doctor` and `npm start` wrappers that clone a pinned engine commit. Node, npm, Git and Corepack/pnpm are prerequisites; no npm package is published.
+`setup` and `doctor` end with one plain line (`Ready: 12 steps, every check passed. Run npm start.` or `Not ready: …` naming each failing check); add `--json` for the full report. A course can supply `npm run setup`, `npm run doctor` and `npm start` wrappers that clone a pinned engine commit. Node, npm, Git and Corepack/pnpm are prerequisites; no npm package is published.
 
 Setup installs the course lockfile with `npm ci`, with install lifecycle scripts disabled. A declared seed script runs explicitly in a newly created playground or disposable reference copy; repeated setup keeps existing learner files and databases. Reset stages and seeds the replacement before swapping it in. Restoring a backup keeps its database. Scripts and lessons are trusted local code, not sandboxed execution.
 

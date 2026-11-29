@@ -82,18 +82,24 @@ test("the sidebar lists each step once in compact rows, in modules that collapse
   // No heading in the sidebar repeats a step title.
   const headings = await page.locator(".sidebar").locator("h2, h3, h4").allTextContents();
   for (const t of titles) expect(headings.filter((h) => h.trim() === t.trim())).toEqual([]);
-  // Rows are one line, no taller than 36 px, in one type size.
-  const sizes = await rows.evaluateAll((list) => list.map((n) => [Math.round(n.getBoundingClientRect().height), getComputedStyle(n).fontSize, getComputedStyle(n.querySelector(".number")).fontSize, getComputedStyle(n.querySelector(".step-title")).fontSize]));
-  for (const [height, ...fonts] of sizes) {
-    expect(height).toBeLessThanOrEqual(36);
+  // Rows are compact, in one type size; a title wraps to two lines at most.
+  const sizes = await rows.evaluateAll((list) => list.map((n) => [Math.round(n.getBoundingClientRect().height), Math.round(n.querySelector(".step-title").getBoundingClientRect().height / parseFloat(getComputedStyle(n.querySelector(".step-title")).lineHeight)), getComputedStyle(n).fontSize, getComputedStyle(n.querySelector(".number")).fontSize, getComputedStyle(n.querySelector(".step-title")).fontSize]));
+  for (const [height, lines, ...fonts] of sizes) {
+    expect(height).toBeLessThanOrEqual(56);
+    expect(lines).toBeLessThanOrEqual(2);
     expect(new Set(fonts).size).toBe(1);
   }
-  // A cut-short title gets a tooltip with the full text; a title that fits gets none.
-  const cut = await rows.evaluateAll((list) => list.findIndex((n) => { const t = n.querySelector(".step-title"); return t.scrollWidth > t.clientWidth; }));
-  expect(cut, "a fixture title long enough to be cut short").toBeGreaterThanOrEqual(0);
-  await rows.nth(cut).hover();
-  await expect(rows.nth(cut)).toHaveAttribute("title", await rows.nth(cut).locator(".step-title").textContent());
-  const fits = await rows.evaluateAll((list) => list.findIndex((n) => { const t = n.querySelector(".step-title"); return t.scrollWidth <= t.clientWidth; }));
+  // A title too long for one line wraps and shows in full instead of being cut at the row's width.
+  const wrapped = sizes.findIndex(([, lines]) => lines === 2);
+  expect(wrapped, "a fixture title long enough to wrap").toBeGreaterThanOrEqual(0);
+  expect(await rows.nth(wrapped).locator(".step-title").evaluate((t) => t.scrollHeight <= t.clientHeight + 1), "a two-line title is not clipped").toBe(true);
+  // A clipped title (more than two lines) gets a tooltip with the full text; a title that fits gets none.
+  const cut = await rows.evaluateAll((list) => list.findIndex((n) => { const t = n.querySelector(".step-title"); return t.scrollHeight > t.clientHeight + 1; }));
+  if (cut >= 0) {
+    await rows.nth(cut).hover();
+    await expect(rows.nth(cut)).toHaveAttribute("title", await rows.nth(cut).locator(".step-title").textContent());
+  }
+  const fits = await rows.evaluateAll((list) => list.findIndex((n) => { const t = n.querySelector(".step-title"); return t.scrollHeight <= t.clientHeight + 1; }));
   await rows.nth(fits).hover();
   await expect(rows.nth(fits)).toHaveAttribute("title", "");
   // Modules show progress and collapse; the choice survives a reload.

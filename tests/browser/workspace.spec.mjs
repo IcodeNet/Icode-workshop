@@ -32,7 +32,10 @@ test("hooks report structured output; touched files track the step and reset sin
 
   const touched = page.getByRole("list", { name: "Files for this step" });
   const indexRow = touched.getByRole("listitem").filter({ hasText: "index.mjs" }).first();
-  await expect(indexRow).toContainText("not started");
+  // An untouched starter has no progress badge; the step's change is named in the learner's terms.
+  await expect(indexRow.locator(".touched-state")).toHaveCount(0);
+  await expect(indexRow.locator(".diff-status")).toHaveText("to change");
+  await expect(indexRow).not.toContainText("not started");
   await expect(touched).toContainText("approved.test.mjs");
   await touched.getByRole("button", { name: "index.mjs", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "Your code editor" });
@@ -43,7 +46,7 @@ test("hooks report structured output; touched files track the step and reset sin
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Reset index.mjs to the starter" }).click();
   await expectEditor(page).toBe(problem01);
-  await expect(indexRow).toContainText("not started");
+  await expect(indexRow.locator(".touched-state")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
