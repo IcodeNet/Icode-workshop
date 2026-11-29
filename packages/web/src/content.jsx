@@ -500,7 +500,7 @@ export function CloudLinks({ cloud }) {
           </p>
         ) : null,
       )}
-      <small>Your playground stays local; cloud editors open the course's published problem or solution.</small>
+      <small>Your code stays on this computer; cloud editors open the course's published starter or solution.</small>
     </details>
   );
 }
@@ -645,7 +645,7 @@ export function ExerciseComplete({ app, ids, selected, onChoose }) {
       {app.exerciseForm && (
         <ExternalLink href={app.exerciseForm}>Give feedback on this exercise</ExternalLink>
       )}{" "}
-      {nextId && <button onClick={() => onChoose(nextId)}>Next exercise →</button>}
+      {nextId && <button onClick={() => onChoose(nextId)}>Next step →</button>}
     </section>
   );
 }

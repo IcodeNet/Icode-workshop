@@ -34,6 +34,8 @@ import {
   useContentConfig,
 } from "./content.jsx";
 import { CommandPalette, ShortcutsDialog, isMac } from "./palette.jsx";
+import { HippoLogo } from "./logo.jsx";
+import { SkipLinks, focusInto, usePaneCycle } from "./keyboard.jsx";
 import { Tour } from "./tour.jsx";
 import {
   ConnectionBanner,
@@ -52,7 +54,7 @@ import {
 } from "./ux.jsx";
 import { StepHeader, StepList, StepListActions, StepSummary, stepStore } from "./steps.jsx";
 import { stepNumber, stepNumbers } from "./ux/step-numbers.js";
-import { Badge, Button, ExternalLink, Icon, PageHeader, Prose, Select, Tab, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
+import { Badge, Button, ExternalLink, Icon, PageHeader, Prose, Select, Tab, TabList, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
 import { taskLine } from "./ux/task.js";
 import { COMMANDS, formatBinding, resolveBindings } from "./ux/shortcuts.js";
 import { THEMES } from "./ux/preferences.js";
@@ -117,6 +119,9 @@ function FileTree({ names, selected, busy, onSelect }) {
 }
 // The workbench's views, in the learner's words: the tab label, the line
 // under the tab bar, and the tooltip.
+/** Display names for runtime ids; unknown ids show as they are. */
+const RUNTIME_NAMES = { node: "Node.js", python: "Python", dotnet: ".NET", rust: "Rust", go: "Go", java: "Java", deno: "Deno", bun: "Bun" };
+const runtimeName = (id) => RUNTIME_NAMES[id] || id;
 const VIEWS = {
   playground: { label: "Your code", line: "where you write and run", tip: "Your working copy of this step. Edits are saved in your course folder. Nothing here changes the starter or the solution." },
   problem: { label: "Starter", line: "what you began with, read-only", tip: "The code this step starts from. Read-only: looking at it never changes your code." },
@@ -542,7 +547,7 @@ function App() {
         setDirty(false);
       }
       setWorkspaceKey((k) => k + 1);
-      setResult("Reset " + name + " to the problem version." + (data.saved ? " Previous playground saved." : ""));
+      setResult("Reset " + name + " to the starter." + (data.saved ? " Your previous code is in the Saved tab." : ""));
     } catch (e) {
       setResult(e.message);
       setPanel("console");
@@ -605,7 +610,7 @@ function App() {
       });
       if (!data.applied) {
         setResult(
-          "Migration blocked by conflicts; your playground is unchanged.\n" +
+          "Your edits were not brought over: they conflict with this step. Your code is unchanged.\n" +
             data.conflicts.map((item) => item.name).join("\n"),
         );
         setPanel("console");
@@ -683,7 +688,7 @@ function App() {
     )
       return;
     setBusy(true);
-    setActivity("Replacing playground");
+    setActivity("Replacing your code");
     try {
       const data = await api("/replace-workspace", {
         method: "POST",
@@ -703,7 +708,7 @@ function App() {
       setPanel("console");
       setWorkspaceKey((k) => k + 1);
       if (typeof data.previewRestarted === "string") setPreview(data.previewRestarted);
-      setResult("Playground replaced. Previous files preserved in a backup.\n" + operationSummary(data));
+      setResult("Your code is replaced. A backup keeps the previous files.\n" + operationSummary(data));
     } catch (e) {
       showFailure(e);
     } finally {
@@ -861,7 +866,7 @@ function App() {
       setWorkspaceKey((k) => k + 1);
       const summary = operationSummary(data);
       setResult(
-        "Your exercise workspace is ready. Previous edits are preserved." + (summary ? "\n" + summary : ""),
+        "Your workspace is ready for this step. Earlier edits are kept." + (summary ? "\n" + summary : ""),
       );
     } catch (e) {
       showFailure(e);
@@ -870,7 +875,7 @@ function App() {
     }
   }
   async function save() {
-    setActivity("Saving playground");
+    setActivity("Saving");
     setBusy(true);
     try {
       await api("/file", {
@@ -880,7 +885,7 @@ function App() {
       setDirty(false);
       setDiskChange(null);
       setWorkspaceKey((k) => k + 1);
-      setResult("Saved to the exercise-specific local playground file.");
+      setResult("Saved " + file + " in your course folder.");
     } catch (e) {
       setResult(e.message);
       setPanel("console");
@@ -1152,6 +1157,23 @@ function App() {
   const runLatest = useRef(runCommand);
   runLatest.current = runCommand;
   useShortcuts(bindings, (id) => runLatest.current(id), { diffActive: Boolean(exercise && !page && tab === "diff") });
+  usePaneCycle();
+  // Skip links: open the pane if it is collapsed, then move focus into it.
+  const skipTo = (pane) => {
+    const name = pane === "lesson" ? "lesson" : "workbench";
+    if (panes.view[name] || panes.maximised && panes.maximised !== name) panes.setCollapsed(name, false);
+    if (pane === "code" && tab !== "playground") setTab("playground");
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (pane === "lesson") focusInto(document.querySelector("#pane-lesson .lesson-panel"));
+        else {
+          editorRef.current?.focus();
+          if (!document.getElementById("workbench-view")?.contains(document.activeElement))
+            focusInto(document.querySelector("#workbench-view .cm-content") || document.getElementById("workbench-view"));
+        }
+      }),
+    );
+  };
   const reviewItems = useReviewItems();
   // Opens a check question (review list and palette): its step, then focus.
   function openQuestion(step, qid) {
@@ -1268,18 +1290,22 @@ function App() {
   }
   return (
     <div className={theme.className} style={theme.style}>
+      {exercise && !page && <SkipLinks onLesson={() => skipTo("lesson")} onCode={() => skipTo("code")} />}
       <header className="app-header">
       <div className="topbar">
         <div className="brand">
-          <img className="hippo-logo" src="/hippo.png" alt="Icode hippo" />
+          <HippoLogo
+            motion={prefs.ui.motion}
+            enabled={prefs.ui.logoAnimation}
+            paused={busy || paletteOpen || shortcutsOpen || tourIndex !== null || Boolean(actions.confirm)}
+          />
           <div>
             <strong>Icode Workshop</strong>
             <small>Learn by building</small>
           </div>
         </div>
         <div className="top-actions">
-          <span className="mode">Local learning environment</span>
-          <span className="mode">{course?.title || "AI Engineering Labs"}</span>
+          {course?.title && <span className="mode">{course.title}</span>}
           <ConnectionStatus state={connection.state} onRetry={connection.retry} />
           <TipButton
             iconOnly
@@ -1325,9 +1351,6 @@ function App() {
             Cancel test run
           </button>
         )}
-        <span className="shortcut-help">
-          Ctrl/⌘ Shift P · Commands &nbsp; ? · Shortcuts &nbsp; Ctrl/⌘ S · Save &nbsp; Ctrl/⌘ Enter · Run tests
-        </span>
       </div>
       {/* Status, cost, setup and course notices stay in the header: they are
           in view whatever the panes below are scrolled to. */}
@@ -1409,8 +1432,8 @@ function App() {
           <StepList course={course} ids={ids} catalog={catalog} completed={completed} selected={selected} busy={busy} onChoose={choose} labels={stepLabels} />
           <ReviewList disabled={busy} items={reviewItems} onOpen={openQuestion} labels={stepLabels} />
           <div className="sidebar-footer">
-            Select an exercise to create its playground. Each lab has a
-            persistent, separate playground.
+            Each step keeps its own copy of your code, saved in your course
+            folder.
           </div>
         </div>
         {!narrow && !panes.view.stepsHidden && (
@@ -1598,7 +1621,7 @@ function App() {
                       </Tip>
                     </section>
                     <div className="workbench-toolbar">
-                      <div className="tabs" role="tablist" aria-label="Code view" data-tour="views">
+                      <TabList aria-label="Code view" data-tour="views">
                         {["playground", "problem", "solution", "diff"].map((item) => (
                           <Tip key={item} text={VIEWS[item].tip}>
                             <Tab
@@ -1614,7 +1637,7 @@ function App() {
                             </Tab>
                           </Tip>
                         ))}
-                      </div>
+                      </TabList>
                       <div className="toolbar-actions">
                         {readOnlyView ? (
                           <>
@@ -1795,7 +1818,7 @@ function App() {
                       <span>
                         {tab === "playground" ? (dirty ? "Unsaved changes" : "Saved") : "Read-only"}
                       </span>
-                      <span>{exercise.runtime}</span>
+                      <span>{runtimeName(exercise.runtime)}</span>
                     </div>
                     {tab !== "diff" && (
                       <TouchedFiles
@@ -1842,11 +1865,7 @@ function App() {
                   <PanelBoundary name="output panel" resetKey={selected}>
                   <section id="pane-output" className={"output-panel" + (panes.view.output ? " output-collapsed" : "") + (panes.maximised === "output" ? " output-maximised" : "")} aria-label="Output">
                     <div className="output-head">
-                    <div
-                      className="tabs"
-                      role="tablist"
-                      aria-label="Output panels"
-                    >
+                    <TabList aria-label="Output panels">
                       {["preview", "tools", "console", "tests", "actions", "processes", "saved", "update", "tutor"].map(
                         (item) => (
                           <Tip key={item} text={OUTPUT_TIPS[item] + " Changes nothing."} binding={bindings["panel." + item]?.[0]}>
@@ -1868,7 +1887,7 @@ function App() {
                           </Tip>
                         ),
                       )}
-                    </div>
+                    </TabList>
                     <PaneControls pane="output" panes={panes} bindings={bindings} collapsed={panes.view.output} />
                     </div>
                     {panel === "saved" ? (
@@ -1970,13 +1989,13 @@ function App() {
                                 api("/content/app?id=" + encodeURIComponent(selected) + "&variant=" + v).then(setAppInfo).catch(() => {});
                               }}
                             >
-                              <option value="playground">playground</option>
-                              <option value="problem">problem</option>
-                              <option value="solution">solution</option>
+                              <option value="playground">Your code</option>
+                              <option value="problem">Starter</option>
+                              <option value="solution">Solution</option>
                             </Select>
                           </label>
                           <label>
-                            <input type="checkbox" checked={reloadPreview} onChange={(e) => setReloadPreview(e.target.checked)} /> Reload when playground files change
+                            <input type="checkbox" checked={reloadPreview} onChange={(e) => setReloadPreview(e.target.checked)} /> Reload when your code changes
                           </label>
                         </div>
                         {sandboxOrigin && appInfo.url && (
@@ -2133,7 +2152,7 @@ function App() {
                         {panel === "tests" && testSummary && (
                           <div className="execution-summary">
                             <strong>{testSummary.status}</strong> ·{" "}
-                            {testSummary.runtime} ·{" "}
+                            {runtimeName(testSummary.runtime)} ·{" "}
                             {(testSummary.durationMs / 1000).toFixed(2)}s
                             {testSummary.diagnostics.map((item, index) => (
                               <p key={index}>
@@ -2147,7 +2166,7 @@ function App() {
                           role="status"
                           text={
                             panel === "preview"
-                              ? "Preview is available for labs that provide a browser application. This lab uses the console and test runner."
+                              ? "Preview shows steps that build a browser app. This step uses the console and the tests."
                               : panel === "tests" && !run
                                 ? "No run yet — Run tests to see which checks fail."
                                 : result || "Nothing yet. Messages about saving, resetting and running appear here."
@@ -2181,8 +2200,8 @@ function App() {
               <PageHeader
                 className="heading"
                 badges={<Badge tone="accent">Get started</Badge>}
-                title="Choose a lab"
-                description="Select a lab on the left to create an editable playground."
+                title="Choose a step"
+                description="Pick a step on the left. Each step gives you your own copy of the code to edit."
               />
               {ids.length > 0 && (
                 <CoursePage

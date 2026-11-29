@@ -116,7 +116,7 @@ test("Your code editor: highlighting, typing, undo, search, soft wrap, Save, Run
   await expect(page.getByRole("status").first()).toContainText(/FAIL/);
   await editor(page).fill("export const value = 2;\n");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Saved to the exercise-specific local playground file.")).toBeVisible();
+  await expect(page.getByText(/^Saved \S+ in your course folder\.$/)).toBeVisible();
   const saved = await page.evaluate(async () => (await (await fetch("/api/file?id=09&name=index.mjs")).json()).code);
   expect(saved).toBe("export const value = 2;\n");
   await page.getByRole("button", { name: "Run tests", exact: true }).click();

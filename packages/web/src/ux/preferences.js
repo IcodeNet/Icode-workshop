@@ -23,6 +23,8 @@ export const DEFAULT_UI = Object.freeze({
   editorFontSize: 12,
   softWrap: false,
   motion: "system",
+  // The header logo's occasional shine and blink (logo.jsx).
+  logoAnimation: true,
   restoreScroll: true,
   // Set once the learner finishes or skips the guided tour (tour.jsx).
   tourDone: false,
@@ -86,6 +88,7 @@ export function validatePreferences(input, { partial = false } = {}) {
         if (!Number.isInteger(value) || value < 11 || value > 24) fail(key);
         break;
       case "restoreScroll":
+      case "logoAnimation":
       case "softWrap":
       case "tourDone":
         if (typeof value !== "boolean") fail(key);
