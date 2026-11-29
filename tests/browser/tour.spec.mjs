@@ -34,7 +34,7 @@ async function fresh(page, ui = {}) {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
 }
-async function openStep(page, label = /01 Approved/) {
+async function openStep(page, label = /1\.1 Approved/) {
   await page.getByRole("button", { name: label }).first().click();
   await expect(page.getByRole("status").first()).toContainText("workspace is ready");
 }
@@ -83,7 +83,7 @@ test("the tour starts on the first step, highlights each stop, and moves with th
   await expect(tour(page)).toHaveCount(0);
   await expect.poll(() => storedTourDone(page)).toBe(true);
   // Finished: it does not start again, on another step or after a reload.
-  await openStep(page, /02 /);
+  await openStep(page, /^1\.2 Python/);
   await page.reload();
   await openStep(page);
   await page.waitForTimeout(500);
@@ -99,7 +99,8 @@ test("the tour never blocks the page, can be skipped at any stop with Escape or 
   await expect(dialog).toHaveAttribute("aria-modal", "false");
   await expect(page.locator(".dialog-backdrop")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Next", exact: true }).click();
-  await page.getByRole("tab", { name: "Starter", exact: true }).click();
+  await page.getByRole("tab", { name: "Starter", exact: true }).focus();
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("tab", { name: "Starter", exact: true })).toHaveAttribute("aria-selected", "true");
   // Skip from a middle stop.
   await dialog.getByRole("button", { name: "Next", exact: true }).click();
@@ -173,3 +174,54 @@ for (const theme of ["dark", "light", "high-contrast"])
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).options({ iframes: false }).analyze();
     expect(results.violations.map((v) => v.id), theme + " whole page with the tour open").toEqual([]);
   });
+
+test("focus: each stop takes it, Ctrl/Cmd+. brings it back, and ending the tour returns it", async ({ page }) => {
+  await fresh(page);
+  // Started on the first step: focus was on the step's row in the sidebar.
+  const row = page.getByRole("button", { name: /1\.1 Approved/ }).first();
+  await row.focus();
+  await page.keyboard.press("Enter");
+  const dialog = tour(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute("role", "dialog");
+  await expect(dialog).toHaveAttribute("aria-modal", "false");
+  await expect(dialog).toHaveAccessibleName("Read the lesson here");
+  await expect(dialog.locator("#tour-title")).toBeFocused();
+  await expect(dialog.locator(".tour-hint")).toContainText(/(Ctrl|⌘) \. brings you back here; Escape ends the tour\./);
+  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(dialog.locator("#tour-title")).toBeFocused();
+  // The learner tries something, then comes back with the shortcut, even from the editor.
+  await page.getByRole("textbox", { name: "Your code editor" }).focus();
+  await page.keyboard.press("ControlOrMeta+.");
+  await expect(dialog.locator("#tour-title")).toBeFocused();
+  await expect(dialog).toContainText("2 of 7");
+  // Done returns focus to the row it started from.
+  for (let i = 2; i <= 7; i++) await page.keyboard.press("Enter");
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(tour(page)).toHaveCount(0);
+  await expect(row).toBeFocused();
+  // Started from the palette while on the Starter tab: Escape ends it and
+  // focus goes back to that tab, not to the palette that is gone.
+  const starter = page.getByRole("tab", { name: "Starter", exact: true });
+  await starter.focus();
+  await page.keyboard.press("Control+Shift+P");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.getByRole("combobox").fill(">start the tour");
+  await expect(palette.getByRole("option").first()).toContainText("Start the tour");
+  await page.keyboard.press("Enter");
+  await expect(tour(page).locator("#tour-title")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(tour(page)).toHaveCount(0);
+  await expect(starter).toBeFocused();
+  // When that element is gone, focus goes to the step's primary control, Run tests.
+  await page.keyboard.press("Control+Shift+P");
+  await palette.getByRole("combobox").fill(">start the tour");
+  await expect(palette.getByRole("option").first()).toContainText("Start the tour");
+  await page.keyboard.press("Enter");
+  await expect(tour(page).locator("#tour-title")).toBeFocused();
+  await page.evaluate(() => document.querySelectorAll('[role="tablist"][aria-label="Code view"] [role="tab"]').forEach((t) => t.textContent === "Starter" && t.remove()));
+  await page.keyboard.press("Escape");
+  await expect(tour(page)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "What to do" }).getByRole("button", { name: "Run tests", exact: true })).toBeFocused();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+});

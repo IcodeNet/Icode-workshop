@@ -1975,6 +1975,7 @@ html, body { height: 100%; }
 .tour h2:focus { outline: none; }
 .tour h2:focus-visible { outline: var(--ring); outline-offset: var(--ring-offset); }
 .tour p { margin: 0 0 var(--space-2); }
+.tour .tour-hint { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--soft); }
 .tour .tour-count { margin: 0 0 var(--space-1); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--soft); }
 .tour .tour-actions { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
 .tour .tour-spacer { flex: 1 1 auto; }

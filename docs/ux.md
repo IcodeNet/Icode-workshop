@@ -36,7 +36,7 @@ A first-run tour (`tour.jsx`) walks a new learner through seven stops: the lesso
 - **When:** once, on the first step a learner opens. Finishing or skipping it sets the `tourDone` preference (and a flag in this browser), so it does not start again. **Start the tour** replays it from the command palette and from the keyboard shortcuts dialog.
 - **Each stop** is a small popover beside a real control, which is highlighted and brought into view; the stop opens the view it points at (for example Your code). "3 of 7", **Back**, **Next** and **Skip tour** are on every stop.
 - **Never blocking:** no backdrop and not modal, so the learner can use the highlighted control while the tour is open.
-- **Keyboard:** each stop takes focus, so it is announced. Enter goes on, Shift+Enter goes back, Escape skips (except inside the code editor or another dialog).
+- **Keyboard and focus:** the popover is a non-modal dialog (`aria-modal="false"`) named by its stop's title. Each stop takes focus, so it is announced. Enter goes on, Shift+Enter goes back, Escape ends the tour (except inside the code editor or another dialog). Focus may leave to try the page; Ctrl/⌘ . (`tour.focus`, remappable) brings it back, as the popover says. When the tour ends, focus returns to where it was before the tour started, or to the step's primary control (Run tests) when that element is gone.
 - **Motion:** the highlight pulses twice only when motion is allowed; with reduced motion (system or preference) it stays still.
 
 

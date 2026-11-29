@@ -42,7 +42,7 @@ export function placePopover(target, box, viewport, gap = 12) {
  * The tour. `index` is the open stop (0-based; TOUR_STOPS.length is the
  * closing card). `onShow(stop)` lets the app open the view a stop points at.
  */
-export function Tour({ index, onIndex, onClose, onShow }) {
+export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
   const box = useRef(null);
   const heading = useRef(null);
   const [place, setPlace] = useState(null);
@@ -116,7 +116,7 @@ export function Tour({ index, onIndex, onClose, onShow }) {
       role="dialog"
       aria-modal="false"
       aria-labelledby="tour-title"
-      aria-describedby="tour-text"
+      aria-describedby={focusKeys ? "tour-text tour-hint" : "tour-text"}
       data-side={place?.side}
       style={place ? { left: place.left + "px", top: place.top + "px" } : { visibility: "hidden" }}
       onKeyDown={(event) => {
@@ -138,6 +138,11 @@ export function Tour({ index, onIndex, onClose, onShow }) {
         {title}
       </h2>
       <p id="tour-text">{text}</p>
+      {focusKeys && (
+        <p className="tour-hint" id="tour-hint">
+          You can use the page while the tour is open. {focusKeys} brings you back here; Escape ends the tour.
+        </p>
+      )}
       <div className="tour-actions">
         {!end && (
           <Button variant="ghost" onClick={() => onClose(false)}>

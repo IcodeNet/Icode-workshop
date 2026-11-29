@@ -33,7 +33,7 @@ import {
   handleContentLink,
   useContentConfig,
 } from "./content.jsx";
-import { CommandPalette, ShortcutsDialog } from "./palette.jsx";
+import { CommandPalette, ShortcutsDialog, isMac } from "./palette.jsx";
 import { Tour } from "./tour.jsx";
 import {
   ConnectionBanner,
@@ -54,7 +54,7 @@ import { StepHeader, StepList, StepListActions, StepSummary, stepStore } from ".
 import { stepNumber, stepNumbers } from "./ux/step-numbers.js";
 import { Badge, Button, ExternalLink, Icon, PageHeader, Prose, Select, Tab, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
 import { taskLine } from "./ux/task.js";
-import { COMMANDS, resolveBindings } from "./ux/shortcuts.js";
+import { COMMANDS, formatBinding, resolveBindings } from "./ux/shortcuts.js";
 import { THEMES } from "./ux/preferences.js";
 import { DEFAULT_LAYOUTS } from "./ux/layout.js";
 import { LIMITS, PaneControls, PaneRail, Splitter, usePaneLayout, useSize } from "./panes.jsx";
@@ -188,8 +188,21 @@ function App() {
   // same flag is kept in this browser so it never flashes before preferences load).
   const [tourIndex, setTourIndex] = useState(null);
   const tourStarted = useRef(false);
+  // Where focus was when the tour started; it goes back there when the tour
+  // ends. Focus inside the tour or a modal dialog (the palette that starts it)
+  // does not count.
+  const tourReturn = useRef(null);
+  const lastFocus = useRef(null);
+  useEffect(() => {
+    const note = (event) => {
+      if (!event.target.closest?.(".tour, [aria-modal='true']")) lastFocus.current = event.target;
+    };
+    document.addEventListener("focusin", note);
+    return () => document.removeEventListener("focusin", note);
+  }, []);
   const startTour = () => {
     tourStarted.current = true;
+    tourReturn.current = lastFocus.current;
     setMenuOpen(false);
     setTourIndex(0);
   };
@@ -253,7 +266,10 @@ function App() {
   useEffect(() => {
     if (!exercise || page || !prefs.loaded || tourStarted.current) return;
     tourStarted.current = true;
-    if (!prefs.ui.tourDone && !tourSeen()) setTourIndex(0);
+    if (!prefs.ui.tourDone && !tourSeen()) {
+      tourReturn.current = lastFocus.current;
+      setTourIndex(0);
+    }
   }, [exercise, page, prefs.loaded, prefs.ui.tourDone]);
   useEffect(() => {
     if (course?.title) document.title = course.title + " · Icode Workshop";
@@ -1055,6 +1071,15 @@ function App() {
   const noStep = exercise ? "" : "open a lesson first";
   function endTour() {
     setTourIndex(null);
+    // Back to where the learner was, or to the step's primary control when
+    // that element is gone (or was the page itself).
+    const back = tourReturn.current;
+    tourReturn.current = null;
+    requestAnimationFrame(() => {
+      const usable = (el) => el && el.isConnected && el !== document.body && !el.disabled && el.getClientRects().length;
+      const primary = document.querySelector(".task-strip .primary:not(:disabled)") || document.querySelector('[data-tour="run"]');
+      (usable(back) ? back : primary)?.focus({ preventScroll: true });
+    });
     prefs.update({ tourDone: true });
     try {
       localStorage.setItem(TOUR_KEY, "done");
@@ -1065,6 +1090,7 @@ function App() {
     "palette.open": { run: () => setPaletteOpen(true) },
     "shortcuts.open": { run: () => setShortcutsOpen(true) },
     "tour.start": lessonOnly(startTour),
+    "tour.focus": { disabled: tourIndex === null ? "the tour is not open" : "", run: () => document.getElementById("tour-title")?.focus() },
     "preferences.open": { disabled: wait, run: () => setPage("preferences") },
     "theme.cycle": { run: () => prefs.update({ theme: nextTheme(prefs.ui.theme) }) },
     "connection.retry": { run: () => connection.retry() },
@@ -1335,6 +1361,7 @@ function App() {
           index={tourIndex}
           onIndex={setTourIndex}
           onClose={endTour}
+          focusKeys={bindings["tour.focus"]?.[0] ? formatBinding(bindings["tour.focus"][0], isMac()).join(" ") : ""}
           onShow={(stop) => {
             if (stop.view && tab !== stop.view) setTab(stop.view);
             if (stop.id === "lesson" && panes.view.lesson) panes.setCollapsed("lesson", false);
