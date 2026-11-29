@@ -143,6 +143,9 @@ for (const config of CONFIGS) {
       expect(await page.evaluate(() => window.__announced)).toEqual(["3 of 8 tests failing"]);
       const stream = output.getByRole("region", { name: "Output messages" });
       await expect(stream).toContainText("FAIL");
+      // The documented hook for course tests names the same element.
+      await expect(page.getByTestId("test-output")).toHaveText(/^FAIL · playground/);
+      expect(await page.getByTestId("test-output").evaluate((n) => n === document.querySelector('[aria-label="Output messages"]'))).toBe(true);
       expect(await stream.evaluate((n) => Boolean(n.closest('[aria-live]:not([aria-live="off"]), [role="status"], [role="log"], [role="alert"]')))).toBe(false);
       await expect(verdict).toBeInViewport({ ratio: 1 });
       await expect(editor).toBeFocused();
@@ -171,6 +174,7 @@ for (const config of CONFIGS) {
       await expect(run).toContainText(/passed/, { timeout: 30000 });
       await expect(run.locator(".execution-summary")).toBeInViewport({ ratio: 1 });
       await expect(page.locator("#results-live")).toHaveText("Tear down demo: passed");
+      await expect(page.getByTestId("action-output")).toContainText("torn down");
       // The check question sits at the end of a long lesson.
       const q = lessonPane(page).locator(".check-question").filter({ hasText: "long code line scroll" });
       // Scroll so the Check button sits at the bottom edge of the pane.

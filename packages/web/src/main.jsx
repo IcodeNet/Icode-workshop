@@ -2216,6 +2216,7 @@ function App() {
                           className="notice"
                           role="region"
                           aria-label="Output messages"
+                          data-testid="test-output"
                           tabIndex={0}
                           text={
                             panel === "preview"

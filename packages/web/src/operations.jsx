@@ -302,6 +302,7 @@ export function ActionsPanel({ state, backLink = null }) {
             className="notice"
             role="region"
             aria-label="Action output"
+            data-testid="action-output"
             tabIndex={0}
             text={state.output || "Starting…"}
           />
