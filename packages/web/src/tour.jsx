@@ -4,6 +4,7 @@
 // the help dialog. Enter goes on, Shift+Enter goes back, Escape skips.
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "./controls.jsx";
+import { HippoLogo } from "./logo.jsx";
 
 /** The stops, in order: where each one points, its title and its text. */
 export const TOUR_STOPS = [
@@ -42,7 +43,7 @@ export function placePopover(target, box, viewport, gap = 12) {
  * The tour. `index` is the open stop (0-based; TOUR_STOPS.length is the
  * closing card). `onShow(stop)` lets the app open the view a stop points at.
  */
-export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
+export function Tour({ index, onIndex, onClose, onShow, focusKeys, motion = "system", logoAnimation = true }) {
   const box = useRef(null);
   const heading = useRef(null);
   const [place, setPlace] = useState(null);
@@ -54,6 +55,12 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
   const reposition = useRef(null);
   const end = index >= TOUR_STOPS.length;
   const stop = end ? null : TOUR_STOPS[index];
+  // The hippo in the corner: it blinks when the stop changes and when the
+  // pointer or focus comes to the popover, and is pleased on the last stop.
+  const last = end || index === TOUR_STOPS.length - 1;
+  const [cue, setCue] = useState({ kind: "blink", key: 0 });
+  useEffect(() => setCue((c) => ({ kind: last ? "happy" : "blink", key: c.key + 1 })), [index]);
+  const nudge = () => setCue((c) => ({ kind: "blink", key: c.key + 1 }));
   // Open the stop's view, highlight its target and bring it into view.
   useEffect(() => {
     if (!stop) return;
@@ -191,6 +198,8 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
       style={place ? { left: place.left + "px", top: place.top + "px" } : { visibility: "hidden" }}
       data-side={place?.side}
       data-placed={placed && !pending ? "true" : "false"}
+      onMouseEnter={nudge}
+      onFocus={(event) => !event.currentTarget.contains(event.relatedTarget) && nudge()}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -205,7 +214,10 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
         }
       }}
     >
-      <p className="tour-count">{end ? "Tour complete" : index + 1 + " of " + TOUR_STOPS.length}</p>
+      <div className="tour-head">
+        <HippoLogo decorative className="hippo-mark" motion={motion} enabled={logoAnimation} cue={cue} />
+        <p className="tour-count">{end ? "Tour complete" : index + 1 + " of " + TOUR_STOPS.length}</p>
+      </div>
       <h2 id="tour-title" ref={heading} tabIndex={-1}>
         {title}
       </h2>

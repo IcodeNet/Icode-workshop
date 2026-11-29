@@ -19,7 +19,7 @@
 // which: "animated", "paused" or "static". The overlay shapes rest out of
 // sight (the band off to the left, the lids at zero height); CSS plays them
 // only while data-anim is set.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import "./logo.css";
 
 const WIDTH = 1312;
@@ -32,12 +32,22 @@ export const EYES = [
 export const INTERVAL = [6000, 10000];
 const SHINE_MS = 1100;
 const BLINK_MS = 220;
+const HAPPY_MS = 900;
+const DURATION = { blink: BLINK_MS, shine: SHINE_MS, both: SHINE_MS, happy: HAPPY_MS };
 
 const reducedQuery = () => (typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null);
 
 const dialogOpen = () => Boolean(document.querySelector('[role="dialog"], [role="alertdialog"], .tour'));
 
-export function HippoLogo({ motion = "system", enabled = true, paused = false }) {
+/**
+ * `decorative`: a mark beside other content (the tour, help dialogs): no
+ * accessible name, hidden from assistive technology, no beats of its own;
+ * it moves only on `cue`, a { kind, key } that plays `kind` ("blink" or
+ * "happy") whenever `key` changes, also while its dialog is open.
+ */
+export function HippoLogo({ motion = "system", enabled = true, paused = false, decorative = false, cue = null, className = "" }) {
+  // Each instance has its own SVG ids: two hippos on a page never share masks.
+  const uid = "hippo" + useId().replace(/[^A-Za-z0-9]/g, "");
   const [systemReduced, setSystemReduced] = useState(() => Boolean(reducedQuery()?.matches));
   const [hidden, setHidden] = useState(() => typeof document !== "undefined" && document.hidden);
   const [anim, setAnim] = useState(null);
@@ -63,15 +73,25 @@ export function HippoLogo({ motion = "system", enabled = true, paused = false })
   const state = still ? "static" : waiting ? "paused" : "animated";
 
   const play = (kind) => {
-    if (pausedRef.current || document.hidden || dialogOpen()) return;
+    if (pausedRef.current || document.hidden || (!decorative && dialogOpen())) return;
     clearTimeout(end.current);
-    setAnim(kind);
-    end.current = setTimeout(() => setAnim(null), kind === "blink" ? BLINK_MS + 40 : SHINE_MS + 40);
+    setAnim(null);
+    // A frame without data-anim restarts the animation when the same kind repeats.
+    requestAnimationFrame(() => {
+      setAnim(kind);
+      end.current = setTimeout(() => setAnim(null), DURATION[kind] + 40);
+    });
   };
 
-  // One timer at a time, rescheduled after each beat; none while static or paused.
+  // A cue from the surrounding dialog: hover, focus, a new stop, the last stop.
   useEffect(() => {
-    if (state !== "animated") {
+    if (!cue || state !== "animated") return;
+    play(cue.kind);
+  }, [cue?.key]);
+  // One timer at a time, rescheduled after each beat; none while static or
+  // paused, and none for a decorative mark, which moves only on cue.
+  useEffect(() => {
+    if (state !== "animated" || decorative) {
       clearTimeout(end.current);
       setAnim(null);
       return;
@@ -92,38 +112,39 @@ export function HippoLogo({ motion = "system", enabled = true, paused = false })
 
   return (
     <span
-      className="hippo-logo"
+      className={("hippo-logo " + className).trim()}
       data-motion={state}
       data-anim={anim || undefined}
-      onMouseEnter={() => state === "animated" && play("blink")}
+      aria-hidden={decorative || undefined}
+      onMouseEnter={decorative ? undefined : () => state === "animated" && play("blink")}
     >
-      <img src="/hippo.png" alt="Icode hippo" />
+      <img src="/hippo.png" alt={decorative ? "" : "Icode hippo"} draggable="false" />
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
         <defs>
-          <linearGradient id="hippo-shine-band" x1="0" x2="1" y1="0" y2="0">
+          <linearGradient id={uid + "-band"} x1="0" x2="1" y1="0" y2="0">
             <stop offset="0" stopColor="#fff" stopOpacity="0" />
             <stop offset="0.5" stopColor="#fff" stopOpacity="0.55" />
             <stop offset="1" stopColor="#fff" stopOpacity="0" />
           </linearGradient>
-          <linearGradient id="hippo-lid-fill" x1="0" x2="0" y1="0" y2="1">
+          <linearGradient id={uid + "-lid"} x1="0" x2="0" y1="0" y2="1">
             <stop offset="0" stopColor="#5b5c63" />
             <stop offset="1" stopColor="#3b3c42" />
           </linearGradient>
-          <mask id="hippo-alpha" maskUnits="userSpaceOnUse" x="0" y="0" width={WIDTH} height={HEIGHT} style={{ maskType: "alpha" }}>
+          <mask id={uid + "-alpha"} maskUnits="userSpaceOnUse" x="0" y="0" width={WIDTH} height={HEIGHT} style={{ maskType: "alpha" }}>
             <image href="/hippo.png" width={WIDTH} height={HEIGHT} />
           </mask>
           {EYES.map(([cx, cy, rx, ry], i) => (
-            <clipPath key={i} id={"hippo-eye-" + i}>
+            <clipPath key={i} id={uid + "-eye-" + i}>
               <ellipse cx={cx} cy={cy} rx={rx} ry={ry} />
             </clipPath>
           ))}
         </defs>
-        <g mask="url(#hippo-alpha)">
-          <rect className="hippo-shine" x={-520} y={-200} width={420} height={HEIGHT + 400} fill="url(#hippo-shine-band)" />
+        <g mask={`url(#${uid}-alpha)`}>
+          <rect className="hippo-shine" x={-520} y={-200} width={420} height={HEIGHT + 400} fill={`url(#${uid}-band)`} />
         </g>
         {EYES.map(([cx, cy, rx, ry], i) => (
-            <g key={i} clipPath={`url(#hippo-eye-${i})`}>
-              <rect className="hippo-lid" x={cx - rx} y={cy - ry} width={rx * 2} height={ry * 2} fill="url(#hippo-lid-fill)" />
+            <g key={i} clipPath={`url(#${uid}-eye-${i})`}>
+              <rect className="hippo-lid" x={cx - rx} y={cy - ry} width={rx * 2} height={ry * 2} fill={`url(#${uid}-lid)`} />
             </g>
           ))}
       </svg>

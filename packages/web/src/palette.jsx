@@ -3,6 +3,7 @@
 // commands are callbacks supplied by main.jsx, the same functions the buttons
 // call, so they keep every confirmation the buttons have (ux.test.mjs checks
 // that no fetch appears here).
+import { HippoLogo } from "./logo.jsx";
 import { SECTION_CAP, groupResults } from "./ux/palette-groups.js";
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { search, highlightParts, parseQuery } from "./ux/fuzzy.js";
@@ -221,7 +222,10 @@ export function CommandPalette({ items, onClose }) {
   );
 }
 
-export function ShortcutsDialog({ bindings, onClose, onTour }) {
+export function ShortcutsDialog({ bindings, onClose, onTour, motion = "system", logoAnimation = true }) {
+  // The hippo in the corner blinks when the dialog opens and when the pointer comes to it.
+  const [cue, setCue] = useState({ kind: "blink", key: 0 });
+  const nudge = () => setCue((c) => ({ kind: "blink", key: c.key + 1 }));
   const dialog = useRef(null);
   const close = useRef(null);
   useFocusTrap(dialog, true, close);
@@ -240,6 +244,7 @@ export function ShortcutsDialog({ bindings, onClose, onTour }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="shortcuts-title"
+        onMouseEnter={nudge}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             event.preventDefault();
@@ -249,6 +254,7 @@ export function ShortcutsDialog({ bindings, onClose, onTour }) {
         }}
       >
         <div className="page-head">
+          <HippoLogo decorative className="hippo-mark" motion={motion} enabled={logoAnimation} cue={cue} />
           <h2 id="shortcuts-title">Keyboard shortcuts</h2>
           <button ref={close} className="close-dialog" onClick={onClose}>
             Close

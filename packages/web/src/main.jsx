@@ -1523,6 +1523,8 @@ function App() {
       )}
       {shortcutsOpen && (
         <ShortcutsDialog
+          motion={prefs.ui.motion}
+          logoAnimation={prefs.ui.logoAnimation}
           bindings={bindings}
           onClose={() => setShortcutsOpen(false)}
           onTour={exercise ? () => (setShortcutsOpen(false), startTour()) : undefined}
@@ -1530,6 +1532,8 @@ function App() {
       )}
       {tourIndex !== null && exercise && (
         <Tour
+          motion={prefs.ui.motion}
+          logoAnimation={prefs.ui.logoAnimation}
           index={tourIndex}
           onIndex={setTourIndex}
           onClose={endTour}
