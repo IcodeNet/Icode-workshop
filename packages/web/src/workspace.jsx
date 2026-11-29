@@ -20,7 +20,7 @@ export function operationSummary(data) {
   const parts = [];
   for (const h of data?.hooks ?? [])
     parts.push("Hook " + h.hook + " (" + h.label + "): " + h.status + " in " + (h.durationMs / 1000).toFixed(1) + "s" + (h.output ? "\n" + h.output.trimEnd() : ""));
-  if (data?.saved?.savedId) parts.push("Previous playground saved (Saved tab).");
+  if (data?.saved?.savedId) parts.push("Your previous code is in the Saved tab.");
   if (data?.savedSkipped) parts.push("Not saved automatically: " + data.savedSkipped);
   if (typeof data?.previewRestarted === "string") parts.push("Preview restarted.");
   else if (data?.previewRestarted?.error) parts.push("Preview could not restart: " + data.previewRestarted.error);

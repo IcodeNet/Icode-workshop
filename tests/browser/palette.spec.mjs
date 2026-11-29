@@ -124,7 +124,7 @@ test("palette groups results under section headers, with prefixes, recent items 
   // The first row is still the best match, and Enter runs it.
   await expect(dialog.getByRole("option").first()).toContainText("1.1 Approved documents only");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
   // Files of the current playground, under their own header.
   dialog = await openPalette(page);
   await dialog.getByRole("combobox").fill("@");

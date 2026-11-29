@@ -16,7 +16,7 @@ const THEMES = ["dark", "light", "high-contrast"];
 
 async function openStep(page, label) {
   await page.getByRole("button", { name: label }).first().click();
-  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
 }
 async function putPreferences(page, ui) {
   await page.evaluate(async (ui) => {

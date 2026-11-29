@@ -48,7 +48,7 @@ test("course action requires typed confirmation, renders ANSI and drives the cos
   await expect(dialog).toContainText("This creates billable resources.");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
-  const output = page.getByRole("log", { name: "Action output" });
+  const output = page.getByRole("region", { name: "Action output" });
   await expect(output).toContainText("Deployment cancelled");
   await expect(page.getByLabel("Action run")).toContainText("failed");
 
@@ -101,7 +101,7 @@ test("a running action survives a page reload, re-attaches, and is only stopped 
   await expect(page.getByRole("log", { name: "Workshop activity" })).toHaveText(/^Ready/);
   await page.getByRole("tab", { name: "Actions", exact: true }).click();
   await page.getByRole("button", { name: "Long job", exact: true }).click();
-  const output = page.getByRole("log", { name: "Action output" });
+  const output = page.getByRole("region", { name: "Action output" });
   await expect(output).toContainText("step 2");
   const banner = page.getByRole("region", { name: "Course status" });
   await expect(banner).toContainText("Long job");
@@ -292,7 +292,7 @@ test("launch editor spawns the configured editor and keeps the VS Code fallback"
   );
   await expect(await moreAction(page, "Open in VS Code")).toBeVisible();
   await (await moreAction(page, "Open in editor")).click();
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("region", { name: "Output messages" })).toContainText(
     "Opened index.mjs in Configured editor (node)",
   );
   await expect
@@ -319,7 +319,7 @@ test("setup check is quiet when installed and shows the exact install command ot
   ).toMatchObject({ ok: true, status: "installed" });
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Choose a lab" }),
+    page.getByRole("heading", { name: "Choose a step" }),
   ).toBeVisible();
   await expect(page.getByRole("region", { name: "Setup check" })).toHaveCount(
     0,

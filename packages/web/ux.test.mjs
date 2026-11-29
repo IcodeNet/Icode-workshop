@@ -8,6 +8,7 @@ import { DEFAULT_UI, safePreferences, validatePreferences } from "./src/ux/prefe
 import {
   COMMANDS,
   COMMAND_IDS,
+  FIXED_SHORTCUTS,
   checkBinding,
   createMatcher,
   eventToBinding,
@@ -141,6 +142,25 @@ test("shortcuts: binding grammar", () => {
   for (const bad of ["", "shift+a", "mod+ctrl+a", "mod+", "+", "a b c d", "G", "mod+shift+shift+p", "hyper+x", "mod+<script>", 5, null, "x".repeat(41)])
     assert.equal(parseBinding(bad), null, String(bad));
   assert.ok(isReserved("mod+w") && isReserved("ctrl+t") && !isReserved("alt+w"));
+});
+
+test("shortcuts: browser and system keys are reserved, and no default uses one", () => {
+  for (const key of ["mod+shift+n", "ctrl+shift+t", "mod+shift+w", "mod+h", "mod+m", "alt+arrowleft", "alt+f4", "f5", "f12"]) assert.ok(isReserved(key), key);
+  for (const key of ["mod+k", "mod+shift+p", "mod+enter", "g n", "?", "f6"]) assert.ok(!isReserved(key), key);
+  for (const [id, list] of Object.entries(resolveBindings({}))) for (const b of list) assert.ok(!isReserved(b), id + " " + b);
+  assert.match(checkBinding("nav.next", "mod+shift+t"), /browser reserves/);
+});
+
+test("shortcuts: the fixed keys cover pane cycling, tab rows, the editor and the tour", () => {
+  const all = FIXED_SHORTCUTS.flatMap((g) => g.items.map(([keys, what]) => keys + " " + what)).join("\n");
+  for (const text of ["F6 / Shift F6", "Skip to lesson", "Skip to your code", "Esc, then Tab", "Shift Enter"]) assert.ok(all.includes(text), text);
+  assert.equal(new Set(FIXED_SHORTCUTS.map((g) => g.group)).size, FIXED_SHORTCUTS.length);
+});
+
+test("logoAnimation is a boolean preference, on by default", () => {
+  assert.equal(DEFAULT_UI.logoAnimation, true);
+  assert.deepEqual(validatePreferences({ logoAnimation: false }, { partial: true }), { logoAnimation: false });
+  for (const bad of ["no", 0, null]) assert.throws(() => validatePreferences({ logoAnimation: bad }, { partial: true }), /logoAnimation/);
 });
 
 test("shortcuts: defaults have no conflicts and every command is known", () => {

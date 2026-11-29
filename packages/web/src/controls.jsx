@@ -194,12 +194,52 @@ export function Button({ variant = "secondary", compact = false, loading = false
   );
 }
 
-/** A tab in a tab row (role="tab"); `selected` marks the current one. */
+/**
+ * A tab in a tab row (role="tab"); `selected` marks the current one. Only the
+ * selected tab is a Tab stop; TabList moves between tabs with the arrow keys.
+ */
 export function Tab({ selected = false, className = "", children, ...props }) {
   return (
-    <button {...props} type="button" role="tab" aria-selected={selected} className={("tab " + (selected ? "selected " : "") + className).trim()}>
+    <button {...props} type="button" role="tab" aria-selected={selected} tabIndex={selected ? 0 : -1} className={("tab " + (selected ? "selected " : "") + className).trim()}>
       {children}
     </button>
+  );
+}
+
+const enabledTabs = (list) => [...list.querySelectorAll('[role="tab"]')].filter((t) => !t.disabled);
+
+/**
+ * A row of Tabs with one Tab stop (roving tabindex). Left and Right move to
+ * the previous and next tab and open it, Home and End go to the first and
+ * last. If no tab is selected, the first one takes the Tab stop.
+ */
+export function TabList({ children, className = "tabs", ...props }) {
+  const list = useRef(null);
+  useLayoutEffect(() => {
+    const tabs = enabledTabs(list.current);
+    if (tabs.length && !tabs.some((t) => t.tabIndex === 0)) tabs[0].tabIndex = 0;
+  });
+  return (
+    <div
+      {...props}
+      ref={list}
+      className={className}
+      role="tablist"
+      onKeyDown={(event) => {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const tabs = enabledTabs(list.current);
+        const at = tabs.indexOf(event.target.closest('[role="tab"]'));
+        if (at < 0) return;
+        const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: tabs.length - 1 }[event.key];
+        if (to === undefined) return;
+        event.preventDefault();
+        const tab = tabs[(to + tabs.length) % tabs.length];
+        tab.focus();
+        tab.click();
+      }}
+    >
+      {children}
+    </div>
   );
 }
 
