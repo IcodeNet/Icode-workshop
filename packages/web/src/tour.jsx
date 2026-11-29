@@ -53,12 +53,19 @@ export function Tour({ index, onIndex, onClose, onShow, focusKeys }) {
     if (!stop) return;
     onShow?.(stop);
     let el = null;
-    const frame = requestAnimationFrame(() => {
-      el = document.querySelector(stop.target);
+    let frame;
+    let tries = 0;
+    // Wait (a few frames at most) until the target is shown: opening a pane
+    // or a narrow-screen tab re-renders it first.
+    const find = () => {
+      const found = document.querySelector(stop.target);
+      if (found && !found.getClientRects().length && ++tries < 20) return (frame = requestAnimationFrame(find));
+      el = found;
       if (!el) return;
       el.classList.add("tour-target");
       el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    });
+    };
+    frame = requestAnimationFrame(find);
     return () => {
       cancelAnimationFrame(frame);
       el?.classList.remove("tour-target");

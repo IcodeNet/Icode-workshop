@@ -1508,6 +1508,9 @@ function App() {
           focusKeys={bindings["tour.focus"]?.[0] ? formatBinding(bindings["tour.focus"][0], isMac()).join(" ") : ""}
           onShow={(stop) => {
             if (stop.view && tab !== stop.view) setTab(stop.view);
+            // On a narrow screen each stop opens the tab that holds its target.
+            const narrowTabFor = { lesson: "lesson", code: "code", strip: "code", run: "code", views: "code", output: "output" }[stop.id];
+            if (tabbed && narrowTabFor) showNarrowTab(narrowTabFor);
             if (stop.id === "lesson" && panes.view.lesson) panes.setCollapsed("lesson", false);
             if (["code", "strip", "run", "views"].includes(stop.id) && panes.view.workbench) panes.setCollapsed("workbench", false);
             if (stop.id === "output" && panes.view.output) panes.setCollapsed("output", false);
