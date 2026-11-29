@@ -74,8 +74,8 @@ export function revealInPane(node, { margin = 12 } = {}) {
   }
   const box = pane.getBoundingClientRect();
   const rect = node.getBoundingClientRect();
-  // A sticky bar at the top of the pane (the lesson contents) covers content.
-  const bar = pane.querySelector(":scope > .lesson-toc, :scope .lesson-toc");
+  // A sticky bar at the top of the pane (the lesson contents, the workbench bar) covers content.
+  const bar = pane.querySelector(":scope .lesson-toc, :scope .workbench-bar");
   const covered = bar && getComputedStyle(bar).position === "sticky" ? bar.getBoundingClientRect().height : 0;
   const top = box.top + covered + margin;
   const bottom = box.bottom - margin;
@@ -109,4 +109,53 @@ export function revealWhenSettled(getNode, onMoved, settleMs = 1000) {
     observer.observe(pane);
     setTimeout(() => observer.disconnect(), settleMs);
   });
+}
+
+const unindent = (lines) => {
+  const width = Math.min(...lines.filter((l) => l.trim()).map((l) => l.match(/^ */)[0].length));
+  return lines.map((l) => l.slice(Number.isFinite(width) ? width : 0)).join("\n").trim();
+};
+
+/** The YAML-ish block of a TAP failure: `key: value` or `key:` / `key: |-` followed by indented lines. */
+function tapFields(block) {
+  const fields = {};
+  const lines = block.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^ {2}([A-Za-z_]+):\s?(.*)$/.exec(lines[i]);
+    if (!m) continue;
+    const body = [];
+    while (i + 1 < lines.length && /^ {4,}|^\s*$/.test(lines[i + 1]) && !/^ {2}[A-Za-z_]+:/.test(lines[i + 1])) body.push(lines[++i]);
+    const inline = m[2] && !/^[|>]-?$/.test(m[2]) ? m[2].replace(/^'(.*)'$/, "$1") : "";
+    fields[m[1]] = inline || unindent(body);
+  }
+  return fields;
+}
+
+/**
+ * The failing tests named in a runner's output, in order: `{ name, expected, received, message }` (any of the last
+ * three may be empty). Reads the Node.js test runner's TAP output and Vitest's failure blocks; other runners give [].
+ */
+export function failingTests(output) {
+  const text = String(output ?? "").replace(ANSI, "").replace(/\r/g, "");
+  const failures = [];
+  // Node.js test runner (TAP): "not ok N - name" followed by a "  ---" … "  ..." block.
+  for (const m of text.matchAll(/^not ok \d+ - (.+)\n(?: {2}---\n([\s\S]*?)\n {2}\.\.\.)?/gm)) {
+    const fields = m[2] ? tapFields(m[2]) : {};
+    if (fields.type === "suite") continue;
+    failures.push({ name: m[1].trim(), expected: fields.expected ?? "", received: fields.actual ?? "", message: (fields.error ?? "").split("\n")[0] });
+  }
+  if (failures.length) return failures;
+  // Vitest: " FAIL  file > suite > name" then the error, with "Expected:"/"Received:" or "- Expected"/"+ Received" lines.
+  const blocks = text.split(/^ (?:FAIL|×)\s+/m).slice(1);
+  for (const block of blocks) {
+    const [head, ...rest] = block.split("\n");
+    if (!head.includes(">")) continue;
+    const body = rest.join("\n");
+    const message = (/^(?:\w*Error|Error): (.+)$/m.exec(body)?.[1] ?? "").trim();
+    const expected = (/^\s*Expected:?\s+(.+)$/m.exec(body)?.[1] ?? "").trim();
+    const received = (/^\s*Received:?\s+(.+)$/m.exec(body)?.[1] ?? "").trim();
+    const name = head.split(">").slice(1).map((part) => part.trim()).join(" > ").replace(/\s+\d+ms$/, "");
+    if (!failures.some((f) => f.name === name)) failures.push({ name, expected, received, message });
+  }
+  return failures;
 }

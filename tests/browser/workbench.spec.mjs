@@ -253,3 +253,31 @@ for (const theme of THEMES)
     await expect(page.getByLabel("Diff summary")).toBeVisible();
     await axe("Compare");
   });
+
+test("after a failing run, Run tests and the code views stay in view, the results grow and each failing test opens to expected and received", async ({ page }) => {
+  test.setTimeout(60000);
+  await page.goto("/");
+  await openStep(page, /1\.1 Approved/);
+  const notice = page.locator('[data-testid="test-output"]');
+  const before = (await page.locator("#pane-output").boundingBox()).height;
+  await strip(page).getByRole("button", { name: "Run tests", exact: true }).click();
+  await expect(strip(page)).toContainText("✗ Tests fail");
+  await expect(notice).toContainText("not ok 1");
+  await page.waitForTimeout(1200); // the reveal settles
+  const column = await page.locator(".workspace-column").boundingBox();
+  for (const control of [strip(page).getByRole("button", { name: "Run tests", exact: true }), page.getByRole("tablist", { name: "Code view" }), strip(page).locator(".task-line")]) {
+    const box = await control.boundingBox();
+    expect(box.y, "stays below the column top").toBeGreaterThanOrEqual(column.y - 1);
+    expect(box.y + box.height, "stays above the column bottom").toBeLessThanOrEqual(column.y + column.height + 1);
+  }
+  const verdict = await page.locator(".test-verdict").boundingBox();
+  expect(verdict.y + verdict.height).toBeLessThanOrEqual(column.y + column.height + 1);
+  expect((await page.locator("#pane-output").boundingBox()).height, "results grow after a failure").toBeGreaterThan(before + 60);
+  const rows = page.getByRole("list", { name: "Failing tests" }).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().locator("summary")).toHaveText("returns only approved documents");
+  await expect(rows.first().getByText("Expected", { exact: true })).toBeHidden();
+  await rows.first().locator("summary").click();
+  await expect(rows.first().getByText("Expected", { exact: true })).toBeVisible();
+  await expect(rows.first().locator("dd pre").nth(1)).toContainText("status: 'draft'");
+});
