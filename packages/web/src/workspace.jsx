@@ -139,7 +139,7 @@ export function SavedPanel({ selected, refreshKey, busy, setBusy, onRestored, on
   return (
     <div className="tools-panel saved-panel">
       <p>
-        Saved playgrounds are exact copies of this lesson’s playground (dependencies excluded). They are kept automatically before a reset, replace, migrate, restore or single-file sync, and you can save one yourself.
+        Saved versions are exact copies of your code for this step (dependencies excluded). One is kept automatically before a reset, replace, migrate, restore or single-file sync, and you can save one yourself.
       </p>
       <label>
         <input
@@ -155,10 +155,10 @@ export function SavedPanel({ selected, refreshKey, busy, setBusy, onRestored, on
             );
           }}
         />{" "}
-        Save automatically before replacing the playground
+        Save automatically before replacing your code
       </label>
       <div className="file-tools">
-        <input aria-label="Saved playground label" placeholder="Label (optional)" maxLength={80} value={label} disabled={busy} onChange={(e) => setLabel(e.target.value)} />
+        <input aria-label="Saved version label" placeholder="Label (optional)" maxLength={80} value={label} disabled={busy} onChange={(e) => setLabel(e.target.value)} />
         <button
           className="primary"
           disabled={busy}
@@ -167,19 +167,19 @@ export function SavedPanel({ selected, refreshKey, busy, setBusy, onRestored, on
               () => request("/saved-playgrounds", { method: "POST", body: JSON.stringify({ id: selected, label }) }),
               (s) => {
                 setLabel("");
-                return "Saved playground " + (s.label || s.savedId) + "." + (s.pruned?.length ? " Oldest removed: " + s.pruned.length : "");
+                return "Saved your code as " + (s.label || s.savedId) + "." + (s.pruned?.length ? " Oldest removed: " + s.pruned.length : "");
               },
             )
           }
         >
-          Save playground
+          Save your code
         </button>
       </div>
-      {message && <AnsiOutput className="notice" role="status" aria-label="Saved playground status" text={message} />}
+      {message && <AnsiOutput className="notice" role="status" aria-label="Saved versions status" text={message} />}
       {!saved.length ? (
-        <p>No saved playgrounds for this lesson yet.</p>
+        <p>No saved versions of your code for this step yet.</p>
       ) : (
-        <table className="saved-table" aria-label="Saved playgrounds">
+        <table className="saved-table" aria-label="Saved versions of your code">
           <thead>
             <tr>
               <th>Saved</th>
@@ -204,7 +204,7 @@ export function SavedPanel({ selected, refreshKey, busy, setBusy, onRestored, on
                 <td className="saved-actions">
                   <button
                     disabled={busy}
-                    aria-label={"Restore saved playground " + (s.label || s.savedId)}
+                    aria-label={"Restore saved version " + (s.label || s.savedId)}
                     onClick={() => {
                       if (!window.confirm("Restore this saved version over your code? Your current code is saved first, so you can undo this.")) return;
                       act(
@@ -218,7 +218,7 @@ export function SavedPanel({ selected, refreshKey, busy, setBusy, onRestored, on
                   >
                     Restore
                   </button>
-                  <button disabled={busy} aria-label={"Diff saved playground " + (s.label || s.savedId)} onClick={() => onDiff(selected + ".saved." + s.savedId)}>
+                  <button disabled={busy} aria-label={"Compare saved version " + (s.label || s.savedId)} onClick={() => onDiff(selected + ".saved." + s.savedId)}>
                     Diff
                   </button>
                   <button
@@ -235,7 +235,7 @@ export function SavedPanel({ selected, refreshKey, busy, setBusy, onRestored, on
                   </button>
                   <button
                     disabled={busy}
-                    aria-label={"Delete saved playground " + (s.label || s.savedId)}
+                    aria-label={"Delete saved version " + (s.label || s.savedId)}
                     onClick={() => {
                       if (!window.confirm("Delete this saved version of your code permanently?")) return;
                       act(

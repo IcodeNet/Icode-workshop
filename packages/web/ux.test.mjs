@@ -372,3 +372,27 @@ test("tourDone is a boolean preference, false until the tour is finished or skip
   for (const bad of ["yes", 1, null]) assert.throws(() => validatePreferences({ tourDone: bad }, { partial: true }), /tourDone/);
   assert.ok(COMMANDS.some((c) => c.id === "tour.start" && c.label === "Start the tour"));
 });
+
+test("palette sections: with an empty query, Recent first, then each section capped; typing searches everything", async () => {
+  const { groupResults, SECTION_CAP } = await import("./src/ux/palette-groups.js");
+  const rows = (kind, n) => Array.from({ length: n }, (_, i) => ({ item: { key: kind + i, kind, label: kind + " " + i }, ranges: [] }));
+  const results = [...rows("command", 70), ...rows("lesson", 230)];
+  const recent = [results[100], results[3]];
+  const empty = groupResults(results, recent, { cap: SECTION_CAP });
+  assert.deepEqual(empty.map((g) => [g.id, g.rows.length, g.total]), [["recent", 2, 2], ["command", 50, 69], ["lesson", 50, 229]]);
+  assert.equal(empty[0].rows[0].item.key, "lesson30");
+  const typed = groupResults(results, []);
+  assert.deepEqual(typed.map((g) => g.rows.length), [70, 230]);
+});
+
+test("wording: the Saved panel says your code, never playground", async () => {
+  const source = await readFile(new URL("./src/workspace.jsx", import.meta.url), "utf8");
+  const start = source.indexOf("export function SavedPanel");
+  const panel = source.slice(start, source.indexOf("\nexport function", start + 1));
+  // Learner-facing text: string literals (not API paths) and JSX text.
+  const strings = [...panel.matchAll(/"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`/g)].map((m) => m[1] ?? m[2] ?? m[3]).filter((s) => !s.startsWith("/"));
+  const jsxText = [...panel.matchAll(/>([^<>{}]*[A-Za-z][^<>{}]*)</g)].map((m) => m[1]);
+  const words = [...strings, ...jsxText].filter((s) => /playground/i.test(s));
+  assert.deepEqual(words, []);
+  assert.ok(start >= 0 && panel.includes("Save your code"));
+});
