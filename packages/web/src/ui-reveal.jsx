@@ -57,6 +57,12 @@ export function useUiReveal({ panes, exercise, setPage, setTab, setPanel, openPa
     const app = document.querySelector(".app")?.classList;
     const reduce = app?.contains("motion-reduce") || (!app?.contains("motion-allow") && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
     node.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reduce ? "auto" : "smooth" });
+    // A smooth scroll can be cut short (another scroll in a parent pane): finish it at once.
+    setTimeout(() => {
+      const r = node.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 8));
+      if (!hit || !(node === hit || node.contains(hit) || hit.contains(node))) node.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, 500);
     // A disabled control is shown and marked, with a note on why; focus stays on the link.
     if (node.disabled) note();
     else {
