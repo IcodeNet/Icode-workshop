@@ -10,6 +10,7 @@
 //   panel: the output panel to select
 //   selector: how to find it when it carries no data-ui attribute
 //   absent: what the learner reads when it is not on the page
+//   disabled: what the learner reads when it is on the page but disabled
 // `auto: true` marks labels that are specific enough to link automatically
 // when a lesson writes them in bold (see the course setting uiReferences).
 
@@ -19,7 +20,7 @@ export const UI_TARGETS = [
   { id: "starter", label: "Starter", pane: "workbench", auto: true, absent: "Open a step to see its starter." },
   { id: "solution", label: "Solution", pane: "workbench", auto: true, absent: "Open a step to see its solution." },
   { id: "compare", label: "Compare", pane: "workbench", auto: true, absent: "Open a step to compare its code." },
-  { id: "save", label: "Save", pane: "workbench", view: "playground", absent: "Save is shown with Your code." },
+  { id: "save", label: "Save", pane: "workbench", view: "playground", absent: "Save is shown with Your code.", disabled: "Nothing to save: your code matches your course folder." },
   { id: "reset", label: "Reset your code to the starter", pane: "workbench", view: "problem", auto: true, absent: "Reset is shown with the Starter." },
   { id: "replace-with-solution", label: "Replace your code with the solution", pane: "workbench", view: "solution", auto: true, absent: "This is shown with the Solution." },
   { id: "more-actions", label: "More actions", pane: "workbench", auto: true },
@@ -34,8 +35,8 @@ export const UI_TARGETS = [
   { id: "tutor", label: "Tutor", pane: "output", panel: "tutor" },
   { id: "cost-banner", label: "cost banner", auto: true, absent: "The cost banner appears here while course resources are running and cost money. Nothing is running now." },
   { id: "step-header", label: "step header", selector: ".step-heading", absent: "Open a step to see its header." },
-  { id: "next-step", label: "Next step", auto: true, absent: "This is the last step." },
-  { id: "previous-step", label: "Previous step", auto: true, absent: "This is the first step." },
+  { id: "next-step", label: "Next step", auto: true, absent: "This is the last step.", disabled: "This is the last step." },
+  { id: "previous-step", label: "Previous step", auto: true, absent: "This is the first step.", disabled: "This is the first step." },
   { id: "steps", label: "Steps", pane: "steps", selector: "#pane-steps .step-list" },
   { id: "next-incomplete", label: "Next incomplete step", pane: "steps", auto: true },
   { id: "export-progress", label: "Export progress", pane: "steps", auto: true },

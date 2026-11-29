@@ -26,8 +26,8 @@ async function openUiStep(page, ui = {}) {
   await page.goto("/");
   await putPreferences(page, { theme: "dark", layout: {}, tourDone: true, ...ui });
   await page.reload();
-  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /^7\.1 UI references/ }).click();
-  await expect(page.getByRole("status").first()).toContainText("workspace is ready");
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /^U1\.1 UI references/ }).click();
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
   await expect(ref(page, "Run tests")).toBeVisible();
 }
 /** Clicking a reference focuses the control, marks it and scrolls it into view. */
@@ -63,11 +63,12 @@ test("each kind of target is revealed, highlighted and focused: workbench contro
   await expectRevealed(page, "Actions", page.getByRole("tab", { name: /^Actions/ }));
   await expect(page.getByRole("tab", { name: /^Actions/ })).toHaveAttribute("aria-selected", "true");
   await expectRevealed(page, "Test results", page.getByRole("tab", { name: "Test results", exact: true }));
-  // A disabled control (the last step has no next) is marked, with a note on why.
-  await ref(page, "Next step").click();
-  await expect(page.locator(".step-heading").getByRole("button", { name: "Next step" })).toHaveClass(/ui-highlight/);
-  await expect(page.locator(".ui-notice")).toHaveText("This is the last step.");
-  await expect(ref(page, "Next step")).toBeFocused();
+  await expectRevealed(page, "Next step", page.locator(".step-heading").getByRole("button", { name: "Next step" }));
+  // A disabled control (nothing to save) is marked, with a note on why; focus stays on the link.
+  await ref(page, "Save").click();
+  await expect(page.locator('[data-ui="save"]')).toHaveClass(/ui-highlight/);
+  await expect(page.locator(".ui-notice")).toHaveText("Nothing to save: your code matches your course folder.");
+  await expect(ref(page, "Save")).toBeFocused();
   await expectRevealed(page, "Commands", page.locator(".topbar").getByRole("button", { name: "Commands", exact: true }));
   // A lesson target that is not a control: it takes focus for the reveal.
   await expectRevealed(page, "check questions", page.locator(".lesson-panel .check-question").first());
@@ -175,7 +176,7 @@ test("after the key is released, a separate deliberate press works", async ({ pa
   const request = page.waitForRequest((r) => r.url().includes("/api/test-stream"));
   await page.keyboard.press("Enter");
   await request;
-  await expect(page.getByRole("status").first()).toContainText(/PASS|FAIL/, { timeout: 30000 });
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText(/PASS|FAIL/, { timeout: 30000 });
   // Reset: the destructive confirmation appears only for the deliberate press.
   await ref(page, "Reset your code to the starter").focus();
   for (let i = 0; i < 4; i++) await page.keyboard.down("Enter");

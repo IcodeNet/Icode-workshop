@@ -87,10 +87,11 @@ export function useUiReveal({ panes, exercise, setPage, setTab, setPanel, openPa
       if (token !== run.current) return;
       node = findUiTarget(target);
     }
-    const note = () => {
+    const note = (disabled = false) => {
+      const label = target.label[0].toUpperCase() + target.label.slice(1);
       setNotice({
         id,
-        text: target.absent || `${target.label[0].toUpperCase() + target.label.slice(1)} is not available right now.`,
+        text: disabled ? target.disabled || `${label} is not available right now.` : target.absent || `${label} is not available right now.`,
         anchor,
       });
     };
@@ -105,7 +106,7 @@ export function useUiReveal({ panes, exercise, setPage, setTab, setPanel, openPa
       if (!hit || !(node === hit || node.contains(hit) || hit.contains(node))) node.scrollIntoView({ block: "nearest", inline: "nearest" });
     }, 500);
     // A disabled control is shown and marked, with a note on why; focus stays on the link.
-    if (node.disabled) note();
+    if (node.disabled) note(true);
     else {
       const focus = () => {
         if (token !== run.current || !node.isConnected || node.disabled) return;

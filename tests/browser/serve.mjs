@@ -295,14 +295,13 @@ for (const variant of ["problem", "solution"]) {
 }
 // Step 40 stays the course's last step.
 course.modules.push({ id: "wide", number: "W1", title: "Wide content", steps: ["41"] });
-course.modules.push({ id: "layout", title: "Learner layout", steps: ["40"] });
-// UI references (step 41): links to workshop controls, written as ui: links
+// UI references (step 42, module U1, before the last module): links to workshop controls, written as ui: links
 // and as bold labels that link themselves.
-await mkdir(join(root, "exercises", "41", "problem"), { recursive: true });
-await mkdir(join(root, "exercises", "41", "solution"), { recursive: true });
-await writeFile(join(root, "exercises", "41", "lab.json"), JSON.stringify({ schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "UI references", description: "Lesson text that points at the workshop's controls." }));
+await mkdir(join(root, "exercises", "42", "problem"), { recursive: true });
+await mkdir(join(root, "exercises", "42", "solution"), { recursive: true });
+await writeFile(join(root, "exercises", "42", "lab.json"), JSON.stringify({ schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "UI references", description: "Lesson text that points at the workshop's controls." }));
 await writeFile(
-  join(root, "exercises", "41", "README.md"),
+  join(root, "exercises", "42", "README.md"),
   [
     "# UI references",
     "Write the function in [Your code](ui:your-code), then press **Run tests**. Read the result in [Test results](ui:test-results).",
@@ -316,10 +315,11 @@ await writeFile(
   ].join("\n\n") + "\n",
 );
 for (const variant of ["problem", "solution"]) {
-  await writeFile(join(root, "exercises", "41", variant, "index.mjs"), "export const value = 1;\n");
-  await writeFile(join(root, "exercises", "41", variant, "index.test.mjs"), "import test from 'node:test'\nimport assert from 'node:assert/strict'\nimport { value } from './index.mjs'\ntest('value', () => assert.equal(value, 1))\n");
+  await writeFile(join(root, "exercises", "42", variant, "index.mjs"), "export const value = 1;\n");
+  await writeFile(join(root, "exercises", "42", variant, "index.test.mjs"), "import test from 'node:test'\nimport assert from 'node:assert/strict'\nimport { value } from './index.mjs'\ntest('value', () => assert.equal(value, 1))\n");
 }
-course.modules.push({ id: "ui", title: "UI references", steps: ["41"] });
+course.modules.push({ id: "ui", number: "U1", title: "UI references", steps: ["42"] });
+course.modules.push({ id: "layout", title: "Learner layout", steps: ["40"] });
 await writeFile(join(tmpdir(), "icode-browser-code-steps.json"), JSON.stringify(codeSteps));
 await writeFile((process.env.ICODE_BROWSER_ROOT_FILE || join(tmpdir(), "icode-browser-root.txt")), root);
 await writeFile(join(root, "course.json"), JSON.stringify(course));
