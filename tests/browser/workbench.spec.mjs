@@ -352,3 +352,98 @@ for (const [name, size, collapse] of [
   });
 }
 
+// A task that wraps to two lines in the strip at desktop widths.
+const TWO_LINE_TASK = "Implement tokenize, analyze, buildIndex, matchAny and matchAll in index.mjs so that every term keeps its postings in order, then run the tests.";
+for (const theme of THEMES)
+  for (const width of [1740, 1366, 390])
+    test(`nothing in Your code shows through the pinned workbench bar or covers it (${theme}, ${width} wide)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.route("**/api/exercise?id=40", async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...(await response.json()), task: TWO_LINE_TASK } });
+      });
+      await page.goto("/");
+      await putPreferences(page, { theme, layout: {} });
+      await page.reload();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      // On a phone the steps sit behind a button and the panes behind tabs.
+      await page.waitForFunction(() => document.querySelector("#pane-steps button.exercise"));
+      const expand = page.getByRole("button", { name: "Expand steps", exact: true });
+      if (await expand.isVisible()) await expand.click();
+      await page.getByRole("button", { name: /6\.1 Pane layout/ }).first().click();
+      await expect(page.locator(".workbench-bar .task-line")).toHaveText(TWO_LINE_TASK);
+      // Notices that load late (update check, setup checks, indicators, notifications) move the panes: they answer first.
+      await expect
+        .poll(() => page.evaluate(() => ["/api/update", "/api/doctor", "/api/indicators", "/api/notifications"].every((path) => performance.getEntriesByType("resource").some((e) => new URL(e.name).pathname === path))), { timeout: 15000 })
+        .toBe(true);
+      const paneTabs = page.getByRole("tablist", { name: "Panes" });
+      if (await paneTabs.isVisible()) await paneTabs.getByRole("tab", { name: /^Your code/ }).click();
+      const bar = page.locator(".workbench-bar");
+      const strip = bar.locator(".task-strip");
+      await expect(page.locator("#workbench-view .cm-content")).toBeVisible();
+      if (width > 1000) {
+        const lines = await strip.locator(".task-line").evaluate((n) => Math.round(n.clientHeight / parseFloat(getComputedStyle(n).lineHeight)));
+        expect(lines, "the task wraps to two lines").toBe(2);
+      }
+      // The editor scrolls to its last lines, and its scroll container scrolls the editor up under the bar.
+      await page.evaluate(() => {
+        const bar = document.querySelector(".workbench-bar");
+        const view = document.querySelector("#workbench-view");
+        const code = view.querySelector(".cm-scroller");
+        code.scrollTop = code.scrollHeight;
+        let column = bar.parentElement;
+        while (column && !(/(auto|scroll)/.test(getComputedStyle(column).overflowY) && column.scrollHeight > column.clientHeight)) column = column.parentElement;
+        (column || document.scrollingElement).scrollTop += view.getBoundingClientRect().top - bar.getBoundingClientRect().top + 40;
+      });
+      await page.mouse.move(1, 1);
+      const rows = await page.evaluate(() => {
+        const bar = document.querySelector(".workbench-bar").getBoundingClientRect();
+        const lines = [...document.querySelectorAll("#workbench-view .cm-line")].filter((n) => {
+          const r = n.getBoundingClientRect();
+          return r.height && r.top < bar.bottom && r.bottom > bar.top;
+        });
+        return lines.length;
+      });
+      expect(rows, "lines of code under the bar").toBeGreaterThan(1);
+      // On top: at points across each row of the bar, the topmost element belongs to the bar.
+      const misses = await page.evaluate(() => {
+        const bar = document.querySelector(".workbench-bar");
+        const out = [];
+        for (const row of bar.querySelectorAll(".task-strip, .workbench-toolbar")) {
+          const r = row.getBoundingClientRect();
+          for (const x of [0.02, 0.25, 0.5, 0.75, 0.98])
+            for (const y of [0.2, 0.5, 0.8]) {
+              const top = document.elementFromPoint(r.left + r.width * x, r.top + r.height * y);
+              if (!top || !bar.contains(top)) out.push(row.className + " at " + x + "," + y + ": " + (top?.className || top?.tagName));
+            }
+        }
+        return out;
+      });
+      expect(misses).toEqual([]);
+      // Opaque: the bar looks the same with the code under it and with the code hidden.
+      // A page screenshot clipped to the bar, once the bar has kept its place for a few frames (a notice
+      // arriving above the panes moves it). An element screenshot could scroll the column first.
+      const look = async () => {
+        const clip = await page.evaluate(async () => {
+          const rect = () => JSON.stringify(document.querySelector(".workbench-bar").getBoundingClientRect());
+          const frame = () => new Promise((r) => requestAnimationFrame(r));
+          let last = rect();
+          for (let still = 0; still < 10; ) {
+            await frame();
+            const now = rect();
+            still = now === last ? still + 1 : 0;
+            last = now;
+          }
+          // Inside the rounded top corners, which show what is behind them by design.
+          const { x, y, width, height } = JSON.parse(last);
+          const inset = parseFloat(getComputedStyle(document.querySelector(".workbench-bar")).borderTopLeftRadius) || 0;
+          return { x: x + inset, y, width: width - 2 * inset, height };
+        });
+        return { clip, png: await page.screenshot({ clip, animations: "disabled", caret: "hide" }) };
+      };
+      const withCode = await look();
+      await page.addStyleTag({ content: "#workbench-view .cm-editor { visibility: hidden !important; }" });
+      const withoutCode = await look();
+      expect(withoutCode.clip, "the bar keeps its place").toEqual(withCode.clip);
+      expect(withCode.png.equals(withoutCode.png), "the code shows through the bar").toBe(true);
+    });
