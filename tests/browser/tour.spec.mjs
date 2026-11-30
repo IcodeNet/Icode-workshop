@@ -41,7 +41,7 @@ async function openStep(page, label = /1\.1 Approved/) {
 const tour = (page) => page.getByRole("dialog", { name: /./ }).filter({ has: page.locator("#tour-title") });
 
 test.afterEach(async ({ page }) => {
-  if (page.url().startsWith("http://127.0.0.1:5173")) await putPreferences(page, { theme: "dark", motion: "system", tourDone: true }).catch(() => {});
+  if (page.url().startsWith("http://127.0.0.1:5173")) await putPreferences(page, { theme: "dark", motion: "system", tourDone: true, logoAnimation: true }).catch(() => {});
 });
 
 test("the tour starts on the first step, highlights each stop, and moves with the keyboard", async ({ page }) => {
@@ -342,6 +342,22 @@ test("with reduced motion the hippo is still: no animation on hover or a new sto
   const hippo = mark(dialog);
   await expect(hippo).toHaveAttribute("data-motion", "static");
   await expect(hippo.locator("svg")).toBeHidden();
+  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await dialog.hover();
+  await page.waitForTimeout(300);
+  await expect(hippo).not.toHaveAttribute("data-anim", /./);
+  expect(await hippo.evaluate((n) => getComputedStyle(n).animationName)).toBe("none");
+  await dialog.getByRole("button", { name: "Skip tour", exact: true }).click();
+  const help = await openHelp(page);
+  await expect(mark(help)).toHaveAttribute("data-motion", "static");
+});
+
+test('with "Animate the logo" off the hippo is still too: no animation on hover or a new stop', async ({ page }) => {
+  await fresh(page, { logoAnimation: false });
+  await openStep(page);
+  const dialog = tour(page);
+  const hippo = mark(dialog);
+  await expect(hippo).toHaveAttribute("data-motion", "static");
   await dialog.getByRole("button", { name: "Next", exact: true }).click();
   await dialog.hover();
   await page.waitForTimeout(300);

@@ -65,6 +65,7 @@
   /* Page layout. */
   --page-header-gap: var(--space-5);
   --pane-pad: var(--space-4);
+  --outline-width: 640px; /* course home: outline heading and step list column */
 
   /* Course tracks. */
   --track-chooser-width: 860px; /* first-run track chooser column */
