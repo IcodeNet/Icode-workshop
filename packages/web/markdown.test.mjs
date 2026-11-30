@@ -346,3 +346,12 @@ test("UI references: ui: links to registry targets, bold labels that link themse
     { file: "exercises/01/README.md", line: 5, message: 'unknown UI target "nowhere"' },
   ]);
 });
+
+test("highlight: false leaves code plain, with the same text (the search index renders this way)", async () => {
+  const source = "```js\nconst a = 1;\n```\n";
+  const coloured = await renderLesson(source);
+  const plain = await renderLesson(source, { highlight: false });
+  assert.match(coloured.html, /class="shiki/);
+  assert.doesNotMatch(plain.html, /shiki|style=/);
+  assert.match(plain.html, /<code>const a = 1;<\/code>/);
+});

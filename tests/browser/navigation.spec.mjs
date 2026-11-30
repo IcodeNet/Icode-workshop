@@ -140,7 +140,7 @@ test("the current step is marked, kept in view, and its module opens", async ({ 
   await expect(module).toHaveAttribute("aria-expanded", "false");
   // Open step 40 from the palette while its module is closed.
   await page.keyboard.press("Control+Shift+P");
-  await page.getByRole("combobox").fill("Pane layout");
+  await page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox").fill("Pane layout");
   await page.keyboard.press("Enter");
   await expect(header(page).getByRole("heading", { level: 1 })).toHaveText("Pane layout");
   await expect(module).toHaveAttribute("aria-expanded", "true");

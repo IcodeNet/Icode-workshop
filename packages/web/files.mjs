@@ -51,7 +51,7 @@ export async function assertSafePath(absolute) {
     current = join(current, part);
     try {
       if ((await lstat(current)).isSymbolicLink())
-        throw new Error("Symlinks are not supported");
+        throw Object.assign(new Error("Symlinks are not supported"), { code: "SYMLINK" });
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
     }

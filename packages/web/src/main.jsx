@@ -41,6 +41,7 @@ import { CommandPalette, ShortcutsDialog, isMac } from "./palette.jsx";
 import { HippoLogo } from "./logo.jsx";
 import { SkipLinks, focusInto, usePaneCycle } from "./keyboard.jsx";
 import { Tour, tourStops } from "./tour.jsx";
+import { LessonSearch, revealMatch } from "./search.jsx";
 import { ReportIssueDialog } from "./report-issue.jsx";
 import {
   ConnectionBanner,
@@ -224,6 +225,8 @@ function App({ trackInfo = null }) {
   const testController = useRef(null);
   const [ids, setIds] = useState([]);
   const [selected, setSelected] = useState(null);
+  const selectedRef = useRef(null);
+  selectedRef.current = selected;
   const [exercise, setExercise] = useState(null);
   const [tab, setTab] = useState("playground");
   const [draft, setDraft] = useState("");
@@ -300,6 +303,8 @@ function App({ trackInfo = null }) {
   // "Report an issue": shown only when the course names its GitHub repository (course.json#repository).
   const issuesBase = contentConfig?.repository?.issues || null;
   const [reportOpen, setReportOpen] = useState(false);
+  // The sidebar search over lesson text: "/" and the palette focus it.
+  const lessonSearch = useRef(null);
   const sandboxOrigin = contentConfig?.sandboxOrigin || "";
   const [page, setPage] = useState(null);
   const [appInfo, setAppInfo] = useState(null);
@@ -1265,6 +1270,7 @@ function App({ trackInfo = null }) {
     "theme.cycle": { run: () => prefs.update({ theme: nextTheme(prefs.ui.theme) }) },
     // Hidden, not just unavailable, when the course has no repository.
     "issue.report": { hidden: !issuesBase, run: () => setReportOpen(true) },
+    "search.focus": { run: () => focusSearch() },
     "connection.retry": { run: () => connection.retry() },
     "nav.home": { disabled: wait, run: () => setPage("intro") },
     "nav.guide": { disabled: wait, run: () => setPage("guide") },
@@ -1365,6 +1371,20 @@ function App({ trackInfo = null }) {
     if (step === selected && focusQuestion(step, qid)) return;
     questionStore.focusLater(step, qid);
     if (step !== selected) choose(step);
+  }
+  // Focus the sidebar search, showing the steps pane first when it is collapsed.
+  function focusSearch(text) {
+    if (panes.view.steps) panes.setCollapsed("steps", false);
+    setTimeout(() => lessonSearch.current?.focus(text), 0);
+  }
+  // Opens a search result: its step (or course page), then scrolls the lesson to the match.
+  function openSearchResult(result, terms) {
+    if (result.kind === "page") setPage(result.id);
+    else {
+      setPage(null);
+      if (result.id !== selected) choose(result.id);
+    }
+    revealMatch({ anchor: result.anchor, terms }, { root: () => (result.kind === "page" ? document : selectedRef.current === result.id ? document.querySelector("#pane-lesson") : null) });
   }
   const paletteItems = useMemo(() => {
     if (!paletteOpen) return [];
@@ -1605,7 +1625,7 @@ function App({ trackInfo = null }) {
       <UiNotice notice={ui.notice} onDismiss={ui.dismiss} />
       {paletteOpen && (
         <PanelBoundary name="command palette">
-          <CommandPalette items={paletteItems} onClose={() => setPaletteOpen(false)} />
+          <CommandPalette items={paletteItems} onClose={() => setPaletteOpen(false)} onTextSearch={(text) => focusSearch(text)} />
         </PanelBoundary>
       )}
       {shortcutsOpen && (
@@ -1676,6 +1696,7 @@ function App({ trackInfo = null }) {
           </div>
           <h2 className="course-title">{course?.title || "Course"}</h2>
           <StepSummary ids={ids} completed={completed} />
+          <LessonSearch ref={lessonSearch} api={api} labels={stepLabels} disabled={busy} onOpen={openSearchResult} onReport={issuesBase ? () => setReportOpen(true) : undefined} />
           <nav className="course-pages" aria-label="Course pages">
             <button disabled={busy} aria-current={page === "intro" ? "page" : undefined} onClick={() => setPage("intro")}>Course home</button>
             <button disabled={busy} aria-current={page === "guide" ? "page" : undefined} onClick={() => setPage("guide")}>Guide</button>
