@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { access, readFile } from "node:fs/promises";
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tracksCourse } from "./test-support/tracks-course.mjs";
@@ -10,7 +10,9 @@ import { nativeCourse } from "./test-support/workspace-course.mjs";
 
 const bin = fileURLToPath(new URL("../cli/bin.mjs", import.meta.url));
 const cli = (root, ...args) => {
-  const result = spawnSync(process.execPath, [bin, ...args, "--content", root], { encoding: "utf8", timeout: 120000 });
+  const options = typeof args.at(-1) === "object" ? args.pop() : {};
+  const env = { ...process.env, ICODE_TRACK_CMD: "", ...options.env };
+  const result = spawnSync(process.execPath, [bin, ...args, "--content", root], { encoding: "utf8", timeout: 120000, env });
   return { code: result.status, out: result.stdout, err: result.stderr };
 };
 const exists = (path) => access(path).then(() => true, () => false);
@@ -116,6 +118,31 @@ test("with no track selected, setup and doctor use the course default and say so
   const chosen = cli(root, "doctor", "--json", "--track", "beta");
   assert.equal(JSON.parse(chosen.out).track, "beta");
   assert.doesNotMatch(chosen.err, /course default/, "an explicit track is used as given");
+});
+
+test("through a course wrapper, the track prompts name the course's own command", async () => {
+  const root = await tracksCourse();
+  const env = { ICODE_TRACK_CMD: "npm run track" };
+  assert.match(cli(root, "track", { env }).err, /No track is selected\. Choose one with: npm run track <id> \(alpha, beta\)/);
+  assert.match(cli(root, "list", { env }).err, /Choose a track first: npm run track <id> \(alpha, beta\), or pass --track <id>/);
+  assert.match(cli(root, "doctor", { env }).err, /Choose a track with: npm run track <id> \(alpha, beta\)/);
+  assert.match(cli(root, "track").err, /Choose one with: workshop track <id>/, "without a wrapper, the engine command");
+  assert.match(cli(root, "track", { env: { ICODE_TRACK_CMD: "x; rm -rf /" } }).err, /Choose one with: workshop track <id>/, "an odd value is not echoed");
+});
+
+test("the first command in a tracked course moves pre-tracks state into the default track, once", async () => {
+  const root = await tracksCourse();
+  await mkdir(join(root, ".workshop", "playgrounds", "01"), { recursive: true });
+  await writeFile(join(root, ".workshop", "playgrounds", "01", "mine.txt"), "my work\n");
+  await writeFile(join(root, ".workshop", "progress.json"), JSON.stringify({ completed: ["01"], questions: {} }));
+  const first = cli(root, "progress", "--track", "alpha");
+  assert.equal(first.code, 0, first.err);
+  assert.match(first.err, /^Moved earlier workshop state \(playgrounds, progress\.json\) into \.workshop\/tracks\/alpha\/; a backup is in \.workshop\/update-backups\/[^/]+\/\.$/m);
+  assert.deepEqual(JSON.parse(first.out).completed, ["01"], "progress made before tracks counts in the default track");
+  assert.equal(await readFile(join(root, ".workshop", "tracks", "alpha", "playgrounds", "01", "mine.txt"), "utf8"), "my work\n");
+  const second = cli(root, "progress", "--track", "alpha");
+  assert.doesNotMatch(second.err, /Moved earlier/, "a second run does nothing");
+  assert.deepEqual(JSON.parse(cli(root, "progress", "--track", "beta").out).completed, [], "other tracks start empty");
 });
 
 test("a course without tracks: the CLI is unchanged and refuses --track", async () => {

@@ -6,6 +6,7 @@ import { courseTracks } from "../core/tracks.mjs";
 import { git, parsePorcelain } from "./update.mjs";
 import { courseConfig } from "./course.mjs";
 import { contentConfig } from "./content-config.mjs";
+import { MAX_QUERY, searchEntries, searchIndex } from "./search.mjs";
 
 const started = Date.now();
 const engineRoot = fileURLToPath(new URL("../..", import.meta.url));
@@ -114,6 +115,22 @@ export async function handleUx({ req, res, url, root, json }) {
     res.setHeader("cache-control", "no-store");
     engineCommit ??= shortCommit(engineRoot);
     return json(res, 200, { engine: await engineCommit, course: await shortCommit(root) }), true;
+  }
+  // In-app search over the active track's lessons and the course pages (search.mjs). Read-only.
+  if (path === "/api/search" && req.method === "GET") {
+    res.setHeader("cache-control", "no-store");
+    const q = (url.searchParams.get("q") ?? "").slice(0, MAX_QUERY * 2);
+    let index;
+    try {
+      index = await searchIndex(root);
+    } catch (error) {
+      // Track errors carry their own codes and plain messages; anything else is answered without its message,
+      // which can name absolute paths.
+      if (/^(TRACK_REQUIRED|UNKNOWN_TRACK|TRACK_LOCKED)$/.test(error.code ?? "")) throw error;
+      console.error("Search index: " + error.message);
+      return json(res, 500, { error: "Search could not read the course lessons" + (/^[A-Z_]{2,20}$/.test(error.code ?? "") ? " (" + error.code + ")" : "") + "." }), true;
+    }
+    return json(res, 200, { query: q.slice(0, MAX_QUERY), ...searchEntries(index, q) }), true;
   }
   if (path === "/api/warnings" && req.method === "GET") {
     res.setHeader("cache-control", "no-store");

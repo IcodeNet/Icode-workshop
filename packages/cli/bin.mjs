@@ -19,6 +19,7 @@ import { diffSides, ignorePatterns, compileIgnore } from "../web/diff.mjs";
 import { updateStatus, checkForUpdates, applyUpdate } from "../web/update.mjs";
 import { contentConfig } from "../web/content-config.mjs";
 import { validateQuestions, validateUiReferences } from "../web/lessons.mjs";
+import { migrateLegacyStateOnce } from "../core/legacy-state.mjs";
 import { courseTracks, defaultTrack, enterTrack, resolveTrack, runWithTrack, selectTrack, selectedTrack, trackSteps } from "../core/tracks.mjs";
 import { allProgress } from "../web/course.mjs";
 import { doctorAllTracks } from "../web/setup.mjs";
@@ -120,14 +121,20 @@ async function validateTracks() {
     "Valid course: " + last.course.title + " (tracks: " + lines.join(", ") + "; " + last.operations.actions.length + " actions, " + last.operations.indicators.length + " indicators, " + last.operations.sidecars.length + " sidecars, " + last.questions.count + " check questions)",
   );
 }
+// How to choose a track, as the learner types it: a course wrapper passes its own command in ICODE_TRACK_CMD
+// (for example "npm run track"); otherwise the engine CLI.
+const TRACK_CMD = /^[A-Za-z0-9 ._:\/-]{1,60}$/.test(process.env.ICODE_TRACK_CMD ?? "") ? process.env.ICODE_TRACK_CMD.trim() : "workshop track";
+const chooseTrack = () => TRACK_CMD + " <id> (" + courseTracks(content).map((t) => t.id).join(", ") + ")";
 async function main() {
   const tracked = command !== undefined && courseTracks(content).length > 0;
+  // A learner's state from before the course had tracks moves into the default track, once.
+  if (tracked) migrateLegacyStateOnce(content);
   if (command === "tracks") return console.log(JSON.stringify(tracksSummary(), null, 2));
   if (command === "track") {
     if (!tracked) throw new Error("This course has no tracks");
     if (id === undefined || id.startsWith("--")) {
       const selected = selectedTrack(content);
-      if (!selected) throw new Error("No track is selected. Choose one with: workshop track <id> (" + courseTracks(content).map((t) => t.id).join(", ") + ")");
+      if (!selected) throw new Error("No track is selected. Choose one with: " + chooseTrack());
       return console.log(selected);
     }
     return console.log("Selected track: " + selectTrack(content, id));
@@ -147,10 +154,10 @@ async function main() {
     // setup and doctor never dead-end: with nothing selected they run in the course default and say so.
     if (tracked && !track && (command === "setup" || command === "doctor") && (track = defaultTrack(content)))
       console.error(
-        "No track selected: " + command + " uses the course default, " + track + ". Choose a track with: workshop track <id> (" + courseTracks(content).map((t) => t.id).join(", ") + ")",
+        "No track selected: " + command + " uses the course default, " + track + ". Choose a track with: " + chooseTrack(),
       );
     if (tracked && !track && command !== "start")
-      throw new Error("Choose a track first: workshop track <id> (" + courseTracks(content).map((t) => t.id).join(", ") + "), or pass --track <id>");
+      throw new Error("Choose a track first: " + chooseTrack() + ", or pass --track <id>");
     enterTrack(track);
   }
   // setup and doctor end with one plain line; --json prints the full report instead.
