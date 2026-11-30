@@ -101,6 +101,23 @@ test("doctor and setup run for one track; --all-tracks covers every track", asyn
   assert.match(cli(root, "doctor", "--track", "alpha").out, /^Ready/m);
 });
 
+test("with no track selected, setup and doctor use the course default and say so, without selecting it", async () => {
+  const root = await tracksCourse();
+  const doctor = cli(root, "doctor", "--json");
+  assert.equal(doctor.code, 0, doctor.err);
+  assert.equal(JSON.parse(doctor.out).track, "alpha");
+  assert.match(doctor.err, /^No track selected: doctor uses the course default, alpha\. Choose a track with: workshop track <id> \(alpha, beta\)$/m);
+  // setup gets past the track check into alpha (installing the fixture's dependencies may need the network).
+  const setup = cli(root, "setup", "--json");
+  assert.match(setup.err, /^No track selected: setup uses the course default, alpha\./m);
+  assert.doesNotMatch(setup.err, /Choose a track first/);
+  assert.match(cli(root, "track").err, /No track is selected/, "the learner still chooses");
+  assert.equal(cli(root, "list").code, 1, "other commands still ask for a track");
+  const chosen = cli(root, "doctor", "--json", "--track", "beta");
+  assert.equal(JSON.parse(chosen.out).track, "beta");
+  assert.doesNotMatch(chosen.err, /course default/, "an explicit track is used as given");
+});
+
 test("a course without tracks: the CLI is unchanged and refuses --track", async () => {
   const root = await nativeCourse();
   assert.equal(cli(root, "list").out.trim(), "01\n02");

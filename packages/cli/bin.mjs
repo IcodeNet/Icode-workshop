@@ -19,7 +19,7 @@ import { diffSides, ignorePatterns, compileIgnore } from "../web/diff.mjs";
 import { updateStatus, checkForUpdates, applyUpdate } from "../web/update.mjs";
 import { contentConfig } from "../web/content-config.mjs";
 import { validateQuestions, validateUiReferences } from "../web/lessons.mjs";
-import { courseTracks, enterTrack, resolveTrack, runWithTrack, selectTrack, selectedTrack, trackSteps } from "../core/tracks.mjs";
+import { courseTracks, defaultTrack, enterTrack, resolveTrack, runWithTrack, selectTrack, selectedTrack, trackSteps } from "../core/tracks.mjs";
 import { allProgress } from "../web/course.mjs";
 import { doctorAllTracks } from "../web/setup.mjs";
 import { validateTrackCourse, acceptanceRun } from "../web/track-validate.mjs";
@@ -143,7 +143,12 @@ async function main() {
   // Every other command runs in one track: --track, otherwise the selected one.
   const requested = flagValue("--track");
   if (tracked || requested !== undefined) {
-    const track = resolveTrack(content, requested);
+    let track = resolveTrack(content, requested);
+    // setup and doctor never dead-end: with nothing selected they run in the course default and say so.
+    if (tracked && !track && (command === "setup" || command === "doctor") && (track = defaultTrack(content)))
+      console.error(
+        "No track selected: " + command + " uses the course default, " + track + ". Choose a track with: workshop track <id> (" + courseTracks(content).map((t) => t.id).join(", ") + ")",
+      );
     if (tracked && !track && command !== "start")
       throw new Error("Choose a track first: workshop track <id> (" + courseTracks(content).map((t) => t.id).join(", ") + "), or pass --track <id>");
     enterTrack(track);

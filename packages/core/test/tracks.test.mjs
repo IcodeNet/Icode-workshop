@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isTrackId, validateTracks } from "../tracks.mjs";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { defaultTrack, isTrackId, setTrackAccessPolicy, validateTracks } from "../tracks.mjs";
 
 const track = (extra = {}) => ({ id: "node", title: "Node.js", runtime: "node", ...extra });
 
@@ -46,4 +49,37 @@ test("invalid declarations are refused with the reason", () => {
   for (const testScript of ["test.node", "npm test", "--x", "", "x".repeat(81), 1])
     assert.throws(() => validateTracks([track({ testScript })]), /Invalid testScript/, JSON.stringify(testScript));
   assert.throws(() => validateTracks([track({ command: "sh -c x" })]), /Unknown key 'command'/);
+});
+
+const courseWith = (tracks) => {
+  const root = mkdtempSync(join(tmpdir(), "icode-default-track-"));
+  writeFileSync(join(root, "course.json"), JSON.stringify({ schemaVersion: 1, title: "C", tracks, modules: [] }));
+  return root;
+};
+const three = [track({ id: "alpha" }), track({ id: "beta" }), track({ id: "gamma" })];
+
+test("the default track is the first declared track when every track is allowed", () => {
+  assert.equal(defaultTrack(courseWith(three)), "alpha");
+  assert.equal(defaultTrack(mkdtempSync(join(tmpdir(), "icode-no-course-"))), null, "a course without tracks has no default");
+});
+test("a track the access policy locks is never the default: the next allowed one is", (t) => {
+  t.after(() => setTrackAccessPolicy());
+  const root = courseWith(three);
+  setTrackAccessPolicy(({ track }) => (track.id === "alpha" ? "Alpha needs a licence" : true));
+  assert.equal(defaultTrack(root), "beta");
+  setTrackAccessPolicy(({ track }) => track.id === "gamma" || "locked");
+  assert.equal(defaultTrack(root), "gamma");
+});
+test("with every track locked there is no default", (t) => {
+  t.after(() => setTrackAccessPolicy());
+  setTrackAccessPolicy(() => "locked");
+  assert.equal(defaultTrack(courseWith(three)), null);
+});
+test("an entitlement-gated track is never the default, even when the policy allows it", (t) => {
+  t.after(() => setTrackAccessPolicy());
+  const gatedFirst = courseWith([track({ id: "pro", entitlement: "pro.plan" }), track({ id: "free" })]);
+  assert.equal(defaultTrack(gatedFirst), "free", "no policy decides: the first track without an entitlement");
+  setTrackAccessPolicy(() => true);
+  assert.equal(defaultTrack(gatedFirst), "free", "a policy that allows the gated track does not make it the default");
+  assert.equal(defaultTrack(courseWith([track({ id: "pro", entitlement: "pro.plan" })])), null, "only gated tracks: no default");
 });
