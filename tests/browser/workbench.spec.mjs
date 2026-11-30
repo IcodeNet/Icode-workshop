@@ -214,6 +214,16 @@ test("a step without tests shows its task, offers no Run tests and no Tests chip
   await openStep(page, /1\.1 Approved/);
   await expect(page.getByRole("button", { name: "Run tests", exact: true })).toHaveCount(1);
   await expect(header.locator(".step-tests")).toHaveCount(1);
+  // A failing run there, then the recap with Test results still open: nothing of that run stays.
+  await strip(page).getByRole("button", { name: "Run tests", exact: true }).click();
+  await expect(strip(page)).toContainText("✗ Tests fail", { timeout: 30000 });
+  await expect(page.locator("#pane-output")).toContainText(/failing/);
+  await page.getByRole("button", { name: /Recap: what we learned/ }).first().click();
+  await expect(header.locator("h1")).toHaveText("Recap: what we learned");
+  await expect(page.getByRole("tablist", { name: "Output panels" }).getByRole("tab", { name: "Test results" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("pre.notice")).toHaveText("This step has no tests. Read the lesson, then go on.");
+  await expect(page.locator("#pane-output")).not.toContainText(/failing|FAILED|PASSED|passing/);
+  await expect(page.locator("#pane-output .execution-summary")).toHaveCount(0);
 });
 
 test("reset, previous-step and replace actions ask first, name unsaved edits and keep a backup", async ({ page }) => {

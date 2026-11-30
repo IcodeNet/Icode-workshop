@@ -1018,7 +1018,10 @@ function App({ trackInfo = null }) {
       setDraft(data.code);
       setDirty(false);
       setTab(diff ? "diff" : "playground");
+      // The previous step's run, verdict and summary belong to that step.
       setRun(null);
+      setVerdict(null);
+      setTestSummary(null);
       setMenuOpen(false);
       if (diff) setDiffInitial({ ...diff, key: Date.now() });
       setWorkspaceKey((k) => k + 1);
@@ -1668,7 +1671,7 @@ function App({ trackInfo = null }) {
           index={tourIndex}
           onIndex={setTourIndex}
           onClose={endTour}
-          stops={tourStops(Boolean(trackInfo))}
+          stops={tourStops(Boolean(trackInfo), { tests: testable })}
           focusKeys={bindings["tour.focus"]?.[0] ? formatBinding(bindings["tour.focus"][0], isMac()).join(" ") : ""}
           onShow={(stop) => {
             if (stop.view && tab !== stop.view) setTab(stop.view);

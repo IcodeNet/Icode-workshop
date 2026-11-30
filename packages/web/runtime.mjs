@@ -12,7 +12,7 @@ import { validateMedia } from "./course.mjs";
 import { validatePreview } from "./previews.mjs";
 import { validateTools } from "./tools.mjs";
 import { validateApp, validateCloudEditor } from "./content-config.mjs";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { createAdapterRegistry, loadAdapters } from "../adapter-api/index.mjs";
 import { nodeAdapter } from "../adapter-api/node-adapter.mjs";
@@ -55,24 +55,53 @@ const TEST_FILES = {
   node: /(?:^test.*|.*\.test)\.(?:mjs|js|cjs|ts|tsx|mts)$/,
   python: /^test_.*\.py$|^.*_test\.py$/,
 };
+/** Folders never searched for test files: installed packages and git data. */
+const SKIPPED_DIRS = new Set(["node_modules", ".git"]);
+// dir|runtime -> { stamps: [[folder, mtimeMs]], value }: the answer stays valid
+// while none of the folders it read has changed (adding, removing or renaming
+// a file or folder changes its parent folder's mtime).
+const testFileCache = new Map();
+async function stillCurrent(stamps) {
+  for (const [folder, mtimeMs] of stamps) {
+    try {
+      if ((await stat(folder)).mtimeMs !== mtimeMs) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
 /**
  * Whether `dir` holds a test file for `runtime`. Runtimes whose tests the
  * engine does not find by name (dotnet, rust, …) always count as tested.
+ * The search skips node_modules and .git, stops at the first test file, and
+ * its answer is reused until a folder it read changes.
  */
 export async function holdsTests(dir, runtime) {
   const pattern = TEST_FILES[runtime];
   if (!pattern) return true;
-  let entries;
-  try {
-    entries = await readdir(dir, { recursive: true });
-  } catch (error) {
-    if (error.code === "ENOENT") return false;
-    throw error;
-  }
-  return entries.some((path) => {
-    const parts = path.split(/[\\/]/);
-    return !parts.includes("node_modules") && pattern.test(parts.at(-1));
-  });
+  const key = dir + "|" + runtime;
+  const cached = testFileCache.get(key);
+  if (cached && (await stillCurrent(cached.stamps))) return cached.value;
+  const stamps = [];
+  const search = async (folder) => {
+    let entries;
+    try {
+      stamps.push([folder, (await stat(folder)).mtimeMs]);
+      entries = await readdir(folder, { withFileTypes: true });
+    } catch (error) {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") return false;
+      throw error;
+    }
+    if (entries.some((entry) => entry.isFile() && pattern.test(entry.name))) return true;
+    for (const entry of entries)
+      if (entry.isDirectory() && !SKIPPED_DIRS.has(entry.name) && (await search(join(folder, entry.name)))) return true;
+    return false;
+  };
+  const value = await search(dir);
+  // A missing folder is looked up again next time: it may appear.
+  if (stamps.length) testFileCache.set(key, { stamps, value });
+  return value;
 }
 export async function labConfig(root, id) {
   validateId(id);

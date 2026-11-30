@@ -151,6 +151,26 @@ test("the tour replays from the palette and from the keyboard shortcuts dialog",
   await expect(tour(page).locator("#tour-title")).toBeFocused();
 });
 
+test("on a step without tests the tour leaves out the Run tests stop", async ({ page }) => {
+  await fresh(page, { tourDone: true });
+  await openStep(page, /Recap: what we learned/);
+  await page.keyboard.press("Control+Shift+P");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.getByRole("combobox").fill(">start the tour");
+  await expect(palette.getByRole("option").first()).toContainText("Start the tour");
+  await page.keyboard.press("Enter");
+  await expect(tour(page)).toContainText("1 of 6");
+  const titles = [];
+  for (let i = 0; i < 6; i++) {
+    await expect(tour(page)).toContainText(i + 1 + " of 6");
+    titles.push(await tour(page).getByRole("heading", { level: 2 }).textContent());
+    await tour(page).locator("#tour-title").focus();
+    await page.keyboard.press("Enter");
+  }
+  expect(titles).not.toContain("Run the tests");
+  await page.keyboard.press("Escape");
+});
+
 test("with reduced motion the highlight does not animate", async ({ page }) => {
   await fresh(page, { motion: "reduce" });
   await openStep(page);
