@@ -193,14 +193,14 @@ test("deep links carry the track; unknown and hostile track values fall back to 
 
   // A step the track does not have: a page that says so and offers the way on.
   await page.goto("/?track=node&step=04");
-  const region = page.getByRole("region", { name: "Step 04 is not in the Node.js track" });
+  const region = page.getByRole("region", { name: "Step 2.2 is not in the Node.js track" });
   await expect(region).toContainText("Typed documents");
   await axe(page, ".not-in-track");
   await region.getByRole("button", { name: "Python" }).click();
   await expect(page).toHaveURL(/track=python&step=04/);
   await expect(page.locator(".heading h1")).toHaveText("Typed documents");
   await page.goto("/?track=python&step=03");
-  await page.getByRole("button", { name: "Continue with step 04 →" }).click();
+  await page.getByRole("button", { name: "Continue with step 2.2 Typed documents →" }).click();
   await expect(page.locator(".heading h1")).toHaveText("Typed documents");
 
   // A diff link opens in its track, and the link the UI writes keeps the track.
@@ -392,6 +392,19 @@ test("the track is explained: a tooltip on the top bar, a tour stop, and the set
   const stop = page.getByRole("dialog", { name: "Your track" });
   await expect(stop).toContainText("2 of 8");
   await expect(stop).toContainText("Run tests use this track's language and tools");
+  // The stop highlights the top-bar track button and sits beside it, inside the window.
+  await expect(stop).toHaveAttribute("data-placed", "true");
+  const target = page.locator(".tour-target");
+  await expect(target).toHaveCount(1);
+  await expect(target).toHaveAttribute("data-ui", "track");
+  await expect
+    .poll(async () => {
+      const [t, d, view] = [await target.boundingBox(), await stop.boundingBox(), page.viewportSize()];
+      if (!(d.x >= 0 && d.y >= 0 && d.x + d.width <= view.width && d.y + d.height <= view.height)) return "outside the window";
+      if (!(d.x >= t.x + t.width || d.x + d.width <= t.x || d.y >= t.y + t.height || d.y + d.height <= t.y)) return "covers its target";
+      return "beside";
+    })
+    .toBe("beside");
   await page.keyboard.press("Escape");
   // Preferences: one choice per track, the current one checked, the storage named.
   await trackButton(page).click();

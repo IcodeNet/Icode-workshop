@@ -178,13 +178,14 @@ export function TrackSetting({ info, busy, onSwitch }) {
 }
 
 /** Shown when a link opens a step the track does not provide. */
-export function NotInTrack({ step, info, nearest, onOpen, onSwitch, busy }) {
+export function NotInTrack({ step, info, nearest, onOpen, onSwitch, busy, number = (id) => id, stepTitle = () => undefined }) {
   const title = (id) => info.tracks.find((track) => track.id === id)?.title ?? id;
+  const next = nearest && [number(nearest), stepTitle(nearest)].filter(Boolean).join(" ");
   return (
     <section className="not-in-track" role="region" aria-labelledby="not-in-track-title">
       <span className="pill">Not in this track</span>
       <h1 id="not-in-track-title">
-        Step {step.id} is not in the {title(info.active)} track
+        Step {number(step.id)} is not in the {title(info.active)} track
       </h1>
       <p>{step.title}</p>
       {step.tracks.length > 0 && (
@@ -199,7 +200,7 @@ export function NotInTrack({ step, info, nearest, onOpen, onSwitch, busy }) {
       )}
       {nearest && (
         <button className="primary" disabled={busy} onClick={() => onOpen(nearest)}>
-          Continue with step {nearest} →
+          Continue with step {next} →
         </button>
       )}
     </section>

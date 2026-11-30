@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { moduleLabels, stepNumbers, titleLabel } from "./src/ux/step-numbers.js";
+import { fullOutline, moduleLabels, stepNumbers, titleLabel } from "./src/ux/step-numbers.js";
 
 const numbers = (course) => Object.fromEntries(stepNumbers(course, course.modules.flatMap((m) => m.steps || m.exercises.flatMap((e) => e.steps))));
 
@@ -50,3 +50,18 @@ test("a course with one module, or none, numbers its steps 1, 2, 3", () => {
   assert.deepEqual(Object.fromEntries(stepNumbers({ modules: [{ id: "labs", title: "Labs", steps: ["01", "05", "09"] }] }, ["01", "05", "09"])), { "01": "1", "05": "2", "09": "3" });
   assert.deepEqual(Object.fromEntries(stepNumbers(null, ["03", "10"])), { "03": "1", "10": "2" });
 });
+
+test("with tracks, numbers come from the full outline: a step has one number in every track", () => {
+  const course = {
+    modules: [
+      { id: "basics", title: "Basics", steps: ["01", "02"], allSteps: ["01", "02"] },
+      { id: "more", title: "More", steps: ["04"], allSteps: ["03", "04"] },
+    ],
+  };
+  const labels = Object.fromEntries(stepNumbers(fullOutline(course), ["01", "02", "04"]));
+  assert.deepEqual(labels, { "01": "1.1", "02": "1.2", "03": "2.1", "04": "2.2" });
+  assert.equal(fullOutline(undefined), undefined);
+  const grouped = fullOutline({ modules: [{ id: "m", title: "M", exercises: [{ id: "e", title: "E", steps: ["02"], allSteps: ["01", "02"] }] }] });
+  assert.deepEqual(grouped.modules[0].exercises[0].steps, ["01", "02"]);
+});
+

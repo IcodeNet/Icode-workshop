@@ -49,6 +49,17 @@ export function moduleLabels(modules) {
   });
 }
 
+/**
+ * The outline with every step of the course: in a course with tracks, modules
+ * carry `allSteps` beside the track's `steps`. Numbering the full outline gives
+ * each step the same number in every track, steps that are not in it included.
+ */
+export function fullOutline(course) {
+  if (!course?.modules) return course;
+  const all = (group) => (group.allSteps ? { ...group, steps: group.allSteps } : group);
+  return { ...course, modules: course.modules.map((module) => ({ ...all(module), ...(module.exercises ? { exercises: module.exercises.map(all) } : {}) })) };
+}
+
 /** Map of folder id → the number shown to learners. */
 export function stepNumbers(course, ids = []) {
   const modules = (course?.modules || []).filter((m) => moduleSteps(m).length);
