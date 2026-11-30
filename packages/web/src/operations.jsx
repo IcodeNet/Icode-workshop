@@ -402,6 +402,59 @@ export function SetupBanner() {
   );
 }
 
+/**
+ * Readiness of the active track only: its runtime adapters, its package roots
+ * and, on request, its doctor script. Another track's toolchain is not checked.
+ */
+export function TrackDoctor({ track }) {
+  const [report, setReport] = useState(null);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState("");
+  const load = useCallback(async (run) => {
+    setRunning(run);
+    setError("");
+    try {
+      setReport(await request("/doctor", run ? { method: "POST", body: "{}" } : undefined));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setRunning(false);
+    }
+  }, []);
+  useEffect(() => {
+    load(false);
+  }, [load]);
+  if (!track) return null;
+  const script = report?.checks.find((check) => check.script);
+  return (
+    <details className="track-doctor" open={report ? !report.ok : false}>
+      <summary>
+        Track checks: {track.title} {report ? (report.ok ? "✓ ready" : "✗ needs attention") : "…"}
+      </summary>
+      <ul aria-label={"Checks for the " + track.title + " track"}>
+        {(report?.checks || []).map((check) => (
+          <li key={check.name}>
+            <span aria-hidden="true">{check.status === "not-run" ? "○" : check.ok ? "✓" : "✗"}</span> <strong>{check.name}</strong>
+            {check.status !== "not-run" && <span className="visually-hidden">{check.ok ? " passed" : " failed"}</span>}
+            {check.message ? " — " + check.message : ""}
+            {check.fix && (
+              <>
+                {" "}
+                Run <code>{check.fix}</code>
+              </>
+            )}
+            {check.output && <pre>{check.output}</pre>}
+          </li>
+        ))}
+      </ul>
+      {error && <p role="alert">{error}</p>}
+      <button disabled={running} onClick={() => load(Boolean(script))}>
+        {running ? "Running…" : script ? "Run track checks" : "Check again"}
+      </button>
+    </details>
+  );
+}
+
 export function ProcessesPanel() {
   const [processes, setProcesses] = useState([]);
   const [sidecars, setSidecars] = useState([]);

@@ -2,7 +2,7 @@
 
 A course can offer the same lessons in several languages or stacks, called tracks. Concepts, theory and check questions are shared; each track has its own hands-on code and test runner. A course without a `tracks` key works exactly as before.
 
-The engine serves a course with tracks through the API, the CLI and the MCP server: selection, per-track state, and every step operation in the active track. The workbench in the browser does not show a track chooser.
+The engine serves a course with tracks through the workbench, the API, the CLI and the MCP server: selection, per-track state, and every step operation in the active track.
 
 ## Data model
 
@@ -114,6 +114,18 @@ The selected track is stored in `.workshop/track.json` (`{"selected": "<id>"}`),
 
 A step the active track does not provide is never served from another track: `GET /api/exercise` answers `STEP_NOT_IN_TRACK` with the tracks that have it, and the outline (`GET /api/exercises`) lists such steps in `notInTrack`.
 
+## In the workbench
+
+- **First open.** When a course has tracks and none is selected, the workbench shows the track chooser before anything else: one card per track with its title, language, description and number of steps. Nothing is created until the learner chooses. The keyboard works throughout: the heading has focus, Tab reaches the first card, Enter chooses it.
+- **Which track.** The top bar names the tab's track. Its tooltip says what the track decides: the lessons and check questions are the same in every track; your code, its tests and **Run tests** use the track's language and tools; each track keeps its own code and progress. In a course with tracks the guided tour has a stop for it, right after the lesson ("Your track").
+- **Changing it.** Preferences has a **Course track** setting, one choice per track; the top-bar button opens it, and the command palette has one "Switch to track" command per track. Unsaved editor text is confirmed first. The workbench then loads the same step in the other track (when that track does not have it, a short page offers the nearest step), with that track's playgrounds, saved versions and progress exactly as they were left. The choice is stored for the course in `.workshop/track.json`.
+- **Deep links.** `?track=<id>` opens the course in that track and combines with the other link parameters (`?track=python&step=03`). Opening a link makes its track the selected track, through the same authenticated request as the setting. An unknown or malformed value shows the chooser with a notice; it is never used as a path.
+- **Several tabs.** Each tab sends its own track with every request (`x-icode-track`), so two tabs on two tracks keep working independently.
+- **Steps that are not in the track.** The sidebar and the course outline list every step of the course. A step the track does not provide is shown in its place as **Not in this track**, with the tracks that have it; it is not a button, and Next, Previous, "Next incomplete step", the palette and the progress count skip it. A deep link to it shows a short page that offers the tracks that provide it and the nearest step in the track.
+- **Track checks.** The sidebar's "Track checks" panel runs the track's `doctor` script.
+
+All of it uses the design tokens (`src/tokens.css`), like the rest of the workbench.
+
 ## Runtimes: doctor, install check and setup per track
 
 `workshop doctor` and `GET /api/doctor` check the active track only:
@@ -121,7 +133,7 @@ A step the active track does not provide is never served from another track: `GE
 - Node.js, npm and the course root dependencies, as for any course;
 - the track's `runtime` adapter and the adapters of the runtimes its steps use (`detect()`), so a TypeScript learner is never told to install .NET;
 - package roots that belong to the track: folders under another track (`exercises/NN/tracks/<other>/`, `tracks/<other>/`) are skipped;
-- the track's `doctor` script, when the caller asks for it (`workshop doctor`, `POST /api/doctor`). It runs as a process tree with a 120 s limit; its last 20,000 characters of output are reported. `GET /api/doctor` never runs a script.
+- the track's `doctor` script, when the caller asks for it (`workshop doctor`, `POST /api/doctor`, the **Run track checks** button). It runs as a process tree with a 120 s limit; its last 20,000 characters of output are reported. `GET /api/doctor` never runs a script.
 
 `workshop doctor --all-tracks` checks every track and is meant for authors and CI. `workshop setup` installs the course dependencies and then runs the active track's `setup` script.
 
@@ -240,3 +252,10 @@ Progress is already shaped for per-track sync: `GET /api/progress?all=1` returns
 - tracks with no steps, and steps no track provides.
 
 `workshop validate --track <id>` limits the per-step checks to one track. `workshop validate --run` is the acceptance run: in disposable copies, each step's starter tests must fail and its solution tests must pass, in every track (or the one named). `workshop validate --json` prints `{ valid, errors?, tracks, ... }` with each track's steps (`shared`, `track` or `own`), excluded steps and gaps. Tracks need the native layout (`exercises/NN`).
+
+## Example and tests
+
+- `examples/tracks-course/`: a Node.js track and a Python track. Step 01 is shared, step 02 has hands-on per track, step 03 is in the Node.js track only, and step 04 is a Python-own step.
+- Unit: `packages/core/test/tracks.test.mjs`, `packages/web/tracks.test.mjs`, `packages/web/tracks.runtime.test.mjs`; HTTP: `packages/web/tracks.integration.test.mjs`; CLI and MCP: `packages/web/tracks.cli.test.mjs`, `packages/mcp/tracks.test.mjs`.
+- Browser: `tests/browser-tracks/tracks.spec.mjs` with `playwright.tracks.config.mjs`; `pnpm test:browser` runs it after the main suite.
+

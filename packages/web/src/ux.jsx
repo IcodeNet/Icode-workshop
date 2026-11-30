@@ -7,6 +7,7 @@ import { DEFAULT_UI, DENSITIES, EDITOR_FONTS, MOTION, THEMES, UI_SCALES, safePre
 import { COMMANDS, checkBinding, createMatcher, eventToBinding, normalizeBinding, resolveBindings } from "./ux/shortcuts.js";
 import { Keys } from "./palette.jsx";
 import { Button, Card, PageHeader, Select } from "./controls.jsx";
+import { TrackSetting } from "./tracks.jsx";
 
 const STORAGE_KEY = "icode:preferences";
 async function request(path, options) {
@@ -533,7 +534,7 @@ function ShortcutRow({ command, overrides, bindings, onChange }) {
     </tr>
   );
 }
-export function PreferencesPage({ prefs, resolvedTheme, onClose }) {
+export function PreferencesPage({ prefs, resolvedTheme, onClose, track = null }) {
   const { ui, update, status, error, savePlaygrounds, setSavePlaygrounds } = prefs;
   const overrides = ui.shortcuts || {};
   const bindings = useMemo(() => resolveBindings(overrides), [overrides]);
@@ -558,6 +559,7 @@ export function PreferencesPage({ prefs, resolvedTheme, onClose }) {
         {STATUS_TEXT[status]}
         {error && ": " + error}. Stored in this course’s <code>.workshop/preferences.json</code> and in this browser.
       </p>
+      {track && <TrackSetting {...track} />}
       <fieldset>
         <legend>Theme</legend>
         {THEMES.map((t) => (

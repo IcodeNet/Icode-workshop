@@ -66,6 +66,12 @@
   --page-header-gap: var(--space-5);
   --pane-pad: var(--space-4);
   --outline-width: 640px; /* course home: outline heading and step list column */
+
+  /* Course tracks. */
+  --track-chooser-width: 860px; /* first-run track chooser column */
+  --track-card-min: 240px; /* narrowest track card before the cards wrap */
+  --track-button-max: 220px; /* top-bar track button; longer titles end in an ellipsis */
+  --track-doctor-output-h: 160px; /* track checks output before it scrolls */
 }
 
 .app.density-compact {

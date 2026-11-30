@@ -70,8 +70,8 @@ test("a request runs in the track it names; without one, a track must be selecte
   const tracks = await api.call("/tracks");
   assert.deepEqual(tracks.body, {
     tracks: [
-      { id: "alpha", title: "Alpha", description: "The first track.", runtime: "node", steps: 3 },
-      { id: "beta", title: "Beta", description: "", runtime: "node", steps: 3, entitlement: "pro" },
+      { id: "alpha", title: "Alpha", description: "The first track.", language: "JavaScript", runtime: "node", steps: 3 },
+      { id: "beta", title: "Beta", description: "", language: "JavaScript", runtime: "node", steps: 3, entitlement: "pro" },
     ],
     selected: null,
     active: null,
