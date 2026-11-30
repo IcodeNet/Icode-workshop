@@ -18,15 +18,37 @@ async function putPreferences(page, ui) {
     throw new Error("could not store preferences");
   }, ui);
 }
+/** Resolves once the workbench has asked for the update status (the banner loads 1.5 s after the workbench). */
+const updateChecked = (page) => page.waitForResponse((r) => new URL(r.url()).pathname === "/api/update", { timeout: 15000 }).catch(() => null);
 async function start(page, ui = {}) {
   await page.goto("/");
   await page.evaluate(() => localStorage.removeItem("icode:preferences"));
   await putPreferences(page, { theme: "dark", density: "comfortable", motion: "reduce", layout: {}, ...ui });
+  let checked = updateChecked(page);
   await page.reload();
   // The first visit to a fresh dev server can reload once while it optimises dependencies.
   const step = page.getByRole("button", { name: /6\.1 Pane layout/ }).first();
-  if (!(await step.isVisible({ timeout: 10000 }).catch(() => false))) await page.reload();
+  if (!(await step.isVisible({ timeout: 10000 }).catch(() => false))) {
+    checked = updateChecked(page);
+    await page.reload();
+  }
   await expect(step).toBeVisible({ timeout: 20000 });
+  // The update banner arrives late and pushes everything below the header down; once another test has
+  // made the fixture's course fall behind its upstream, it appears in every later test. Hover and pressed
+  // states are read on a still page, so wait for the banner's first answer and for the header to settle.
+  await checked;
+  await expectHeaderSettled(page);
+}
+async function expectHeaderSettled(page) {
+  let last = -1;
+  await expect
+    .poll(async () => {
+      const height = await page.locator(".app-header").evaluate((n) => Math.round(n.getBoundingClientRect().height));
+      const still = height === last;
+      last = height;
+      return still;
+    }, { message: "the header stops changing height", intervals: [100] })
+    .toBe(true);
 }
 async function openStep(page, label) {
   await page.getByRole("button", { name: label }).first().click();
@@ -196,8 +218,18 @@ test("page header: the same gap to the content below on every page, actions insi
   const check = async (label) => {
     const header = page.locator(".page-header:visible").last();
     await expect(header, label).toBeVisible();
-    await expect.poll(() => headerGeometry(header).then((g) => g && g.gap), { message: label + ": content below the header" }).not.toBeNull();
-    const g = await headerGeometry(header);
+    // A page renders its header before the content below it, and re-renders as that content loads:
+    // measure once the content is there and two readings agree, and use that reading.
+    let g = null, last = "";
+    await expect
+      .poll(async () => {
+        g = await headerGeometry(header).catch(() => null);
+        const now = JSON.stringify(g);
+        const still = g !== null && now === last;
+        last = now;
+        return still;
+      }, { message: label + ": content below the header, settled", intervals: [100] })
+      .toBe(true);
     expect(g.token, label).toBe(24);
     expect(g.gap, label + ": gap to the content").toBe(24);
     expect(g.actionsInside, label + ": actions stay inside the header").toBe(true);

@@ -70,9 +70,14 @@ test("rich diff: deep links, lesson links, keyboard shortcuts, whitespace and sy
   await expect(file.locator("mark.word-change").first()).toBeVisible();
   await page.keyboard.press("?");
   await expect(page.getByLabel("Diff keyboard shortcuts")).toContainText("next / previous change");
+  // "w" reloads the diff without whitespace changes. Moving between files ("j") while that reload is in
+  // flight acts on the list being replaced, so wait for the reloaded diff first.
+  const reloaded = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/diff" && new URL(r.url()).searchParams.get("ws") === "ignore");
   await page.keyboard.press("w");
   await expect(page.getByLabel("Ignore whitespace changes")).toBeChecked();
   await expect(page).toHaveURL(/diff=01\.problem\.\.01\.solution.*ws=ignore/);
+  await reloaded;
+  await expect(page.getByRole("region", { name: "Diff of index.mjs" })).toBeVisible();
   await page.keyboard.press("j");
   await expect(page.locator(".diff-file.focused")).toHaveCount(1);
   await page.keyboard.press("n");
@@ -91,6 +96,9 @@ test("rich diff: deep links, lesson links, keyboard shortcuts, whitespace and sy
   // Lesson diff link (DiffLink).
   await page.goto("/");
   await openLesson(page, /1\.1 Approved/);
+  // The sync below needs your code to differ from the solution: start from the starter, whatever an earlier
+  // test (or an earlier run of this one) left in the playground.
+  await resetPlayground(page);
   await page.getByRole("article").getByRole("link", { name: "the step diff" }).click();
   await expect(page.getByLabel("Compare left version")).toHaveValue("problem");
   await expect(page.getByLabel("Compare right version")).toHaveValue("solution");

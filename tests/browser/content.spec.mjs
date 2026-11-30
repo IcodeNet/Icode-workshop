@@ -49,6 +49,9 @@ test("lessons render Shiki code, callouts, a TOC, copy buttons and Mermaid in an
 
 test("simple app in the in-workshop browser, LinkToApp, address bar and in-browser tests without login", async ({ page }) => {
   const problems = guard(page);
+  // The test fixes the playground's counter below: start from the starter, whatever an earlier run left.
+  const reset = await page.request.post("http://127.0.0.1:4317/api/reset", { data: { id: "04" } });
+  expect(reset.ok()).toBe(true);
   await page.goto("/");
   await openStep(page, /2\.2 A counter/);
   await page.getByRole("link", { name: "Open the app" }).click();
