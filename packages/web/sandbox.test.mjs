@@ -6,9 +6,9 @@ import assert from "node:assert/strict";
 import { request } from "node:http";
 import { once } from "node:events";
 import { createServer } from "node:net";
-import { mkdir, symlink, writeFile, rm } from "node:fs/promises";
+import { mkdir, symlink, writeFile, rm, utimes } from "node:fs/promises";
 import { join, dirname, basename } from "node:path";
-import { createSandboxServer, urlSegments, mermaidFile } from "./sandbox.mjs";
+import { bundle, createSandboxServer, urlSegments, mermaidFile } from "./sandbox.mjs";
 import { readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { nativeCourse } from "./test-support/workspace-course.mjs";
@@ -263,3 +263,24 @@ test("asset paths are decoded once: a double-encoded traversal cannot reach an i
     assert.doesNotMatch(r.body, /outside/);
   }
 });
+
+test("a bundle whose input changed while it was built is not cached: the next request rebuilds", async () => {
+  const root = await nativeCourse();
+  const file = join(root, "exercises", "01", "problem", "entry.mjs");
+  await writeFile(file, "console.log('first');\n");
+  // A write that lands while esbuild runs leaves an mtime at or after the build's start.
+  const later = new Date(Date.now() + 60_000);
+  await utimes(file, later, later);
+  assert.match(await bundle(root, { entry: file, resolveDir: dirname(file) }), /first/);
+  await writeFile(file, "console.log('second');\n");
+  await utimes(file, later, later);
+  assert.match(await bundle(root, { entry: file, resolveDir: dirname(file) }), /second/, "served the code built from the old text");
+  // An input older than the build is cached as before.
+  const earlier = new Date(Date.now() - 60_000);
+  await utimes(file, earlier, earlier);
+  const cached = await bundle(root, { entry: file, resolveDir: dirname(file) });
+  await writeFile(file, "console.log('third');\n");
+  await utimes(file, earlier, earlier);
+  assert.equal(await bundle(root, { entry: file, resolveDir: dirname(file) }), cached, "an unchanged mtime keeps the cached bundle");
+});
+

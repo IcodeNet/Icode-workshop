@@ -187,6 +187,8 @@ test("keyboard only: arrow keys choose, Enter and Space check, reveal and mark",
   await expect(free.getByRole("button", { name: /Reveal/ })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(free.locator(".cq-answer")).toBeVisible();
+  // Focus moves to the model answer in an effect after the answer is painted; Tab goes on from there.
+  await expect(free.locator(".cq-feedback")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(free.getByRole("button", { name: "Got it" })).toBeFocused();
   await page.keyboard.press("Tab");

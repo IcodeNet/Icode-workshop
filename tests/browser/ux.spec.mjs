@@ -364,12 +364,16 @@ test("hostile preferences in localStorage or sent to the API are never applied",
     ),
   );
   await page.reload();
-  const app = page.locator(".app");
-  await expect(app).toHaveClass(/theme-dark/);
-  const style = await app.getAttribute("style");
-  expect(style).not.toMatch(/display|script|9999|1e9/);
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  // Until the course loads, a themed placeholder frame (.app.track-gate) stands in for the workbench, without
+  // inline styles; read the workbench's own frame once it is there and its theme has settled.
   await expect(page.getByRole("button", { name: /1\.1 Approved/ })).toBeVisible();
+  const app = page.locator(".app:not(.track-gate)");
+  await expect(app).toHaveCount(1);
+  await expect(app).toHaveClass(/theme-dark/);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  // No inline style at all is as safe as a style without the hostile values.
+  const style = (await app.getAttribute("style")) ?? "";
+  expect(style).not.toMatch(/display|script|9999|1e9/);
   const statuses = await page.evaluate(async () => {
     const { token } = await (await fetch("/api/session")).json();
     const out = [];

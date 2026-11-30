@@ -162,6 +162,11 @@ export async function bundle(root, { entry, stdin, resolveDir, cacheKey }) {
   const cached = await fresh(key);
   if (cached !== null) return cached;
   const { build } = await esbuild();
+  // Inputs are stat'ed after the build. A file written while it runs (a save
+  // that truncates and then writes, a live reload racing the save) would be
+  // recorded with its new time beside the code built from the old text, and
+  // served stale until it changes again; such a build is not cached.
+  const started = Date.now();
   const options = {
     bundle: true,
     write: false,
@@ -198,7 +203,8 @@ export async function bundle(root, { entry, stdin, resolveDir, cacheKey }) {
       inputs.push([abs, (await stat(abs)).mtimeMs]);
     } catch {}
   }
-  bundles.set(key, { inputs, code });
+  if (inputs.every(([, mtime]) => mtime < started)) bundles.set(key, { inputs, code });
+  else bundles.delete(key);
   if (bundles.size > 100) bundles.delete(bundles.keys().next().value);
   return code;
 }
