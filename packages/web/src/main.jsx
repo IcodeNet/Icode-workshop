@@ -57,7 +57,7 @@ import {
   useWarnings,
 } from "./ux.jsx";
 import { StepHeader, StepList, StepListActions, StepSummary, stepStore } from "./steps.jsx";
-import { stepNumber, stepNumbers } from "./ux/step-numbers.js";
+import { stepNumber, fullOutline, stepNumbers } from "./ux/step-numbers.js";
 import { UiNotice, useUiReveal } from "./ui-reveal.jsx";
 import { Badge, Button, ExternalLink, Icon, PageHeader, Prose, Select, Tab, TabList, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
 import { taskLine } from "./ux/task.js";
@@ -275,7 +275,7 @@ function App({ trackInfo = null }) {
   const theme = useTheme(prefs.ui);
   const bindings = useMemo(() => resolveBindings(prefs.ui.shortcuts), [prefs.ui.shortcuts]);
   // Learner-facing step numbers (0.1, 1.2 …); folder ids stay internal.
-  const stepLabels = useMemo(() => stepNumbers(course, ids), [course, ids]);
+  const stepLabels = useMemo(() => stepNumbers(fullOutline(course), ids), [course, ids]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // Pane shell: sizes, collapsed and maximised panes (panes.jsx).
@@ -2484,6 +2484,8 @@ function App({ trackInfo = null }) {
               step={missingStep}
               info={trackInfo}
               busy={busy}
+              number={(id) => stepNumber(stepLabels, id)}
+              stepTitle={(id) => catalog.find((item) => item.id === id)?.title}
               nearest={ids.find((id) => id > missingStep.id) ?? ids.at(-1)}
               onOpen={(id) => choose(id)}
               onSwitch={(id, step) => changeTrack(id, step)}
