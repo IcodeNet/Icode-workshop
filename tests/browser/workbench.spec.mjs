@@ -25,8 +25,10 @@ async function putPreferences(page, ui) {
     throw new Error("could not store preferences");
   }, ui);
 }
+// Preferences are stored on the shared fixture course: put back the theme and the pane layout (a test may
+// collapse panes), so later specs start from the default workbench.
 test.afterEach(async ({ page }) => {
-  if (page.url().startsWith("http://127.0.0.1:5173")) await putPreferences(page, { theme: "dark" }).catch(() => {});
+  if (page.url().startsWith("http://127.0.0.1:5173")) await putPreferences(page, { theme: "dark", layout: {} }).catch(() => {});
 });
 const workbench = (page) => page.locator("#pane-workbench");
 const strip = (page) => page.getByRole("region", { name: "What to do" });
