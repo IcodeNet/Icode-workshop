@@ -293,8 +293,8 @@ export function isAppsLayout(root) {
     return false;
   }
 }
-function appPairs(dir, label) {
-  const children = directories(dir).sort((a, b) => a.localeCompare(b));
+function appPairs(dir, label, list = directories) {
+  const children = list(dir).sort((a, b) => a.localeCompare(b));
   return children
     .filter((name) => APPS_PROBLEM.test(name))
     .map((name) => {
@@ -305,8 +305,33 @@ function appPairs(dir, label) {
     });
 }
 /** Every step of an apps-layout course with tracks: ids, where each track finds its apps, and stray track folders. */
+// appsIndex is cached per course: an entry is reused while course.json and
+// every folder the scan read keep their modification times (adding, removing
+// or renaming an app or a module changes its parent folder's time).
+const appsCache = new Map();
+const mtimeOf = (path) => {
+  try {
+    const info = statSync(path);
+    return info.mtimeMs + ":" + info.ino;
+  } catch {
+    return "missing";
+  }
+};
 export function appsIndex(root) {
   root = resolve(root);
+  const manifest = courseManifest(root);
+  const cached = appsCache.get(root);
+  if (cached && cached.manifest === manifest && cached.folders.every(([path, stamp]) => mtimeOf(path) === stamp)) return cached.index;
+  const visited = [];
+  const index = scanApps(root, (path) => {
+    visited.push(path);
+    return directories(path);
+  });
+  appsCache.set(root, { manifest, folders: visited.map((path) => [path, mtimeOf(path)]), index });
+  if (appsCache.size > 50) appsCache.delete(appsCache.keys().next().value);
+  return index;
+}
+function scanApps(root, directories) {
   const declared = new Set(courseTracks(root).map((track) => track.id));
   const entries = new Map();
   const stray = [];
@@ -318,13 +343,13 @@ export function appsIndex(root) {
   const place = (pair, base, handsOn) => ({ base, handsOn, problem: pair.problem, solution: pair.solution, title: pair.title });
   for (const module of directories(join(root, "exercises")).filter((name) => APPS_MODULE.test(name))) {
     const dir = join(root, "exercises", module);
-    for (const pair of appPairs(dir, module)) Object.assign(entry(module, pair), { shared: place(pair, dir, dir), sharedModule: true });
+    for (const pair of appPairs(dir, module, directories)) Object.assign(entry(module, pair), { shared: place(pair, dir, dir), sharedModule: true });
     for (const track of directories(join(dir, "tracks"))) {
       if (!declared.has(track)) {
         stray.push("exercises/" + module + "/tracks/" + track);
         continue;
       }
-      for (const pair of appPairs(join(dir, "tracks", track), module + "/tracks/" + track)) {
+      for (const pair of appPairs(join(dir, "tracks", track), module + "/tracks/" + track, directories)) {
         const found = entry(module, pair);
         found.perTrack[track] = place(pair, dir, join(dir, "tracks", track));
         found.sharedModule = true;
@@ -335,7 +360,7 @@ export function appsIndex(root) {
     if (!declared.has(track)) continue; // reported by trackMatrix
     for (const module of directories(join(root, "tracks", track, "exercises")).filter((name) => APPS_MODULE.test(name))) {
       const dir = join(root, "tracks", track, "exercises", module);
-      for (const pair of appPairs(dir, "tracks/" + track + "/exercises/" + module)) entry(module, pair).own[track] = place(pair, dir, dir);
+      for (const pair of appPairs(dir, "tracks/" + track + "/exercises/" + module, directories)) entry(module, pair).own[track] = place(pair, dir, dir);
     }
   }
   const ordered = [...entries.values()].sort((a, b) => a.sort[0].localeCompare(b.sort[0]) || a.sort[1].localeCompare(b.sort[1]));

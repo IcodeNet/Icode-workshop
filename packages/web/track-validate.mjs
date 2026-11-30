@@ -74,6 +74,13 @@ async function stepParity(step, track, errors, where) {
       return;
     }
     if (entry && !files[variant].includes(entry)) errors.push(where + "missing entry " + entry + " in " + variant);
+    if (step.apps && track.testScript) {
+      let pkg = {};
+      try {
+        pkg = JSON.parse(await readFile(join(step[variant], "package.json"), "utf8"));
+      } catch {}
+      if (!Object.hasOwn(pkg.scripts ?? {}, track.testScript)) errors.push(where + "the " + variant + " app's package.json has no '" + track.testScript + "' script (the track's testScript)");
+    }
     // The editor opens every listed file: the same size and text rules as readProjectFile.
     for (const name of files[variant]) {
       const path = join(step[variant], ...name.split("/"));
@@ -128,7 +135,8 @@ export async function validateTrackCourse(root, { only } = {}) {
     const info = matrix.tracks[track.id];
     const where = "track " + track.id + ": ";
     if (!registry.get(track.runtime)) errors.push(where + "no runtime adapter is registered for '" + track.runtime + "'");
-    for (const field of ["setup", "doctor", "testScript"])
+    // In the apps layout a track's testScript runs in each app, so each app's package.json must have it (below).
+    for (const field of matrix.apps ? ["setup", "doctor"] : ["setup", "doctor", "testScript"])
       if (track[field] && !Object.hasOwn(scripts, track[field])) errors.push(where + field + " uses script '" + track[field] + "' which is not in package.json");
     for (const module of track.modules ?? []) if (!(moduleSteps.size ? moduleSteps : matrix.apps?.modules ?? moduleSteps).has(module)) errors.push(where + "modules names '" + module + "', which is not a module of the course");
     for (const field of ["steps", "exclude"])
