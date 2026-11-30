@@ -1,5 +1,7 @@
 import "./session.js";
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from "react";
+import { trackParameter, withTrack } from "./track-client.js";
+import { NotInTrack, TrackButton, TrackGate, switchTrack } from "./tracks.jsx";
 import { createRoot } from "react-dom/client";
 import "./tokens.css";
 import "./styles.css";
@@ -12,6 +14,7 @@ import {
   IndicatorBanner,
   ProcessesPanel,
   SetupBanner,
+  TrackDoctor,
   tail,
   useActions,
   useIndicators,
@@ -37,7 +40,7 @@ import {
 import { CommandPalette, ShortcutsDialog, isMac } from "./palette.jsx";
 import { HippoLogo } from "./logo.jsx";
 import { SkipLinks, focusInto, usePaneCycle } from "./keyboard.jsx";
-import { Tour } from "./tour.jsx";
+import { Tour, tourStops } from "./tour.jsx";
 import {
   ConnectionBanner,
   ConnectionStatus,
@@ -54,7 +57,7 @@ import {
   useWarnings,
 } from "./ux.jsx";
 import { StepHeader, StepList, StepListActions, StepSummary, stepStore } from "./steps.jsx";
-import { stepNumber, stepNumbers } from "./ux/step-numbers.js";
+import { stepNumber, fullOutline, stepNumbers } from "./ux/step-numbers.js";
 import { UiNotice, useUiReveal } from "./ui-reveal.jsx";
 import { Badge, Button, ExternalLink, Icon, PageHeader, Prose, Select, Tab, TabList, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
 import { taskLine } from "./ux/task.js";
@@ -154,7 +157,10 @@ const tourSeen = () => {
   }
 };
 
-function App() {
+function App({ trackInfo = null }) {
+  const [missingStep, setMissingStep] = useState(null);
+  const trackTitle = (id) => trackInfo?.tracks.find((t) => t.id === id)?.title ?? id;
+  const leaving = useRef(false);
   const [preview, setPreview] = useState(null);
   const [integrations, setIntegrations] = useState([]);
   const [serviceData, setServiceData] = useState(null);
@@ -269,7 +275,7 @@ function App() {
   const theme = useTheme(prefs.ui);
   const bindings = useMemo(() => resolveBindings(prefs.ui.shortcuts), [prefs.ui.shortcuts]);
   // Learner-facing step numbers (0.1, 1.2 …); folder ids stay internal.
-  const stepLabels = useMemo(() => stepNumbers(course, ids), [course, ids]);
+  const stepLabels = useMemo(() => stepNumbers(fullOutline(course), ids), [course, ids]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // Pane shell: sizes, collapsed and maximised panes (panes.jsx).
@@ -394,6 +400,15 @@ function App() {
         setCatalog(exercises);
         // Deep link: ?diff=<a>..<b>&file=&view=&ws=
         const params = new URLSearchParams(initialSearch);
+        // Deep link: ?track=<id>&step=<NN> (the track is resolved by TrackGate).
+        const step = params.get("step");
+        if (step && !params.get("diff")) {
+          if (ids.includes(step)) choose(step);
+          else {
+            const missing = course.notInTrack?.find((item) => item.id === step);
+            if (missing) setMissingStep(missing);
+          }
+        }
         const value = params.get("diff");
         if (value) {
           const sides = resolveDiffLink(value, { selected: ids[0], ids });
@@ -407,11 +422,30 @@ function App() {
   useEffect(() => {
     // Deep links describe the open diff only.
     if (tab !== "diff" && window.location.search.includes("diff="))
-      window.history.replaceState(null, "", window.location.pathname);
+      window.history.replaceState(null, "", window.location.pathname + withTrack(trackInfo && selected ? "?step=" + selected : ""));
   }, [tab]);
   useEffect(() => {
+    // With tracks, the address bar is a link to the open step in this track.
+    if (trackInfo && selected && tab !== "diff")
+      window.history.replaceState(null, "", window.location.pathname + withTrack("?step=" + selected));
+  }, [selected]);
+  async function changeTrack(id, step = exercise && exercise.handsOn !== "own" ? selected : undefined) {
+    if (!trackInfo || id === trackInfo.active) return;
+    if (dirty && !window.confirm("Your changes are not saved. Switch track and discard them?")) return;
+    setBusy(true);
+    setActivity("Switching track");
+    leaving.current = true;
+    try {
+      await switchTrack(id, { step: step || undefined });
+    } catch (e) {
+      leaving.current = false;
+      setResult(e.message);
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
     const warn = (e) => {
-      if (dirty) {
+      if (dirty && !leaving.current) {
         e.preventDefault();
         e.returnValue = "";
       }
@@ -421,7 +455,7 @@ function App() {
   }, [dirty]);
   useEffect(() => {
     if (!selected || typeof EventSource === "undefined") return;
-    const source = new EventSource("/api/events?id=" + encodeURIComponent(selected));
+    const source = new EventSource("/api/events?id=" + encodeURIComponent(selected) + trackParameter());
     setLiveReload("connecting");
     source.addEventListener("ready", () => setLiveReload("ready"));
     source.addEventListener("error", () => setLiveReload("connecting"));
@@ -929,6 +963,7 @@ function App() {
       setQuestion("");
       setTutorError("");
       setSelected(id);
+      setMissingStep(null);
       setExercise(item);
       setPage(null);
       setAppVariant("playground");
@@ -1303,6 +1338,16 @@ function App() {
     }));
     for (const t of THEMES)
       items.push({ key: "theme:" + t, kind: "command", label: "Theme: " + THEME_LABELS[t], keywords: ["theme", "colour", "color", "appearance"], detail: prefs.ui.theme === t ? "current" : "", run: () => prefs.update({ theme: t }) });
+    for (const track of trackInfo?.tracks || [])
+      items.push({
+        key: "track:" + track.id,
+        kind: "command",
+        label: "Switch to track: " + track.title,
+        keywords: ["track", "switch", track.id, track.runtime],
+        detail: track.id === trackInfo.active ? "current" : track.steps + " steps",
+        disabled: track.id === trackInfo.active ? "this is the current track" : wait,
+        run: () => changeTrack(track.id),
+      });
     for (const action of actions.actions)
       items.push({
         key: "action:" + action.id,
@@ -1449,6 +1494,7 @@ function App() {
         </div>
         <div className="top-actions">
           {course?.title && <span className="mode">{course.title}</span>}
+          <TrackButton info={trackInfo} onOpen={() => setPage("preferences")} disabled={busy} />
           <ConnectionStatus state={connection.state} onRetry={connection.retry} />
           <TipButton
             iconOnly
@@ -1537,6 +1583,7 @@ function App() {
           index={tourIndex}
           onIndex={setTourIndex}
           onClose={endTour}
+          stops={tourStops(Boolean(trackInfo))}
           focusKeys={bindings["tour.focus"]?.[0] ? formatBinding(bindings["tour.focus"][0], isMac()).join(" ") : ""}
           onShow={(stop) => {
             if (stop.view && tab !== stop.view) setTab(stop.view);
@@ -1585,8 +1632,9 @@ function App() {
             <button disabled={busy} aria-current={page === "finished" ? "page" : undefined} onClick={() => setPage("finished")}>Finish</button>
             <button disabled={busy} data-ui="preferences" aria-current={page === "preferences" ? "page" : undefined} onClick={() => setPage("preferences")}>Preferences</button>
           </nav>
-          <StepList course={course} ids={ids} catalog={catalog} completed={completed} selected={selected} busy={busy} onChoose={choose} labels={stepLabels} moduleChoices={prefs.ui.modules} onModules={setModules} />
+          <StepList course={course} ids={ids} catalog={catalog} completed={completed} selected={selected} busy={busy} onChoose={choose} labels={stepLabels} moduleChoices={prefs.ui.modules} onModules={setModules} trackTitle={trackTitle} />
           <ReviewList disabled={busy} items={reviewItems} onOpen={openQuestion} labels={stepLabels} />
+          {trackInfo && <TrackDoctor track={trackInfo.tracks.find((t) => t.id === trackInfo.active)} />}
           <div className="sidebar-footer">
             Each step keeps its own copy of your code, saved in your course
             folder.
@@ -1610,12 +1658,13 @@ function App() {
         <main className={!page && exercise ? "content lesson-view" : "content"} data-scroll-pane="content">
           {page === "preferences" && (
             <PanelBoundary name="preferences page">
-              <PreferencesPage prefs={prefs} resolvedTheme={theme.resolved} onClose={exercise ? () => setPage(null) : null} />
+              <PreferencesPage prefs={prefs} resolvedTheme={theme.resolved} onClose={exercise ? () => setPage(null) : null} track={trackInfo && { info: trackInfo, busy, onSwitch: (id) => changeTrack(id) }} />
             </PanelBoundary>
           )}
           {page && page !== "preferences" && (
             <PanelBoundary name="course page" resetKey={page}>
             <CoursePage
+                  trackTitle={trackTitle}
                   moduleChoices={prefs.ui.modules}
                   onModules={setModules}
                   labels={stepLabels}
@@ -2413,6 +2462,7 @@ function App() {
               />
               {ids.length > 0 && (
                 <CoursePage
+                  trackTitle={trackTitle}
                   moduleChoices={prefs.ui.modules}
                   onModules={setModules}
                   labels={stepLabels}
@@ -2429,6 +2479,18 @@ function App() {
             </>
           )}
           <TipLayer />
+          {!page && !exercise && missingStep && trackInfo && (
+            <NotInTrack
+              step={missingStep}
+              info={trackInfo}
+              busy={busy}
+              number={(id) => stepNumber(stepLabels, id)}
+              stepTitle={(id) => catalog.find((item) => item.id === id)?.title}
+              nearest={ids.find((id) => id > missingStep.id) ?? ids.at(-1)}
+              onOpen={(id) => choose(id)}
+              onSwitch={(id, step) => changeTrack(id, step)}
+            />
+          )}
           {!exercise && result && (
             <pre className="notice" role="status">
               {result}
@@ -2439,4 +2501,4 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")).render(<TrackGate>{(trackInfo) => <App trackInfo={trackInfo} />}</TrackGate>);

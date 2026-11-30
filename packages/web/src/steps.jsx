@@ -42,7 +42,7 @@ const subscribe = (listener) => (listeners.add(listener), () => listeners.delete
 const useStepState = () => useSyncExternalStore(subscribe, () => stepState);
 
 /** Groups of a module: `exercises` when the course declares them, else one group. */
-export const moduleGroups = (module) => module.exercises || [{ id: module.id, title: "", steps: module.steps || [] }];
+export const moduleGroups = (module) => module.exercises || [{ id: module.id, title: "", steps: module.steps || [], ...(module.allSteps ? { allSteps: module.allSteps } : {}) }];
 export const moduleSteps = (module) => moduleGroups(module).flatMap((group) => group.steps);
 
 const STATUS = {
@@ -154,7 +154,20 @@ export function StepSummary({ ids, completed }) {
   );
 }
 
-export function StepList({ course, ids, catalog, completed, selected, busy, onChoose, labels, moduleChoices, onModules, idPrefix = "module-steps-", label = "Steps", openStep = null, separator = false, moduleHeadings = true }) {
+/** A step the active track does not provide: listed in its place, never a button, skipped by keyboard navigation. */
+function NotInTrackRow({ id, course, trackTitle, labels }) {
+  const entry = course.notInTrack?.find((item) => item.id === id);
+  const owners = (entry?.tracks || []).map(trackTitle);
+  return (
+    <div className="exercise not-in-track-step" data-step={id}>
+      <span className="number">{stepNumber(labels, id)}</span>
+      <span className="step-title">{entry?.title || "Step " + stepNumber(labels, id)}</span>
+      <small className="not-in-track-note">{"Not in this track" + (owners.length ? " · in " + owners.join(", ") : "")}</small>
+    </div>
+  );
+}
+
+export function StepList({ course, ids, catalog, completed, selected, busy, onChoose, labels, moduleChoices, onModules, idPrefix = "module-steps-", label = "Steps", openStep = null, separator = false, moduleHeadings = true, trackTitle = (id) => id }) {
   // The course home outline sits under its own heading; its module rows are not headings, so the page has one set.
   const ModuleHead = moduleHeadings ? "h3" : "div";
   const GroupHead = moduleHeadings ? "h4" : "p";
@@ -247,7 +260,8 @@ export function StepList({ course, ids, catalog, completed, selected, busy, onCh
                 return (
                   <div key={group.id} className="exercise-group">
                     {label && <GroupHead className="group-head">{label}</GroupHead>}
-                    {group.steps.map((id) => {
+                    {(group.allSteps || group.steps).map((id) => {
+                      if (!group.steps.includes(id)) return <NotInTrackRow key={id} id={id} course={course} trackTitle={trackTitle} labels={labels} />;
                       const status = statuses[id];
                       return (
                         <button

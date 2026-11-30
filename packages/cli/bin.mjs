@@ -37,7 +37,7 @@ const flagValue = (name) => {
 };
 const tracksSummary = () => ({
   selected: selectedTrack(content),
-  tracks: courseTracks(content).map((track) => ({ id: track.id, title: track.title, runtime: track.runtime, steps: trackSteps(content, track).length, ...(track.entitlement ? { entitlement: track.entitlement } : {}) })),
+  tracks: courseTracks(content).map((track) => ({ id: track.id, title: track.title, ...(track.language ? { language: track.language } : {}), runtime: track.runtime, steps: trackSteps(content, track).length, ...(track.entitlement ? { entitlement: track.entitlement } : {}) })),
 });
 /** Everything `validate` checks for one track (or a course without tracks). */
 async function validateOutline() {

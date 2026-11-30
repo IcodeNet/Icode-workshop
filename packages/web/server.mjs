@@ -258,6 +258,7 @@ function tracksInfo(active) {
       id: track.id,
       title: track.title,
       description: track.description,
+      ...(track.language ? { language: track.language } : {}),
       runtime: track.runtime,
       steps: trackSteps(root, track).length,
       ...(track.entitlement ? { entitlement: track.entitlement } : {}),
