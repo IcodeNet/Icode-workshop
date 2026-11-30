@@ -3,7 +3,7 @@
 // course-wide step IDs, the outline, the test script per track and validation.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, realpath } from "node:fs/promises";
+import { mkdtemp, realpath, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -22,7 +22,7 @@ const cli = (root, ...args) => {
   return { code: result.status, out: result.stdout, err: result.stderr };
 };
 const app = (prefix, value, lesson) => ({
-  [prefix + "/package.json"]: { name: "app", private: true, type: "module" },
+  [prefix + "/package.json"]: { name: "app", private: true, type: "module", scripts: { test: "node -e 0", "test:py": "node -e 0" } },
   [prefix + "/src/index.ts"]: `export const value = ${JSON.stringify(value)}\n`,
   [prefix + "/src/index.test.ts"]: `// tests ${value}\n`,
   ...(lesson ? { [prefix + "/README.mdx"]: lesson } : {}),
@@ -113,6 +113,8 @@ test("validation: a sound apps course passes; stray folders, gaps and parity are
   assert.match(gap, /track py: step 03 \(02\.more 01\) has no apps for this track\. Add exercises\/02\.more\/tracks\/py\/01\.problem\.<name> and its solution/);
   assert.match(await errorsOf({ files: { "exercises/01.basics/tracks/py/02.solution.sort/src/extra.test.ts": "" } }), /track py: step 02: problem and solution hold different test files/);
   assert.match(await errorsOf({ files: app("exercises/01.basics/tracks/py/03.problem.lonely", "x") }), /Expected exactly one solution for 01\.basics\/tracks\/py\/03\.problem\.lonely/);
+  // The track's test script runs in each app, so each app must have it.
+  assert.match(await errorsOf({ files: { "exercises/01.basics/tracks/py/02.solution.sort/package.json": { name: "app", private: true } } }), /track py: step 02: the solution app's package\.json has no 'test:py' script/);
   // modules may name module folders when course.json has no modules.
   assert.match(await errorsOf({ course: { tracks: [{ id: "ts", title: "TypeScript", runtime: "node", modules: ["01.basics", "nowhere"] }] } }), /track ts: modules names 'nowhere'/);
 });
@@ -125,3 +127,66 @@ test("workshop validate lists the steps of each track in an apps course", async 
   assert.equal(courseTracks(root).length, 2);
   assert.equal(trackMatrix(root).apps.entries.length, 4);
 });
+
+// Apps with real tests: each app's test reads its own value; the starter's
+// value is "todo", so starters fail and solutions pass. Python's apps run
+// their tests through the track's own script name.
+const runnable = (prefix, value, expected, script = "test") => ({
+  [prefix + "/package.json"]: { name: "app", private: true, type: "module", scripts: { [script]: "node --test" } },
+  [prefix + "/index.mjs"]: `export const value = ${JSON.stringify(value)};\n`,
+  [prefix + "/src/index.ts"]: "// the apps layout's entry file\n",
+  [prefix + "/index.test.mjs"]: `import test from "node:test";\nimport assert from "node:assert/strict";\nimport { value } from "./index.mjs";\ntest("value", () => assert.equal(value, ${JSON.stringify(expected)}));\n`,
+});
+async function runnableAppsTracks() {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "icode-apps-run-")));
+  return writeTree(root, {
+    "workshop.json": { schemaVersion: 1, format: "apps", title: "Runnable apps tracks", testScript: "test", testArgs: [] },
+    "package.json": { name: "runnable", private: true },
+    "course.json": {
+      schemaVersion: 1,
+      title: "Runnable apps tracks",
+      tracks: [
+        { id: "ts", title: "TypeScript", runtime: "node" },
+        { id: "py", title: "Python", runtime: "node", testScript: "test:py" },
+      ],
+    },
+    "exercises/01.basics/README.mdx": "# Basics\n",
+    ...runnable("exercises/01.basics/tracks/ts/01.problem.hello", "todo", "ts"),
+    ...runnable("exercises/01.basics/tracks/ts/01.solution.hello", "ts", "ts"),
+    ...runnable("exercises/01.basics/tracks/py/01.problem.hello", "todo", "py", "test:py"),
+    ...runnable("exercises/01.basics/tracks/py/01.solution.hello", "py", "py", "test:py"),
+  });
+}
+
+test("validate --run in an apps course with tracks: starters fail and solutions pass, per track", async () => {
+  const root = await runnableAppsTracks();
+  const run = cli(root, "validate", "--run");
+  assert.equal(run.code, 0, run.err + run.out);
+  for (const line of ["ok   ts 01: problem failed, solution passed", "ok   py 01: problem failed, solution passed"]) assert.ok(run.out.includes(line), line + "\n" + run.out);
+  // A Python starter that already passes fails the run, in that track only.
+  await writeTree(root, { "exercises/01.basics/tracks/py/01.problem.hello/index.mjs": 'export const value = "py";\n' });
+  const failed = cli(root, "validate", "--run");
+  assert.equal(failed.code, 1);
+  assert.match(failed.out, /FAIL py 01: problem passed, solution passed/);
+  assert.match(failed.out, /ok   ts 01: problem failed, solution passed/);
+  assert.equal(cli(root, "validate", "--run", "--track", "ts").code, 0);
+});
+
+test("appsIndex is cached until a folder it read changes", async () => {
+  const root = await appsTracks();
+  const first = appsIndex(root);
+  assert.equal(appsIndex(root), first, "unchanged folders: the same index");
+  // A new app pair in a module, a renamed module and a course.json edit each invalidate it.
+  await writeTree(root, { ...app("exercises/02.more/02.problem.extra", "todo"), ...app("exercises/02.more/02.solution.extra", "x") });
+  const added = appsIndex(root);
+  assert.notEqual(added, first);
+  assert.ok(added.entries.some((e) => e.module === "02.more" && e.number === "02"));
+  await rename(join(root, "exercises", "02.more"), join(root, "exercises", "05.more"));
+  assert.ok(appsIndex(root).entries.some((e) => e.module === "05.more"));
+  const before = appsIndex(root);
+  await writeTree(root, { "course.json": { schemaVersion: 1, title: "Apps tracks", tracks: [{ id: "ts", title: "TypeScript", runtime: "node" }] } });
+  const after = appsIndex(root);
+  assert.notEqual(after, before);
+  assert.ok(after.stray.includes("exercises/01.basics/tracks/py"), "py is no longer declared");
+});
+

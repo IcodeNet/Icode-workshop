@@ -3,6 +3,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { COMMANDS, FIXED_SHORTCUTS, resolveBindings } from "../../packages/web/src/ux/shortcuts.js";
+import { shot } from "./screenshots.mjs";
 
 test.use({ viewport: { width: 1366, height: 768 } });
 
@@ -240,7 +241,7 @@ test("screenshots: the logo at rest and mid-shine with the eyes closed, the skip
   const logoEl = page.locator(".brand .hippo-logo");
   // Three times the header size, so the still frames are easy to see.
   await page.addStyleTag({ content: ".brand .hippo-logo { position: fixed !important; top: 200px; left: 200px; z-index: 9999; width: 162px !important; height: 162px !important; background: var(--bg); }" });
-  await logoEl.screenshot({ path: "docs/screenshots/logo-rest.png" });
+  await logoEl.screenshot({ path: shot("logo-rest.png") });
   // Freeze both effects half way: the band across the face, the lids shut.
   await page.addStyleTag({
     content:
@@ -248,12 +249,12 @@ test("screenshots: the logo at rest and mid-shine with the eyes closed, the skip
       ".hippo-logo[data-frozen] .hippo-lid { animation-play-state: paused !important; animation-delay: -0.11s !important; }",
   });
   await logoEl.evaluate((el) => Object.assign(el.dataset, { anim: "both", frozen: "" }));
-  await logoEl.screenshot({ path: "docs/screenshots/logo-shine-blink.png" });
+  await logoEl.screenshot({ path: shot("logo-shine-blink.png") });
   await start(page);
   await page.getByRole("link", { name: "Skip to lesson" }).focus();
-  await page.screenshot({ path: "docs/screenshots/skip-links.png", clip: { x: 0, y: 0, width: 683, height: 220 } });
+  await page.screenshot({ path: shot("skip-links.png"), clip: { x: 0, y: 0, width: 683, height: 220 } });
   await page.locator(".heading h1").click();
   await page.keyboard.press("?");
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
-  await page.screenshot({ path: "docs/screenshots/shortcuts-dialog.png" });
+  await page.screenshot({ path: shot("shortcuts-dialog.png") });
 });

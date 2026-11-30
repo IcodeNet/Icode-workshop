@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { expectEditor, fillEditor, moreAction, moreControl } from "./editor.mjs";
 import { readFile } from "node:fs/promises";
+import { shot } from "./screenshots.mjs";
 test("Node and Python learner journeys, multi-file CRUD, persistence, compare and reset", async ({
   page,
 }) => {
@@ -49,7 +50,7 @@ test("Node and Python learner journeys, multi-file CRUD, persistence, compare an
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
   await expect(page.getByRole("region", { name: "Output messages" })).toContainText("PASS");
   await page.screenshot({
-    path: "docs/screenshots/workshop-python.png",
+    path: shot("workshop-python.png"),
     fullPage: true,
   });
   page.once("dialog", (d) => d.accept());
@@ -80,7 +81,7 @@ test("live preview starts, shows edited code, and stops; lesson remains visible"
     page.frameLocator('iframe[title="Live preview"]').locator("body"),
   ).toContainText("Hello, Icode Workshop!");
   await page.screenshot({
-    path: "docs/screenshots/workshop-live-preview.png",
+    path: shot("workshop-live-preview.png"),
     fullPage: true,
   });
   await page.getByRole("button", { name: "Stop app", exact: true }).click();

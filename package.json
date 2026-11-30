@@ -9,7 +9,8 @@
     "workshop": "node packages/cli/bin.mjs",
     "test:browser": "playwright test && playwright test -c playwright.tracks.config.mjs",
     "typecheck": "tsc -p packages/adapter-api/tsconfig.json",
-    "mcp": "node packages/mcp/server.mjs"
+    "mcp": "node packages/mcp/server.mjs",
+    "screenshots:update": "node tests/browser/update-screenshots.mjs"
   },
   "workspaces": [
     "packages/*"
