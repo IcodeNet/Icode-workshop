@@ -9,7 +9,7 @@ import { planMigration, migrateWorkspace } from "./migration.mjs";
 import { askTutor, tutorConfig } from "./tutor.mjs";
 import { courseConfig, readProgress, updateProgress, allProgress } from "./course.mjs";
 import { migrateLegacyStateOnce } from "../core/legacy-state.mjs";
-import { activeTrackId, courseTracks, resolveTrack, runWithTrack, selectTrack, selectedTrack, trackError, trackSteps } from "../core/tracks.mjs";
+import { activeTrackId, courseTracks, defaultTrack, resolveTrack, runWithTrack, selectTrack, selectedTrack, trackError, trackSteps } from "../core/tracks.mjs";
 import { executionWorkspace } from "./variants.mjs";
 import { startPreview, stopPreview, stopAllPreviews } from "./previews.mjs";
 import {
@@ -268,6 +268,8 @@ function tracksInfo(active) {
     })),
     selected: tracks.length ? selectedTrack(root) : null,
     active: active ?? null,
+    // The course's default track: it also shows Your code results saved before results were kept per track.
+    default: tracks.length ? defaultTrack(root) : null,
   };
 }
 // Scoped sidecars follow the selected track; while a course action runs, the

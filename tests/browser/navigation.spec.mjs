@@ -52,7 +52,7 @@ test("the step header stays in view while the lesson scrolls, and counts steps w
   const head = header(page);
   await expect(head.locator(".step-position")).toHaveText("Step 1.2 · 01 · Trusted retrieval · 2 of 2");
   await expect(head.getByRole("heading", { level: 1 })).toHaveText("Python approved documents");
-  await expect(head).toContainText("Tests: not run");
+  await expect(head.locator(".step-tests")).toHaveText("Your code: not run");
   await expect(head.locator(".step-questions")).toHaveText(/^Questions 0\/\d+$/);
   await expect(head.getByRole("button", { name: "Previous step" })).toBeEnabled();
   // A module with one step counts one, whatever the step's id.
@@ -79,7 +79,7 @@ test("test results show in the step header and on the step's sidebar row", async
   await openStep(page, /^1\.1 Approved/);
   await page.getByRole("tab", { name: "Your code", exact: true }).click();
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
-  await expect(header(page).locator(".step-tests")).toHaveText(/Tests: (passing|failing)/, { timeout: 30000 });
+  await expect(header(page).locator(".step-tests")).toHaveText(/Your code: (passing|failing)/, { timeout: 30000 });
   const state = (await header(page).locator(".step-tests").textContent()).includes("passing") ? /Tests passing|Complete/ : /In progress/;
   await expect(steps(page).getByRole("button", { name: /^1\.1 Approved/ })).toHaveAccessibleName(state);
 });

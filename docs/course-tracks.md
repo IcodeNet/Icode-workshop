@@ -223,7 +223,7 @@ Every route keeps its Host, Origin, `Sec-Fetch-Site` and session-token checks. A
 
 | Route | Method | Notes |
 |---|---|---|
-| `/api/tracks` | GET | `{tracks: [{id, title, description, runtime, steps, entitlement?}], selected, active}`; `tracks` is empty for a course without tracks |
+| `/api/tracks` | GET | `{tracks: [{id, title, description, runtime, steps, entitlement?}], selected, active, default}`; `default` is the course's default track (null without tracks); `tracks` is empty for a course without tracks |
 | `/api/track` | PUT | `{track}` selects a track. A mutation: it needs the session token like every other one. It only writes `.workshop/track.json` and adjusts scoped sidecars, so it is allowed while a test or an action runs |
 | `/api/exercises` | GET | The active track's steps. `course.track`, `course.notInTrack` (`[{id, title, tracks}]`) and, per module and exercise, `allSteps` (the outline including steps not in the track) are added for a course with tracks |
 | `/api/exercise` | GET | `track` and `handsOn` (`shared`, `track` or `own`) are added |
