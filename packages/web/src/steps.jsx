@@ -76,7 +76,7 @@ function StatusMark({ status }) {
  * module, its title (the page's one h1), test and question state, and
  * previous and next.
  */
-export function StepHeader({ course, ids, selected, exercise, busy, bindings, onChoose, labels }) {
+export function StepHeader({ course, ids, selected, exercise, busy, bindings, onChoose, onActions, labels }) {
   const progress = useQuestionProgress();
   const state = useStepState();
   const questions = exercise.documents?.flatMap((doc) => doc.questions || []) || [];
@@ -118,7 +118,27 @@ export function StepHeader({ course, ids, selected, exercise, busy, bindings, on
         </>
       }
       description={exercise.description}
-    />
+    >
+      {exercise.cost && <CostNotice cost={exercise.cost} onActions={onActions} />}
+    </PageHeader>
+  );
+}
+
+/**
+ * A paid step says so before any Azure resource exists: a calm notice in the step header (the warning style, not the
+ * danger banner that appears while resources exist), plain text and not a live region, with a link to the Actions tab.
+ */
+export function CostNotice({ cost, onActions }) {
+  return (
+    <p className={"cost-notice cost-" + cost.kind} data-ui="cost-notice">
+      <Icon name="warning" />
+      <span>{cost.note}</span>{" "}
+      {onActions && (
+        <button type="button" className="link-button" data-ui="cost-actions" onClick={onActions}>
+          {cost.link}
+        </button>
+      )}
+    </p>
   );
 }
 

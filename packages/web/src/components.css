@@ -263,7 +263,6 @@
     color var(--duration-fast) var(--ease-standard);
 }
 :where(.app) .tab:hover:not(:disabled) {
-  color: var(--ink);
   background: var(--control-hover-bg);
 }
 :where(.app) .tab:active:not(:disabled) {
@@ -294,7 +293,6 @@
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 :where(.app) .tree-item:hover:not(:disabled) {
-  color: var(--ink);
   background: var(--control-hover-bg);
 }
 :where(.app) .tree-item:active:not(:disabled) {
@@ -320,7 +318,6 @@
   z-index: 1000;
   padding: var(--space-2) var(--space-3);
   background: var(--bg);
-  color: var(--ink);
   border: 2px solid var(--accent);
   border-radius: var(--radius-md);
   transform: translateY(-300%);
@@ -328,3 +325,20 @@
 .skip-links a:focus {
   transform: none;
 }
+
+/* A paid step's notice in the step header: calm, the warning style (not the danger banner), full width under the title. */
+:where(.app) .cost-notice {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-md);
+  background: var(--warning-tint);
+  font-size: var(--text-ui);
+}
+:where(.app) .cost-notice .icon { flex: none; align-self: center; color: var(--warning); }
+:where(.app) .cost-notice .link-button { margin: 0; }

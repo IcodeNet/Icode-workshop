@@ -112,7 +112,32 @@ export async function labConfig(root, id) {
     description:
       config.description ?? "Complete the exercise and run its tests.",
     task: validateTask(config.task),
+    cost: validateCost(config.cost),
   };
+}
+
+/** What a step's `cost` field may say: the kind of paid step, and the default notice for each. */
+export const COST_KINDS = Object.freeze({
+  "paid-optional": "Paid step: the live tests use cloud resources that cost money. The offline tests are free.",
+  paid: "Paid step: this step uses cloud resources that cost money.",
+});
+const oneLine = (value, max) => typeof value === "string" && value.trim() !== "" && value.length <= max && !/[\r\n]/.test(value);
+/**
+ * Optional `cost` of a step: {kind, note?, link?}. `kind` is "paid-optional" (live tests cost money, offline
+ * tests are free) or "paid"; `note` (one line, at most 200 characters) replaces the default notice; `link`
+ * (one line, at most 60 characters) labels the link to the Actions tab. Returns the normalised value.
+ */
+export function validateCost(cost) {
+  if (cost === undefined) return undefined;
+  const fail = (why) => {
+    throw new Error("cost " + why);
+  };
+  if (!cost || typeof cost !== "object" || Array.isArray(cost)) fail("must be an object: {kind, note?, link?}");
+  for (const key of Object.keys(cost)) if (!["kind", "note", "link"].includes(key)) fail("has an unknown key '" + key + "'");
+  if (!Object.hasOwn(COST_KINDS, cost.kind)) fail("kind must be one of: " + Object.keys(COST_KINDS).join(", "));
+  if (cost.note !== undefined && !oneLine(cost.note, 200)) fail("note must be one line of text, at most 200 characters");
+  if (cost.link !== undefined && !oneLine(cost.link, 60)) fail("link must be one line of text, at most 60 characters");
+  return { kind: cost.kind, note: (cost.note ?? COST_KINDS[cost.kind]).trim(), link: (cost.link ?? "Set-up and shutdown are in the Actions tab").trim() };
 }
 
 /** Optional one-line task for the workbench's "What to do" strip. */

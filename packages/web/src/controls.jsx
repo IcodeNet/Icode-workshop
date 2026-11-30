@@ -9,6 +9,7 @@ import { formatBinding } from "./ux/shortcuts.js";
 // ---------- icons ----------
 // One small set: 16 px grid, 1.5 px round strokes, drawn in the text colour.
 const ICONS = {
+  warning: "M8 2.5l6 10.5H2z M8 6.75v2.75 M8 11.25h.01",
   command: "M5.5 5.5h5v5h-5z M5.5 5.5H4A1.5 1.5 0 1 1 5.5 4z M10.5 5.5V4A1.5 1.5 0 1 1 12 5.5z M10.5 10.5H12a1.5 1.5 0 1 1-1.5 1.5z M5.5 10.5V12A1.5 1.5 0 1 1 4 10.5z",
   keyboard: "M3 4h10a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 13 12H3a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 3 4z M4.25 6.75h.01 M6.75 6.75h.01 M9.25 6.75h.01 M11.75 6.75h.01 M4.25 9.25h.01 M11.75 9.25h.01 M6.5 9.25h3",
   layers: "M8 2.5l5.5 3L8 8.5l-5.5-3z M2.5 8.5L8 11.5l5.5-3 M2.5 11L8 14l5.5-3",
@@ -269,7 +270,7 @@ export function Card({ as: Tag = "div", className = "", children, ...props }) {
  * aligned with them on the right, an optional description, and the
  * --page-header-gap below it.
  */
-export function PageHeader({ title, titleId, titleRef, badges, actions, description, className = "" }) {
+export function PageHeader({ title, titleId, titleRef, badges, actions, description, children, className = "" }) {
   return (
     <div className={("page-header " + className).trim()}>
       <div className="page-header-main">
@@ -282,6 +283,7 @@ export function PageHeader({ title, titleId, titleRef, badges, actions, descript
       </div>
       {actions && <div className="page-header-actions">{actions}</div>}
       {description && <p className="page-header-description">{description}</p>}
+      {children}
     </div>
   );
 }
