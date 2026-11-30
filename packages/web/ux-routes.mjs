@@ -1,12 +1,25 @@
 // API routes: health, exercise warnings and the offline OG
 // image. Called by server.mjs after its Host, Origin, Sec-Fetch-Site and
 // session checks and the mutation gate; every route here is read-only.
+import { fileURLToPath } from "node:url";
 import { courseTracks } from "../core/tracks.mjs";
 import { git, parsePorcelain } from "./update.mjs";
 import { courseConfig } from "./course.mjs";
 import { contentConfig } from "./content-config.mjs";
 
 const started = Date.now();
+const engineRoot = fileURLToPath(new URL("../..", import.meta.url));
+/** The short commit of a git checkout, or null (not a repository, git missing, anything unexpected). */
+async function shortCommit(dir) {
+  try {
+    const result = await git(dir, ["rev-parse", "--short=12", "HEAD"]);
+    const sha = result.code === 0 ? String(result.stdout).trim() : "";
+    return /^[0-9a-f]{7,40}$/.test(sha) ? sha : null;
+  } catch {
+    return null;
+  }
+}
+let engineCommit;
 const MAX_PATHS = 5;
 let warningCache = { at: 0, value: null };
 
@@ -95,6 +108,12 @@ export async function handleUx({ req, res, url, root, json }) {
   if (path === "/api/health" && req.method === "GET") {
     res.setHeader("cache-control", "no-store");
     return json(res, 200, { ok: true, uptimeSeconds: Math.floor((Date.now() - started) / 1000) }), true;
+  }
+  // Commits for "Report an issue": the engine's and the course's, short SHAs only (no paths, no branch names).
+  if (path === "/api/version" && req.method === "GET") {
+    res.setHeader("cache-control", "no-store");
+    engineCommit ??= shortCommit(engineRoot);
+    return json(res, 200, { engine: await engineCommit, course: await shortCommit(root) }), true;
   }
   if (path === "/api/warnings" && req.method === "GET") {
     res.setHeader("cache-control", "no-store");

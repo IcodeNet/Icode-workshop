@@ -76,7 +76,7 @@ function StatusMark({ status }) {
  * module, its title (the page's one h1), test and question state, and
  * previous and next.
  */
-export function StepHeader({ course, ids, selected, exercise, busy, bindings, onChoose, onActions, labels }) {
+export function StepHeader({ course, ids, selected, exercise, busy, bindings, onChoose, onActions, onReport, labels }) {
   const progress = useQuestionProgress();
   const state = useStepState();
   const questions = exercise.documents?.flatMap((doc) => doc.questions || []) || [];
@@ -113,6 +113,7 @@ export function StepHeader({ course, ids, selected, exercise, busy, bindings, on
               Questions {checked}/{questions.length}
             </Badge>
           )}
+          {onReport && <TipButton iconOnly icon="report" label="Report a problem with this step" data-ui="report-step" align="end" tip="Report a problem with this step" onClick={onReport} />}
           <TipButton iconOnly icon="chevron-left" label="Previous step" data-ui="previous-step" align="end" tip="Previous step" binding={shortBinding(bindings["nav.prev"])} disabled={busy || !prev} onClick={() => onChoose(prev)} />
           <TipButton iconOnly icon="chevron-right" label="Next step" data-ui="next-step" align="end" tip="Next step" binding={shortBinding(bindings["nav.next"])} disabled={busy || !next} onClick={() => onChoose(next)} />
         </>

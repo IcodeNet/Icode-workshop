@@ -53,15 +53,48 @@ async function courseJson(root) {
 }
 
 /** Parse "owner/repo" or a GitHub URL (apps-layout githubRoot/githubRepo). */
+/**
+ * An issues link that overrides the repository's own: https://github.com/<owner>/<repo>/issues (or .../issues/new),
+ * nothing else. Returns the new-issue URL, or undefined.
+ */
+export function parseIssues(value) {
+  if (typeof value !== "string" || value.length > 300) return undefined;
+  let u;
+  try {
+    u = new URL(value);
+  } catch {
+    return undefined;
+  }
+  if (u.protocol !== "https:" || u.hostname !== "github.com" || u.port || u.username || u.password || u.search || u.hash) return undefined;
+  const m = u.pathname.match(/^\/([\w.-]{1,100})\/([\w.-]{1,100})\/issues(?:\/new)?\/?$/);
+  if (!m || m[1].startsWith(".") || m[2].startsWith(".")) return undefined;
+  return "https://github.com/" + m[1] + "/" + m[2] + "/issues/new";
+}
 export function parseRepository(value) {
   if (!value) return undefined;
   let owner, repo, branch, root = "";
+  let issues;
+  if (typeof value === "object" && !Array.isArray(value) && value.url !== undefined) {
+    // { "url": "https://github.com/<owner>/<repo>", "issues": "..." }
+    const parsed = parseRepository(value.url);
+    if (!parsed || value.github !== undefined) return undefined;
+    if (value.issues !== undefined) {
+      const override = parseIssues(value.issues);
+      if (!override) return undefined;
+      return { ...parsed, issues: override };
+    }
+    return parsed;
+  }
   if (typeof value === "object") {
     const m = String(value.github ?? "").match(/^([\w.-]{1,100})\/([\w.-]{1,100})$/);
     if (!m) return undefined;
     [, owner, repo] = m;
     branch = value.branch ?? "main";
     root = value.root ?? "";
+    if (value.issues !== undefined) {
+      issues = parseIssues(value.issues);
+      if (!issues) return undefined;
+    }
   } else if (typeof value === "string") {
     const url = httpsUrl(value);
     if (!url) return undefined;
@@ -79,7 +112,7 @@ export function parseRepository(value) {
   if (!/^[\w.-]{1,100}$/.test(owner) || !/^[\w.-]{1,100}$/.test(repo) || owner.startsWith(".") || repo.startsWith(".")) return undefined;
   if (typeof branch !== "string" || !branch || branch.length > 200 || branch.includes("..") || /[\u0000- ~^:?*[\\]/.test(branch) || branch.startsWith("/") || branch.endsWith("/")) return undefined;
   if (typeof root !== "string" || root.length > 240 || (root && !root.split("/").every((p) => p && p !== "." && p !== ".."))) return undefined;
-  return { owner, repo, branch, root };
+  return { owner, repo, branch, root, issues: issues ?? "https://github.com/" + owner + "/" + repo + "/issues/new" };
 }
 
 function notificationList(list, warnings, source) {
@@ -137,7 +170,7 @@ export async function contentConfig(root) {
     if (name) out.product = { name, url, logo: imageRef(product.logo) };
   }
   out.repository = parseRepository(course.repository) ?? parseRepository(apps.githubRoot) ?? parseRepository(apps.githubRepo);
-  if (course.repository !== undefined && !parseRepository(course.repository)) warnings.push("repository must be {github: \"owner/repo\", branch?, root?}");
+  if (course.repository !== undefined && !parseRepository(course.repository)) warnings.push("repository must be a https://github.com/<owner>/<repo> URL, {url, issues?} or {github: \"owner/repo\", branch?, root?, issues?}; issues must be https://github.com/<owner>/<repo>/issues");
   const forms = pick("forms");
   out.forms = {};
   if (forms !== undefined)

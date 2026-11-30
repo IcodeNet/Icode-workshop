@@ -2,12 +2,13 @@
    PageHeader. The Select lives with the other controls in styles.css. */
 
 /* ---------- Button ----------
-   Every <button> is a Button. Secondary is the default; .primary, .ghost,
+   Every <button> is a Button, and so is a link with class "button" (a link
+   that acts as the dialog's main action). Secondary is the default; .primary, .ghost,
    .danger and .icon-button pick the other variants, and .compact the
    28 px size. Rows, tabs, tree items and inline links are their own
    components and are left out here. The selector has the weight of a type
    selector, so a component class always wins. */
-:where(.app) button:not(:where(.tab, .exercise, .link-button, .toc-toggle, .copy-code, .diff-toggle, .touched-open, .pane-rail, .tree-item, .review-list button, .check-question button)) {
+:where(.app) :is(button:not(:where(.tab, .exercise, .link-button, .toc-toggle, .copy-code, .diff-toggle, .touched-open, .pane-rail, .tree-item, .review-list button, .check-question button)), a:where(.button)) {
   --btn-bg: var(--panel);
   --btn-ink: var(--control-ink);
   --btn-border: var(--control-border);
@@ -37,12 +38,12 @@
     border-color var(--duration-fast) var(--ease-standard),
     color var(--duration-fast) var(--ease-standard);
 }
-:where(.app) button:not(:where(.tab, .exercise, .link-button, .toc-toggle, .copy-code, .diff-toggle, .touched-open, .pane-rail, .tree-item, .review-list button, .check-question button)):hover:not(:disabled) {
+:where(.app) :is(button:not(:where(.tab, .exercise, .link-button, .toc-toggle, .copy-code, .diff-toggle, .touched-open, .pane-rail, .tree-item, .review-list button, .check-question button)), a:where(.button)):hover:not(:disabled) {
   color: var(--btn-hover-ink, var(--btn-ink));
   background: var(--btn-hover-bg);
   border-color: var(--btn-hover-border);
 }
-:where(.app) button:not(:where(.tab, .exercise, .link-button, .toc-toggle, .copy-code, .diff-toggle, .touched-open, .pane-rail, .tree-item, .review-list button, .check-question button)):active:not(:disabled) {
+:where(.app) :is(button:not(:where(.tab, .exercise, .link-button, .toc-toggle, .copy-code, .diff-toggle, .touched-open, .pane-rail, .tree-item, .review-list button, .check-question button)), a:where(.button)):active:not(:disabled) {
   background: var(--btn-active-bg);
 }
 :where(.app) .primary {
@@ -346,3 +347,6 @@
 }
 :where(.app) .cost-notice .icon { flex: none; align-self: center; color: var(--warning); }
 :where(.app) .cost-notice .link-button { margin: 0; }
+/* A link styled as a button has no underline. */
+:where(.app) a.button { text-decoration: none; }
+

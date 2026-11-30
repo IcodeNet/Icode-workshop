@@ -222,7 +222,7 @@ export function CommandPalette({ items, onClose }) {
   );
 }
 
-export function ShortcutsDialog({ bindings, onClose, onTour, motion = "system", logoAnimation = true }) {
+export function ShortcutsDialog({ bindings, onClose, onTour, onReport, motion = "system", logoAnimation = true }) {
   // The hippo in the corner blinks when the dialog opens and when the pointer comes to it.
   const [cue, setCue] = useState({ kind: "blink", key: 0 });
   const nudge = () => setCue((c) => ({ kind: "blink", key: c.key + 1 }));
@@ -269,6 +269,14 @@ export function ShortcutsDialog({ bindings, onClose, onTour, motion = "system", 
               Start the tour
             </button>{" "}
             <span className="muted">A short walk through the lesson, your code, the tests and Compare.</span>
+          </p>
+        )}
+        {onReport && (
+          <p>
+            <button className="link-button" data-ui="report-issue" onClick={onReport}>
+              Report an issue
+            </button>{" "}
+            <span className="muted">Opens the course's issue form on GitHub, with this step filled in.</span>
           </p>
         )}
         <div className="shortcut-groups">
