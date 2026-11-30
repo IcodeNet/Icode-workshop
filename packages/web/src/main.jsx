@@ -58,11 +58,12 @@ import {
   useTheme,
   useWarnings,
 } from "./ux.jsx";
-import { StepHeader, StepList, StepListActions, StepSummary, stepStore } from "./steps.jsx";
+import { StepHeader, StepList, StepListActions, StepSummary, stepStore, useStepTests } from "./steps.jsx";
 import { stepNumber, fullOutline, stepNumbers } from "./ux/step-numbers.js";
 import { UiNotice, useUiReveal } from "./ui-reveal.jsx";
 import { Badge, Button, ExternalLink, Icon, PageHeader, Prose, Select, Tab, TabList, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
 import { taskLine } from "./ux/task.js";
+import { codeTestState, nextAction, stripStatus as stripLine } from "./ux/run-state.js";
 import { COMMANDS, formatBinding, resolveBindings } from "./ux/shortcuts.js";
 import { THEMES } from "./ux/preferences.js";
 import { DEFAULT_LAYOUTS } from "./ux/layout.js";
@@ -242,6 +243,8 @@ function App({ trackInfo = null }) {
   const [busy, setBusy] = useState(false);
   // The last test run of this step ("What to do" strip): passed, status, variant, edited since.
   const [run, setRun] = useState(null);
+  // Your code changed since its last run (kept until the next Your code run or another step).
+  const [codeEdited, setCodeEdited] = useState(false);
   // Narrow screens show one pane at a time behind a tab bar; each pane keeps
   // its own scroll position.
   const [narrowTab, setNarrowTab] = useState(() => {
@@ -413,6 +416,8 @@ function App({ trackInfo = null }) {
     }
   }, [actions.run?.runId, actions.run?.status]);
   const variant = ["problem", "solution"].includes(tab) ? tab : "playground";
+  // The step's saved Your code result, shared with the step header and the step list.
+  const storedTests = useStepTests(selected);
   // Latest values for long-lived event handlers (live reload).
   const latest = useRef({});
   latest.current = { file, draft, dirty, preview, previewVariant, reloadPreview, busy, app: appInfo?.type && appVariant === "playground" };
@@ -1019,6 +1024,7 @@ function App({ trackInfo = null }) {
       setDirty(false);
       setTab(diff ? "diff" : "playground");
       setRun(null);
+      setCodeEdited(false);
       setMenuOpen(false);
       if (diff) setDiffInitial({ ...diff, key: Date.now() });
       setWorkspaceKey((k) => k + 1);
@@ -1105,6 +1111,7 @@ function App({ trackInfo = null }) {
     setVerdict(null);
     setReturnTo(null);
     setRun({ running: true, variant });
+    if (variant === "playground") setCodeEdited(false);
     setPanel("tests");
     if (panes.view.output) panes.setCollapsed("output", false);
     // The editor is read-only during the run; focus returns to it after.
@@ -1181,29 +1188,16 @@ function App({ trackInfo = null }) {
   const task = exercise ? taskLine(exercise) : null;
   // Recap steps and steps whose starter has no test files: no Run tests, no test state.
   const testable = exercise?.hasTests !== false;
-  const runStatus = !testable
+  const testState = codeTestState({ stored: storedTests, run });
+  // One Your code test state drives both the header chip and this strip.
+  const edited = dirty || codeEdited;
+  const stripStatus = !testable
     ? "No tests in this step"
-    : !run
-    ? "No run yet"
-    : run.running
-      ? "Running tests…"
-      : run.passed
-        ? "✓ " + (run.variant === "playground" ? "" : VIEWS[run.variant].label + " · ") + "Tests pass"
-        : ["failed", undefined].includes(run.status)
-          ? "✗ " + (run.variant === "playground" ? "" : VIEWS[run.variant].label + " · ") + "Tests fail"
-          : run.status === "no-tests"
-            ? "No tests found in your code"
-            : "Tests did not finish: " + run.status;
-  const editedSinceRun = run && !run.running && run.variant === "playground" && (dirty || run.edited);
-  const stripStatus = runStatus + (editedSinceRun ? " · edited since the last run" : "");
+    : stripLine({ state: testState, run, edited, label: (v) => VIEWS[v].label });
   // The next action: run, read what failed, or move on.
   const next = !testable
     ? nextId ? "next" : null
-    : !run || run.running || editedSinceRun || variant !== run.variant
-    ? "run"
-    : run.passed
-      ? nextId ? "next" : "run"
-      : "failures";
+    : nextAction({ state: testState, run, edited, view: variant, hasNext: Boolean(nextId) });
   function showFailures() {
     setPanel("tests");
     if (panes.view.output) panes.setCollapsed("output", false);
@@ -1777,6 +1771,7 @@ function App({ trackInfo = null }) {
                 ids={ids}
                 selected={selected}
                 exercise={exercise}
+                testState={testState}
                 busy={busy}
                 bindings={bindings}
                 onChoose={choose}
@@ -2107,7 +2102,7 @@ function App({ trackInfo = null }) {
                           onChange={(code) => {
                             setDraft(code);
                             setDirty(true);
-                            setRun((r) => (r && !r.running ? { ...r, edited: true } : r));
+                            setCodeEdited(true);
                           }}
                         />
                       </Suspense>

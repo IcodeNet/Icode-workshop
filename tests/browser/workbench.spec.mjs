@@ -180,6 +180,30 @@ test("the What to do strip names the task, shows the test state and makes Run te
   await expect(strip(page).locator(".task-line")).toHaveText("Make the tests pass in index.mjs.");
 });
 
+test("the header chip and the What to do strip show one Your code state, after a reload and beside a Solution run", async ({ page }) => {
+  test.setTimeout(90000);
+  await page.goto("/");
+  await openStep(page, /1\.1 Approved/);
+  const chip = page.locator(".step-heading .step-tests");
+  const status = strip(page).locator(".task-status");
+  await expect(chip).toHaveText("Your code: not run");
+  await expect(status).toHaveText("No run yet");
+  await strip(page).getByRole("button", { name: "Run tests", exact: true }).click();
+  await expect(chip).toHaveText("Your code: failing", { timeout: 30000 });
+  await expect(status).toHaveText("✗ Tests fail");
+  // After a reload both read the saved result.
+  await page.reload();
+  await openStep(page, /1\.1 Approved/);
+  await expect(chip).toHaveText("Your code: failing");
+  await expect(status).toHaveText("✗ Tests fail");
+  // A Solution run is named beside Your code and leaves the chip as it is.
+  await page.getByRole("tab", { name: "Solution", exact: true }).click();
+  await strip(page).getByRole("button", { name: "Run tests", exact: true }).click();
+  await expect(status).toHaveText("✗ Tests fail · Solution: tests pass", { timeout: 30000 });
+  await expect(chip).toHaveText("Your code: failing");
+  await page.screenshot({ path: shot("workbench-one-test-state-1366.png") });
+});
+
 test("a step without tests shows its task, offers no Run tests and no Tests chip, and never ends in a failing run", async ({ page }) => {
   test.setTimeout(60000);
   await page.goto("/");

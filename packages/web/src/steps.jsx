@@ -7,6 +7,7 @@ import React, { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 
 import { Badge, Icon, PageHeader, TipButton, shortBinding } from "./controls.jsx";
 import { isChecked, useQuestionProgress } from "./questions.jsx";
 import { stepNumber } from "./ux/step-numbers.js";
+import { chipText, codeTestState } from "./ux/run-state.js";
 import { allModules, isModuleOpen } from "./ux/modules.js";
 
 // ---------- per-step state, kept in this browser ----------
@@ -40,6 +41,8 @@ export const stepStore = {
 };
 const subscribe = (listener) => (listeners.add(listener), () => listeners.delete(listener));
 const useStepState = () => useSyncExternalStore(subscribe, () => stepState);
+/** The saved result of a step's last Your code run: "passing", "failing" or undefined. */
+export const useStepTests = (id) => useSyncExternalStore(subscribe, () => (id ? stepState[id]?.tests : undefined));
 
 /** Groups of a module: `exercises` when the course declares them, else one group. */
 export const moduleGroups = (module) => module.exercises || [{ id: module.id, title: "", steps: module.steps || [], ...(module.allSteps ? { allSteps: module.allSteps } : {}) }];
@@ -73,10 +76,10 @@ function StatusMark({ status }) {
 // ---------- step header ----------
 /**
  * The header above the lesson and the workbench: the step's place in its
- * module, its title (the page's one h1), test state (on steps that have
- * tests) and question state, and previous and next.
+ * module, its title (the page's one h1), the Your code test state (on steps
+ * that have tests) and question state, and previous and next.
  */
-export function StepHeader({ course, ids, selected, exercise, busy, bindings, onChoose, onActions, onReport, labels }) {
+export function StepHeader({ course, ids, selected, exercise, testState, busy, bindings, onChoose, onActions, onReport, labels }) {
   const progress = useQuestionProgress();
   const state = useStepState();
   const questions = exercise.documents?.flatMap((doc) => doc.questions || []) || [];
@@ -86,11 +89,11 @@ export function StepHeader({ course, ids, selected, exercise, busy, bindings, on
   const module = (course?.modules || []).find((m) => moduleSteps(m).includes(selected));
   const steps = module ? moduleSteps(module) : ids;
   const index = ids.indexOf(selected);
-  const tests = state[selected]?.tests || "not-run";
+  // The workbench passes the one Your code test state its strip shows too.
+  const tests = testState ?? codeTestState({ stored: state[selected]?.tests });
   const checked = questions.filter((q) => isChecked(progress[selected]?.[q.id])).length;
   const prev = index > 0 ? ids[index - 1] : null;
   const next = index >= 0 && index < ids.length - 1 ? ids[index + 1] : null;
-  const testsLabel = tests === "not-run" ? "not run" : tests;
   return (
     <PageHeader
       className="heading step-heading"
@@ -107,7 +110,7 @@ export function StepHeader({ course, ids, selected, exercise, busy, bindings, on
         <>
           {exercise.hasTests !== false && (
             <Badge className={"step-tests step-tests-" + tests} tone={tests === "passing" ? "success" : tests === "failing" ? "danger" : "neutral"}>
-              Tests: {testsLabel}
+              {chipText(tests)}
             </Badge>
           )}
           {questions.length > 0 && (
