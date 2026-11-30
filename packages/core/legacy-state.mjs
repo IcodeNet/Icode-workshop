@@ -2,7 +2,7 @@
 // Before tracks, state lived directly in .workshop/ (playgrounds/, saved-playgrounds/, runs/, progress.json).
 // In a course with tracks it lives in .workshop/tracks/<track>/. On the first run in a tracked course, state found
 // at the old place moves into the default track, so nothing a learner made is silently ignored.
-import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
+import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
 import { defaultTrack } from "./tracks.mjs";
@@ -42,6 +42,22 @@ const rel = (workshop, path) => ".workshop" + path.slice(workshop.length).split(
 const isEmptyDir = (path) => readdirSync(path).length === 0;
 
 /** Move one entry with `rename`; across devices, copy and then remove the original once the copy is complete. */
+/** Same bytes, for regular files that are not symlinks. */
+function sameFile(a, b) {
+  try {
+    if (!lstatSync(a).isFile() || !lstatSync(b).isFile()) return false;
+    return readFileSync(a).equals(readFileSync(b));
+  } catch {
+    return false;
+  }
+}
+
+/** The course-level progress.json keeps only the answers to shared lessons' questions. */
+function keepSharedAnswers(workshop) {
+  const { questions } = JSON.parse(readFileSync(join(workshop, "progress.json"), "utf8"));
+  writeAtomically(join(workshop, "progress.json"), JSON.stringify(questions ? { questions } : {}, null, 2));
+}
+
 function moveEntry(from, to, rename) {
   try {
     rename(from, to);
@@ -79,6 +95,41 @@ function restore(workshop, staging, rename) {
   return stuck;
 }
 
+/** The migration lock: a folder in .workshop/tracks/, created exclusively. Older than this, it is stale. */
+const LOCK = ".migrate.lock";
+export const LOCK_STALE_MS = 10 * 60 * 1000;
+
+/** Take the lock, reclaiming a stale one (its holder died). Only one process wins a reclaim: the rename. */
+function acquireLock(lock, staleMs) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      mkdirSync(lock);
+      return true;
+    } catch (error) {
+      // ENOENT: another process removed the tracks/ folder it made for its lock, so it has finished: nothing to do.
+      if (error.code === "ENOENT") return false;
+      if (error.code !== "EEXIST") throw error;
+    }
+    let age;
+    try {
+      const entry = lstatSync(lock);
+      if (entry.isSymbolicLink() || !entry.isDirectory()) return false;
+      age = Date.now() - statSync(lock).mtimeMs;
+    } catch {
+      continue; // released meanwhile: try again
+    }
+    if (age < staleMs) return false;
+    const stale = lock + ".stale-" + randomUUID();
+    try {
+      renameSync(lock, stale);
+    } catch {
+      return false; // another process reclaimed it first
+    }
+    rmSync(stale, { recursive: true, force: true });
+  }
+  return false;
+}
+
 /**
  * Move pre-tracks state into .workshop/tracks/<default>/ when the default track has no state yet (no folder, or an
  * empty one). Everything goes into a staging folder first, .workshop/tracks/.<track>.migrating-<uuid>, which is then
@@ -89,7 +140,45 @@ function restore(workshop, staging, rename) {
  * Returns one plain line describing what happened, or null when there was nothing to do.
  * `rename` is the rename function to use; tests inject failures through it.
  */
-export function migrateLegacyState(root, { now = new Date(), rename = renameSync } = {}) {
+export function migrateLegacyState(root, { now = new Date(), rename = renameSync, lockStaleMs = LOCK_STALE_MS } = {}) {
+  const workshop = join(resolve(root), ".workshop");
+  const top = lstat(workshop);
+  if (!top || top.isSymbolicLink() || !top.isDirectory()) return migrateLocked(root, { now, rename });
+  const track = defaultTrack(root);
+  if (!track) return null;
+  const tracksDir = join(workshop, "tracks");
+  const tracksEntry = lstat(tracksDir);
+  // Nothing to do (the common case after the first run): no lock, no tracks/ folder created.
+  const staged = tracksEntry?.isDirectory() && readdirSync(tracksDir).some((n) => n.startsWith("." + track + ".migrating-"));
+  if (!staged && !LEGACY_STATE.some((name) => lstat(join(workshop, name)))) return null;
+  if (tracksEntry?.isSymbolicLink()) return migrateLocked(root, { now, rename });
+  let madeTracks = false;
+  if (!tracksEntry)
+    try {
+      mkdirSync(tracksDir);
+      madeTracks = true;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error; // another process made it a moment ago
+    }
+  // The workbench server, the MCP server and the CLI all migrate at start: one process at a time. The others
+  // are quiet no-ops, and a live migration's staging folder is never treated as an interrupted one.
+  const lock = join(tracksDir, LOCK);
+  if (!acquireLock(lock, lockStaleMs)) return null;
+  try {
+    return migrateLocked(root, { now, rename });
+  } finally {
+    rmSync(lock, { recursive: true, force: true });
+    // A tracks/ folder made only to hold the lock goes again.
+    if (madeTracks)
+      try {
+        rmdirSync(tracksDir);
+      } catch {
+        // Not empty (the move happened, or another process holds the lock now): it stays.
+      }
+  }
+}
+
+function migrateLocked(root, { now, rename }) {
   const workshop = join(resolve(root), ".workshop");
   const top = lstat(workshop);
   if (!top) return null;
@@ -120,6 +209,13 @@ export function migrateLegacyState(root, { now = new Date(), rename = renameSync
     const entry = lstat(join(workshop, name));
     return entry && (name !== "progress.json" || entry.isSymbolicLink() || legacyProgress(join(workshop, name)));
   });
+  // A run that stopped after the move but before rewriting the course-level progress.json left the same file in
+  // the track: finish that step instead of reporting it as state that did not move.
+  if (found.includes("progress.json") && lstat(target)?.isDirectory() && sameFile(join(workshop, "progress.json"), join(target, "progress.json"))) {
+    keepSharedAnswers(workshop);
+    found.splice(found.indexOf("progress.json"), 1);
+    lines.push("Finished moving progress.json into .workshop/tracks/" + track + "/.");
+  }
   if (!found.length) return lines.join(" ") || null;
   const targetEntry = lstat(target);
   if (targetEntry?.isSymbolicLink()) return refuse([target]);
@@ -160,10 +256,7 @@ export function migrateLegacyState(root, { now = new Date(), rename = renameSync
         (stuck.length ? "Some of it (" + stuck.join(", ") + ") is in " + rel(workshop, staging) + "/ and is put back on the next run; " + where + "." : "It is still in .workshop/; " + where + "."),
     ].join(" ");
   }
-  if (found.includes("progress.json")) {
-    const { questions } = JSON.parse(readFileSync(join(workshop, "progress.json"), "utf8"));
-    writeAtomically(join(workshop, "progress.json"), JSON.stringify(questions ? { questions } : {}, null, 2));
-  }
+  if (found.includes("progress.json")) keepSharedAnswers(workshop);
   return [...lines, "Moved earlier workshop state (" + found.join(", ") + ") into .workshop/tracks/" + track + "/; " + where + "."].join(" ");
 }
 

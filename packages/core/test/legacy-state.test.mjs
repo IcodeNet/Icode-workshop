@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, rmSync, lstatSync, utimesSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { migrateLegacyState } from "../legacy-state.mjs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { fileURLToPath } from "node:url";
+import { LOCK_STALE_MS, migrateLegacyState } from "../legacy-state.mjs";
 
 const NOW = new Date("2026-11-30T09:15:00.000Z");
 const STAMP = "2026-11-30T09-15-00-000Z";
@@ -200,4 +203,83 @@ test("a symlinked update-backups is refused, so the backup never lands outside .
   assert.deepEqual(readdirSync(outside), [], "nothing written outside .workshop");
   legacyIntact(root);
   assert.equal(existsSync(join(root, ".workshop/tracks")), false);
+});
+
+test("a live lock makes another process a quiet no-op that never touches the live staging folder", () => {
+  const root = course();
+  legacy(root);
+  mkdirSync(join(root, ".workshop/tracks/.migrate.lock"), { recursive: true });
+  // The lock holder's staging folder, half filled.
+  write(root, ".workshop/tracks/.alpha.migrating-live/playgrounds/02/index.js", "moving now\n");
+  assert.equal(migrateLegacyState(root, { now: new Date() }), null);
+  assert.equal(read(root, ".workshop/tracks/.alpha.migrating-live/playgrounds/02/index.js"), "moving now\n");
+  legacyIntact(root);
+  assert.ok(existsSync(join(root, ".workshop/tracks/.migrate.lock")), "someone else's lock is left alone");
+  assert.equal(existsSync(join(root, ".workshop/update-backups")), false);
+});
+
+test("a stale lock (its holder died) is reclaimed, its staging folder recovered, and the move completes", () => {
+  const root = course();
+  legacy(root);
+  const lock = join(root, ".workshop/tracks/.migrate.lock");
+  mkdirSync(lock, { recursive: true });
+  const old = new Date(Date.now() - LOCK_STALE_MS - 60_000);
+  utimesSync(lock, old, old);
+  // The dead run had staged runs/ before it stopped.
+  mkdirSync(join(root, ".workshop/tracks/.alpha.migrating-dead"));
+  renameSync(join(root, ".workshop/runs"), join(root, ".workshop/tracks/.alpha.migrating-dead/runs"));
+  const line = migrateLegacyState(root, { now: NOW });
+  assert.match(line, /^Put back earlier workshop state from an unfinished move\. Moved earlier workshop state \(playgrounds, saved-playgrounds, runs, progress\.json\) into \.workshop\/tracks\/alpha\//);
+  assert.equal(read(root, ".workshop/tracks/alpha/runs/r1/out.txt"), "run\n");
+  assert.deepEqual(readdirSync(join(root, ".workshop/tracks")), ["alpha"], "lock and staging folders are gone");
+});
+
+test("processes racing: exactly one moves the state, the others are quiet no-ops", async () => {
+  const root = course();
+  legacy(root);
+  for (let i = 0; i < 40; i++) write(root, ".workshop/playgrounds/" + String(i).padStart(2, "0") + "/x.txt", String(i));
+  const module = new URL("../legacy-state.mjs", import.meta.url).href;
+  const start = Date.now() + 1500;
+  // Each process waits for the same start time; the slow rename keeps the winner busy while the other one runs.
+  const script = `
+    const { renameSync } = await import("node:fs");
+    const { migrateLegacyState } = await import(${JSON.stringify(module)});
+    while (Date.now() < ${start}) {}
+    const slow = (a, b) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150); renameSync(a, b); };
+    console.log(JSON.stringify(migrateLegacyState(process.argv[1], { rename: slow })));`;
+  const run = () => {
+    const child = spawn(process.execPath, ["--input-type=module", "-e", script, root], { stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (out += d));
+    return once(child, "close").then(([code]) => ({ code, line: JSON.parse(out.trim().split("\n").at(-1)) }));
+  };
+  const results = await Promise.all([run(), run(), run()]);
+  assert.deepEqual(results.map((r) => r.code), [0, 0, 0]);
+  const lines = results.map((r) => r.line);
+  assert.equal(lines.filter((l) => l === null).length, 2, JSON.stringify(lines));
+  assert.equal(lines.filter((l) => typeof l === "string" && l.startsWith("Moved earlier workshop state")).length, 1, JSON.stringify(lines));
+  assert.equal(readdirSync(join(root, ".workshop/tracks/alpha/playgrounds")).length, 40, "01 and the 39 added steps");
+  assert.deepEqual(readdirSync(join(root, ".workshop/tracks")), ["alpha"], "no lock or staging folder is left");
+  assert.equal(readdirSync(join(root, ".workshop/update-backups")).length, 1, "one backup");
+  assert.equal(migrateLegacyState(root), null);
+});
+
+test("a run that stopped after the move but before rewriting progress.json is finished by the next run", () => {
+  const root = course();
+  legacy(root);
+  // The state just after the final rename: everything is in the track, and the course-level file is untouched.
+  mkdirSync(join(root, ".workshop/tracks/alpha"), { recursive: true });
+  for (const name of ["playgrounds", "saved-playgrounds", "runs"]) renameSync(join(root, ".workshop", name), join(root, ".workshop/tracks/alpha", name));
+  cpSync(join(root, ".workshop/progress.json"), join(root, ".workshop/tracks/alpha/progress.json"));
+  assert.equal(migrateLegacyState(root, { now: NOW }), "Finished moving progress.json into .workshop/tracks/alpha/.");
+  assert.deepEqual(JSON.parse(read(root, ".workshop/progress.json")), { questions: PROGRESS.questions });
+  assert.deepEqual(JSON.parse(read(root, ".workshop/tracks/alpha/progress.json")), PROGRESS);
+  assert.equal(migrateLegacyState(root, { now: NOW }), null, "and then nothing is left to do");
+  // A track that has moved on keeps its own progress: the course-level file is then reported, never overwritten.
+  const other = course();
+  legacy(other);
+  write(other, ".workshop/tracks/alpha/progress.json", '{"completed":["01","02"]}');
+  for (const name of ["playgrounds", "saved-playgrounds", "runs"]) rmSync(join(other, ".workshop", name), { recursive: true });
+  assert.match(migrateLegacyState(other, { now: NOW }), /^Earlier workshop state \(progress\.json\) is still in \.workshop\//);
 });

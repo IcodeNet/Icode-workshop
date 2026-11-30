@@ -141,6 +141,8 @@ The selected track is stored in `.workshop/track.json` (`{"selected": "<id>"}`),
 - A backup of everything that moves goes to `.workshop/update-backups/<time>/` first.
 - Everything is staged in `.workshop/tracks/.<track>.migrating-<uuid>/` and then renamed into place in one step. Across devices, folders are copied and then removed.
 - If any step fails, the entries go back to `.workshop/`. A staging folder left by an interrupted run is put back on the next run, before the move is tried again.
+- The workbench server, the MCP server and the CLI all try at start, so the move holds an exclusive lock, `.workshop/tracks/.migrate.lock` (a folder created exclusively). Another process that finds it does nothing and says nothing; a lock older than 10 minutes is stale (its holder died) and is reclaimed. Only the lock holder touches staging folders.
+- If a run stops after the move but before the course-level `progress.json` is rewritten, the next run finishes that step.
 - `progress.json` is copied. At course level it keeps only the answers to shared lessons' questions.
 - One line says what moved where, or where the state is if it did not move. Nothing is overwritten: when the track already has state, the old state stays in `.workshop/` and the line says so.
 - Symlinks are refused (`.workshop`, `tracks`, `update-backups`, the backup folder or any entry that moves), and then nothing moves. Nothing outside `.workshop` is read or written.
