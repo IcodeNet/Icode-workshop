@@ -1,5 +1,5 @@
 import "./session.js";
-import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef, useId } from "react";
 import { trackParameter, withTrack } from "./track-client.js";
 import { NotInTrack, TrackButton, TrackGate, switchTrack } from "./tracks.jsx";
 import { createRoot } from "react-dom/client";
@@ -147,6 +147,41 @@ const OUTPUT_TIPS = {
   update: "Check for and apply updates to this course.",
   tutor: "Ask the configured model about this step.",
 };
+
+/**
+ * The task of a step: two lines at most, with the whole task as its tooltip. When it is longer, "Show all"
+ * expands it in place (and "Show less" folds it again), so every word can be read with the keyboard too.
+ */
+function TaskLine({ text }) {
+  const line = useRef(null);
+  const [expanded, setExpanded] = useState(false);
+  const [clipped, setClipped] = useState(false);
+  useEffect(() => setExpanded(false), [text]);
+  useLayoutEffect(() => {
+    const node = line.current;
+    if (!node) return;
+    const measure = () => setClipped(!expanded && node.scrollHeight > node.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [text, expanded]);
+  const id = useId();
+  return (
+    <>
+      <Tip text={text + " This is the task for this step."}>
+        <p id={id} ref={line} className={"task-line" + (expanded ? " expanded" : "")}>
+          {text}
+        </p>
+      </Tip>
+      {(clipped || expanded) && (
+        <button type="button" className="task-more" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded((value) => !value)}>
+          {expanded ? "Show less" : "Show all"}
+        </button>
+      )}
+    </>
+  );
+}
 
 const TOUR_KEY = "icode.tour";
 const tourSeen = () => {
@@ -1821,9 +1856,7 @@ function App({ trackInfo = null }) {
                     <section className="task-strip" aria-label="What to do" data-tour="strip">
                       <span className="task-label">What to do</span>
                       <span className="task-step">Step {stepNumber(stepLabels, selected)}</span>
-                      <Tip text={(task?.text ?? "") + " This is the task for this step."}>
-                        <p className="task-line">{task?.text}</p>
-                      </Tip>
+                      <TaskLine text={task?.text ?? ""} />
                       <span className="task-status">{stripStatus}</span>
                       {next === "failures" && (
                         <Tip text="Opens the test results at the top, where the first failing check is named. Changes nothing.">
