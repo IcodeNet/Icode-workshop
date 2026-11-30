@@ -3,7 +3,7 @@ export const nodeAdapter = {
   id: "node",
   apiVersion: 1,
   async detect(context) {
-    return [{ level: "info", message: "Node.js " + process.version }];
+    return [{ level: "info", message: "Node.js " + process.version, version: process.versions.node }];
   },
   async prepare(context) {
     if (!(await fileExists(context.workspaceRoot, "package.json"))) return;

@@ -470,6 +470,8 @@ test("the toolchain check of every track, and a run without the toolchain, name 
         throw new Error("never runs");
       },
     });
+  if (!registry.get("fixture-found"))
+    registry.register({ id: "fixture-found", apiVersion: 1, detect: async () => [{ level: "info", message: "Fixture tool available" }], prepare: async () => {}, run: async () => ({ exitCode: 0 }) });
   const need = { tool: "Fixture SDK", minVersion: "9", installUrl: "https://example.com/fixture-sdk" };
   const root = await tracksCourse({
     course: {
@@ -477,6 +479,9 @@ test("the toolchain check of every track, and a run without the toolchain, name 
         { id: "alpha", title: "Alpha", runtime: "node", requires: { tool: "Node.js", minVersion: "22" } },
         { id: "beta", title: "Beta", runtime: "fixture-sdk", steps: ["02"], requires: need },
         { id: "gamma", title: "Gamma", runtime: "fixture-sdk", steps: ["02"] },
+        { id: "old", title: "Old", runtime: "node", steps: ["01"], requires: { tool: "Node.js", minVersion: "99", installUrl: "https://nodejs.org/en/download" } },
+        { id: "unknown", title: "Unknown", runtime: "fixture-found", steps: ["01"], requires: { tool: "Fixture tool", minVersion: "3" } },
+        { id: "plain", title: "Plain", runtime: "node", steps: ["01"] },
       ],
     },
     files: {
@@ -487,12 +492,22 @@ test("the toolchain check of every track, and a run without the toolchain, name 
     },
   });
   const checks = await trackToolchains(root);
-  assert.deepEqual(Object.keys(checks), ["alpha", "beta", "gamma"]);
-  assert.deepEqual({ ready: checks.alpha.ready, tool: checks.alpha.tool, minVersion: checks.alpha.minVersion }, { ready: true, tool: "Node.js", minVersion: "22" });
-  assert.equal(Object.hasOwn(checks.alpha, "installUrl"), false);
-  assert.deepEqual({ ...checks.beta, message: undefined }, { ready: false, tool: "Fixture SDK", minVersion: "9", installUrl: need.installUrl, message: undefined });
-  // Without requires, the tool is the one the adapter names.
-  assert.deepEqual([checks.gamma.ready, checks.gamma.tool], [false, "Fixture SDK"]);
+  assert.deepEqual(Object.keys(checks), ["alpha", "beta", "gamma", "old", "unknown", "plain"]);
+  const pick = (check) => [check.state, check.ready, check.tool, check.version, check.minVersion, check.installUrl];
+  // Node.js reports its version: compared with minVersion.
+  assert.deepEqual(pick(checks.alpha), ["ready", true, "Node.js", process.versions.node, "22", undefined]);
+  assert.deepEqual(pick(checks.old), ["too-old", false, "Node.js", process.versions.node, "99", "https://nodejs.org/en/download"]);
+  assert.deepEqual(pick(checks.beta), ["missing", false, "Fixture SDK", undefined, "9", need.installUrl]);
+  // Found, but no version to compare: never ready.
+  assert.deepEqual(pick(checks.unknown), ["unchecked", false, "Fixture tool", undefined, "3", undefined]);
+  // Without requires, the tool is the one the adapter names, or the runtime's display name.
+  assert.deepEqual(pick(checks.gamma).slice(0, 3), ["missing", false, "Fixture SDK"]);
+  assert.deepEqual(pick(checks.plain).slice(0, 3), ["ready", true, "Node.js"]);
+  // The sidebar's track checks use the card's words for the track's runtime.
+  const runtimeCheck = async (id) => (await inTrack(id, () => doctor(root))).checks.find((c) => c.name.startsWith("Runtime: "));
+  assert.deepEqual(await runtimeCheck("beta"), { name: "Runtime: fixture-sdk", ok: false, message: "Needs Fixture SDK 9 or later. Install it from https://example.com/fixture-sdk." });
+  assert.deepEqual(await runtimeCheck("old"), { name: "Runtime: node", ok: false, message: "Needs Node.js 99 or later: Found " + process.versions.node + ". Install it from https://nodejs.org/en/download." });
+  assert.deepEqual(await runtimeCheck("unknown"), { name: "Runtime: fixture-found", ok: true, message: "Found Fixture tool: Version not checked; this track needs 3 or later." });
   // The check selects nothing and creates nothing.
   assert.equal(selectedTrack(root), null);
   assert.equal(await exists(join(root, ".workshop", "tracks")), false);

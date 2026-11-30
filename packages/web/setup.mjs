@@ -6,6 +6,7 @@ import { execute } from "../adapter-api/node.mjs";
 import { hostConfig, discoverSteps } from "../core/layout.mjs";
 import { activeTrack, activeTrackId, courseTracks, runWithTrack } from "../core/tracks.mjs";
 import { APPS_FORMAT } from "../core/apps-layout.mjs";
+import { atLeast, toolName, toolchainState, trackCheckLine } from "./src/ux/track-check.js";
 
 export function npmCLI() {
   const candidates = [
@@ -274,16 +275,8 @@ export async function doctor(root, { runScript = false, onSpawn } = {}) {
     }),
   );
   const minimum = manifest.engines?.node;
-  const match = minimum?.match(/^>=(\d+)(?:\.(\d+))?(?:\.(\d+))?$/);
-  const current = process.versions.node.split(".").map(Number);
-  const required = match
-    ? match.slice(1).map((x) => Number(x || 0))
-    : [22, 0, 0];
-  const ok =
-    current[0] > required[0] ||
-    (current[0] === required[0] &&
-      (current[1] > required[1] ||
-        (current[1] === required[1] && current[2] >= required[2])));
+  const match = minimum?.match(/^>=(\d+(?:\.\d+){0,2})$/);
+  const ok = atLeast(process.versions.node, match ? match[1] : "22") === true;
   checks.push({
     name: "Node.js",
     ok,
@@ -329,7 +322,7 @@ export const DOCTOR_SCRIPT_TIMEOUT_MS = 120000;
  * checked, so a learner installs only what their track needs.
  */
 async function trackChecks(root, track, steps, { runScript, onSpawn }) {
-  const { registry, labConfig } = await import("./runtime.mjs");
+  const { labConfig } = await import("./runtime.mjs");
   const checks = [];
   const runtimes = new Set([track.runtime]);
   for (const step of steps)
@@ -340,22 +333,15 @@ async function trackChecks(root, track, steps, { runScript, onSpawn }) {
     }
   for (const runtime of runtimes) {
     const name = "Runtime: " + runtime;
-    const adapter = registry.get(runtime);
-    if (!adapter) {
-      checks.push({ name, ok: false, message: "No runtime adapter is registered for '" + runtime + "'." });
+    const diagnostics = await detectRuntime(root, runtime);
+    const ok = !diagnostics.some((item) => item.level === "error");
+    // The track's own runtime is reported in the words of its card in the track chooser.
+    if (runtime === track.runtime && track.requires) {
+      const check = toolchainCheck(track, diagnostics);
+      checks.push({ name, ok: ok && check.state !== "too-old", message: trackCheckLine(check) });
       continue;
     }
-    let diagnostics;
-    try {
-      diagnostics = await adapter.detect({ workspaceRoot: resolve(root), env: courseEnvironment(root), signal: AbortSignal.timeout(15000), emit: () => {} });
-    } catch (error) {
-      diagnostics = [{ level: "error", message: error.message }];
-    }
-    checks.push({
-      name,
-      ok: !diagnostics.some((item) => item.level === "error"),
-      message: diagnostics.map((item) => item.message).join("; ").slice(0, 1000),
-    });
+    checks.push({ name, ok, message: diagnostics.map((item) => item.message).join("; ").slice(0, 1000) });
   }
   if (track.doctor) {
     const name = "Track checks (" + track.doctor + ")";
@@ -388,40 +374,44 @@ async function trackChecks(root, track, steps, { runScript, onSpawn }) {
   return checks;
 }
 /**
+ * A track's toolchain check from its adapter's diagnostics:
+ * `{ready, state, tool, version?, minVersion?, installUrl?, message}`. A
+ * diagnostic may carry the `version` the adapter found; it is compared with
+ * the track's requires.minVersion (src/ux/track-check.js, toolchainState).
+ * `ready` is true only for the "ready" state.
+ */
+export function toolchainCheck(track, diagnostics) {
+  if (!Array.isArray(diagnostics)) diagnostics = [{ level: "error", message: "The runtime adapter reported no result." }];
+  const found = !diagnostics.some((item) => item?.level === "error");
+  const version = diagnostics.find((item) => typeof item?.version === "string" && item.version)?.version;
+  const minVersion = track.requires?.minVersion;
+  const state = toolchainState({ found, version, minVersion });
+  return {
+    ready: state === "ready",
+    state,
+    tool: toolName(track.runtime, diagnostics, track.requires),
+    ...(version ? { version } : {}),
+    ...(minVersion ? { minVersion } : {}),
+    ...(track.requires?.installUrl ? { installUrl: track.requires.installUrl } : {}),
+    message: diagnostics.map((item) => String(item?.message ?? "")).join("; ").slice(0, 1000),
+  };
+}
+async function detectRuntime(root, runtime) {
+  const { registry } = await import("./runtime.mjs");
+  const adapter = registry.get(runtime);
+  if (!adapter) return [{ level: "error", message: "No runtime adapter is registered for '" + runtime + "'." }];
+  try {
+    return await adapter.detect({ workspaceRoot: resolve(root), env: courseEnvironment(root), signal: AbortSignal.timeout(15000), emit: () => {} });
+  } catch (error) {
+    return [{ level: "error", message: error.message }];
+  }
+}
+/**
  * The toolchain check of every track, for the track chooser: the track's
- * runtime adapter is detected, with nothing run inside the course. Each entry
- * is `{ready, tool, minVersion?, installUrl?, message}`; `tool` comes from the
- * track's `requires` or, without one, from the adapter's diagnostics.
+ * runtime adapter is detected, with nothing run inside the course.
  */
 export async function trackToolchains(root) {
-  const { registry } = await import("./runtime.mjs");
-  const entries = await Promise.all(
-    courseTracks(root).map(async (track) => {
-      const adapter = registry.get(track.runtime);
-      let diagnostics;
-      if (!adapter) diagnostics = [{ level: "error", message: "No runtime adapter is registered for '" + track.runtime + "'." }];
-      else
-        try {
-          diagnostics = await adapter.detect({ workspaceRoot: resolve(root), env: courseEnvironment(root), signal: AbortSignal.timeout(15000), emit: () => {} });
-        } catch (error) {
-          diagnostics = [{ level: "error", message: error.message }];
-        }
-      if (!Array.isArray(diagnostics)) diagnostics = [{ level: "error", message: "The runtime adapter reported no result." }];
-      const ready = !diagnostics.some((item) => item?.level === "error");
-      const named = /^(.+?) (?:unavailable|is not ready|available)\b/.exec(String(diagnostics[0]?.message ?? ""));
-      const tool = track.requires?.tool ?? named?.[1] ?? track.runtime;
-      return [
-        track.id,
-        {
-          ready,
-          tool,
-          ...(track.requires?.minVersion ? { minVersion: track.requires.minVersion } : {}),
-          ...(track.requires?.installUrl ? { installUrl: track.requires.installUrl } : {}),
-          message: diagnostics.map((item) => String(item?.message ?? "")).join("; ").slice(0, 1000),
-        },
-      ];
-    }),
-  );
+  const entries = await Promise.all(courseTracks(root).map(async (track) => [track.id, toolchainCheck(track, await detectRuntime(root, track.runtime))]));
   return Object.fromEntries(entries);
 }
 /** doctor for every track: {<track>: report}. For authors and CI. */

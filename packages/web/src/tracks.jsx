@@ -33,8 +33,8 @@ function TrackCheck({ id, check }) {
         {text.label}
       </span>
       {text.detail && <small>{text.detail}</small>}
-      {check && !check.ready && check.installUrl && (
-        <a href={check.installUrl} target="_blank" rel="noopener noreferrer">
+      {text.link && (
+        <a href={text.link} target="_blank" rel="noopener noreferrer">
           Install {check.tool}
         </a>
       )}

@@ -5,14 +5,25 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 const diagnostic = (context, message) =>
   context.emit?.({ type: "diagnostic", text: message + "\n" });
-async function detect(executable, args, context, label) {
+// With `reportsVersion`, the probe prints the tool's version (`dotnet
+// --version`), and a ready diagnostic carries it as `version`.
+async function detect(executable, args, context, label, { reportsVersion = false } = {}) {
   try {
-    const result = await execute(executable, args, context);
+    let output = "";
+    const result = await execute(executable, args, {
+      ...context,
+      emit: (event) => {
+        if (event.type === "stdout") output = (output + event.text).slice(0, 2000);
+        context.emit?.(event);
+      },
+    });
+    const version = reportsVersion && result.exitCode === 0 ? /^\s*v?(\d+(?:\.\d+)*[^\s]*)/.exec(output)?.[1] : undefined;
     return [
       {
         level: result.exitCode === 0 ? "info" : "error",
         message:
-          label + (result.exitCode === 0 ? " available" : " is not ready"),
+          label + (result.exitCode === 0 ? " available" + (version ? " (" + version + ")" : "") : " is not ready"),
+        ...(version ? { version } : {}),
       },
     ];
   } catch {
@@ -79,7 +90,7 @@ export function createDotnetAdapter({ executable = "dotnet" } = {}) {
     id: "dotnet",
     outputs: ["/bin/", "/obj/"],
     apiVersion: 1,
-    detect: (context) => detect(executable, ["--version"], context, ".NET SDK"),
+    detect: (context) => detect(executable, ["--version"], context, ".NET SDK", { reportsVersion: true }),
     async prepare(context) {
       if (
         !(await readdir(context.workspaceRoot)).some((name) =>
