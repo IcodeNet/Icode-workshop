@@ -17,7 +17,9 @@ const RUNTIME_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const MODULE_ID_MAX = 200;
 const ENTITLEMENT = /^[A-Za-z0-9._:-]{1,64}$/;
 const UNSAFE_TEXT = /[\p{C}\p{Zl}\p{Zp}]/u;
-const TRACK_KEYS = new Set(["id", "title", "description", "runtime", "language", "testScript", "setup", "doctor", "modules", "steps", "exclude", "entitlement"]);
+const TRACK_KEYS = new Set(["id", "title", "description", "runtime", "language", "testScript", "setup", "doctor", "modules", "steps", "exclude", "entitlement", "requires"]);
+const REQUIRES_KEYS = new Set(["tool", "minVersion", "installUrl"]);
+const MIN_VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,19}$/;
 
 export const isTrackId = (value) => typeof value === "string" && TRACK_ID.test(value) && !RESERVED.test(value);
 /** An error with a stable `code` (TRACK_REQUIRED, UNKNOWN_TRACK, TRACK_LOCKED, STEP_NOT_IN_TRACK). */
@@ -36,6 +38,49 @@ const script = (value, field, track) => {
   if (typeof value !== "string" || !SCRIPT_NAME.test(value)) throw new Error("Invalid " + field + " script name in track " + track);
   return value;
 };
+
+/**
+ * The optional toolchain a track needs: `{tool, minVersion?, installUrl?}`.
+ * The track chooser and the message of a run that finds no toolchain name it.
+ */
+function requires(value, track) {
+  if (value === undefined) return undefined;
+  const fail = () => new Error("Invalid requires in track " + track + ": use {\"tool\", \"minVersion\", \"installUrl\"} with an https installUrl");
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw fail();
+  for (const key of Object.keys(value)) if (!REQUIRES_KEYS.has(key)) throw fail();
+  const { tool, minVersion, installUrl } = value;
+  if (typeof tool !== "string" || !tool.trim() || tool.length > 40 || UNSAFE_TEXT.test(tool)) throw fail();
+  if (minVersion !== undefined && (typeof minVersion !== "string" || !MIN_VERSION.test(minVersion))) throw fail();
+  if (installUrl !== undefined) {
+    let url;
+    try {
+      url = typeof installUrl === "string" && installUrl.length <= 300 && !UNSAFE_TEXT.test(installUrl) ? new URL(installUrl) : null;
+    } catch {
+      url = null;
+    }
+    if (!url || url.protocol !== "https:" || url.username || url.password) throw fail();
+  }
+  return Object.freeze({ tool: tool.trim(), ...(minVersion ? { minVersion } : {}), ...(installUrl ? { installUrl } : {}) });
+}
+/** What a track needs, in words: ".NET SDK 10 or later". */
+export function requirementText(need) {
+  return need.tool + (need.minVersion ? " " + need.minVersion + " or later" : "");
+}
+/**
+ * The diagnostics of a run that finds no toolchain, with the error naming the
+ * tool, the minimum version and the install link the track declares. Without
+ * a declaration the adapter's own diagnostics stand.
+ */
+export function withInstallAdvice(diagnostics, need) {
+  if (!need || !Array.isArray(diagnostics)) return diagnostics;
+  const index = diagnostics.findIndex((item) => item?.level === "error");
+  if (index < 0) return diagnostics;
+  const original = String(diagnostics[index].message ?? "");
+  const state = /^.+? is not ready\b/.test(original) ? " is not ready. " : " unavailable. ";
+  const message = need.tool + state + "This track needs " + requirementText(need) + "." + (need.installUrl ? " Install it from " + need.installUrl + "," : " Install it,") + " then run the tests again.";
+  const advice = { level: "error", message, tool: need.tool, ...(need.minVersion ? { minVersion: need.minVersion } : {}), ...(need.installUrl ? { installUrl: need.installUrl } : {}), detail: original };
+  return diagnostics.map((item, i) => (i === index ? advice : item));
+}
 
 // The characters the test runner allows in lab.json#testScript, starting with a letter or digit.
 const TEST_SCRIPT = /^[a-zA-Z0-9][a-zA-Z0-9:_-]{0,79}$/;
@@ -79,6 +124,7 @@ export function validateTracks(list) {
       steps: idList(track.steps, (item) => STEP_ID.test(item), "steps", track.id),
       exclude: idList(track.exclude, (item) => STEP_ID.test(item), "exclude", track.id),
       entitlement: track.entitlement,
+      ...(track.requires !== undefined ? { requires: requires(track.requires, track.id) } : {}),
     });
   });
 }

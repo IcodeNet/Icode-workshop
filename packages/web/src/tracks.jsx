@@ -5,6 +5,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { hasTrackParameter, setTrack, trackFromUrl, trackUrl, withTrack } from "./track-client.js";
 import { TipButton } from "./controls.jsx";
+import { splitInstallLink, trackCheckText } from "./ux/track-check.js";
 
 async function request(path, options) {
   const response = await fetch("/api" + path, { ...options, headers: { "content-type": "application/json", ...options?.headers } });
@@ -23,7 +24,24 @@ function gateClass() {
   const theme = document.documentElement.getAttribute("data-theme");
   return "app track-gate " + (theme === "light" ? "theme-light" : theme === "high-contrast" ? "dark theme-hc" : "dark theme-dark");
 }
-export function TrackChooser({ tracks, notice, onChoose, busy }) {
+function TrackCheck({ id, check }) {
+  const text = trackCheckText(check);
+  if (!text) return null;
+  return (
+    <p className="track-check" id={"track-check-" + id}>
+      <span className="badge" data-tone={text.tone}>
+        {text.label}
+      </span>
+      {text.detail && <small>{text.detail}</small>}
+      {check && !check.ready && check.installUrl && (
+        <a href={check.installUrl} target="_blank" rel="noopener noreferrer">
+          Install {check.tool}
+        </a>
+      )}
+    </p>
+  );
+}
+export function TrackChooser({ tracks, notice, onChoose, busy, checks }) {
   const heading = useRef(null);
   useEffect(() => heading.current?.focus(), []);
   return (
@@ -41,21 +59,57 @@ export function TrackChooser({ tracks, notice, onChoose, busy }) {
         </p>
       )}
       <ul className="track-cards">
-        {tracks.map((track) => (
-          <li key={track.id}>
-            <button className="track-card" disabled={busy} onClick={() => onChoose(track.id)} data-track={track.id}>
-              <strong>{track.title}</strong>
-              {track.language && track.language !== track.title && <small>{track.language}</small>}
-              {track.description && <span>{track.description}</span>}
-              <small>
-                {track.steps} {track.steps === 1 ? "step" : "steps"}
-              </small>
-            </button>
-          </li>
-        ))}
+        {tracks.map((track) => {
+          const check = checks === undefined ? undefined : (checks?.[track.id] ?? null);
+          const shown = Boolean(trackCheckText(check));
+          return (
+            <li key={track.id} className="track-option">
+              <button className="track-card" disabled={busy} onClick={() => onChoose(track.id)} data-track={track.id} aria-describedby={shown ? "track-check-" + track.id : undefined}>
+                <strong>{track.title}</strong>
+                {track.language && <small>{track.language}</small>}
+                {track.description && <span>{track.description}</span>}
+                <small className="track-steps">
+                  {track.steps} {track.steps === 1 ? "step" : "steps"}
+                </small>
+              </button>
+              {shown && <TrackCheck id={track.id} check={check} />}
+            </li>
+          );
+        })}
       </ul>
     </main>
   );
+}
+
+/** A run diagnostic as text, with the install link of the track's toolchain as a link. */
+export function DiagnosticMessage({ item }) {
+  const [before, url, after] = splitInstallLink(item);
+  if (!url) return item.message;
+  return (
+    <>
+      {before}
+      <a href={url} target="_blank" rel="noopener noreferrer">
+        {url}
+      </a>
+      {after}
+    </>
+  );
+}
+
+/** The toolchain check of every track ({<id>: check}), or null when it cannot be read. */
+function useTrackChecks(active) {
+  const [checks, setChecks] = useState(undefined);
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    request("/tracks/checks")
+      .then((data) => !cancelled && setChecks(data.checks && typeof data.checks === "object" ? data.checks : null))
+      .catch(() => !cancelled && setChecks(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [active]);
+  return checks;
 }
 
 /**
@@ -65,6 +119,7 @@ export function TrackChooser({ tracks, notice, onChoose, busy }) {
 export function TrackGate({ children }) {
   const [state, setState] = useState({ status: "loading" });
   const [busy, setBusy] = useState(false);
+  const checks = useTrackChecks(state.status === "choose");
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -116,6 +171,7 @@ export function TrackGate({ children }) {
           tracks={state.info.tracks}
           notice={state.notice}
           busy={busy}
+          checks={checks}
           onChoose={async (id) => {
             setBusy(true);
             try {

@@ -387,6 +387,43 @@ async function trackChecks(root, track, steps, { runScript, onSpawn }) {
   }
   return checks;
 }
+/**
+ * The toolchain check of every track, for the track chooser: the track's
+ * runtime adapter is detected, with nothing run inside the course. Each entry
+ * is `{ready, tool, minVersion?, installUrl?, message}`; `tool` comes from the
+ * track's `requires` or, without one, from the adapter's diagnostics.
+ */
+export async function trackToolchains(root) {
+  const { registry } = await import("./runtime.mjs");
+  const entries = await Promise.all(
+    courseTracks(root).map(async (track) => {
+      const adapter = registry.get(track.runtime);
+      let diagnostics;
+      if (!adapter) diagnostics = [{ level: "error", message: "No runtime adapter is registered for '" + track.runtime + "'." }];
+      else
+        try {
+          diagnostics = await adapter.detect({ workspaceRoot: resolve(root), env: courseEnvironment(root), signal: AbortSignal.timeout(15000), emit: () => {} });
+        } catch (error) {
+          diagnostics = [{ level: "error", message: error.message }];
+        }
+      if (!Array.isArray(diagnostics)) diagnostics = [{ level: "error", message: "The runtime adapter reported no result." }];
+      const ready = !diagnostics.some((item) => item?.level === "error");
+      const named = /^(.+?) (?:unavailable|is not ready|available)\b/.exec(String(diagnostics[0]?.message ?? ""));
+      const tool = track.requires?.tool ?? named?.[1] ?? track.runtime;
+      return [
+        track.id,
+        {
+          ready,
+          tool,
+          ...(track.requires?.minVersion ? { minVersion: track.requires.minVersion } : {}),
+          ...(track.requires?.installUrl ? { installUrl: track.requires.installUrl } : {}),
+          message: diagnostics.map((item) => String(item?.message ?? "")).join("; ").slice(0, 1000),
+        },
+      ];
+    }),
+  );
+  return Object.fromEntries(entries);
+}
 /** doctor for every track: {<track>: report}. For authors and CI. */
 export async function doctorAllTracks(root, options) {
   const reports = {};

@@ -21,7 +21,7 @@ import {
 } from "../core/tracks.mjs";
 import { discoverSteps, stepLayout } from "../core/layout.mjs";
 import { allProgress, courseConfig, readProgress, updateProgress, updateQuestionProgress } from "./course.mjs";
-import { labConfig, testLab } from "./runtime.mjs";
+import { labConfig, registry, testLab } from "./runtime.mjs";
 import { lessonDocuments } from "./lessons.mjs";
 import { selectWorkspace, workspacePath, resetWorkspace, listBackups } from "./workspaces.mjs";
 import { readProjectFile, writeProjectFile, listFiles } from "./files.mjs";
@@ -30,7 +30,7 @@ import { diffSides, touchedFiles } from "./diff.mjs";
 import { executionWorkspace } from "./variants.mjs";
 import { withPlaygroundHooks } from "./playground-ops.mjs";
 import { courseOperations, indicatorStatus, startAction, trackOperations, validateOperations, actionRun } from "./operations.mjs";
-import { doctor, doctorAllTracks, packageRoots, setupCourse } from "./setup.mjs";
+import { doctor, doctorAllTracks, packageRoots, setupCourse, trackToolchains } from "./setup.mjs";
 import { acceptanceRun, validateTrackCourse } from "./track-validate.mjs";
 
 const exists = (path) => access(path).then(() => true, () => false);
@@ -457,4 +457,50 @@ test("a course without tracks behaves as before", async () => {
   // A broken course.json declares no tracks; other code reports the manifest.
   await writeFile(join(root, "course.json"), "{ not json");
   assert.deepEqual(courseTracks(root), []);
+});
+
+test("the toolchain check of every track, and a run without the toolchain, name what the track declares", async () => {
+  if (!registry.get("fixture-sdk"))
+    registry.register({
+      id: "fixture-sdk",
+      apiVersion: 1,
+      detect: async () => [{ level: "error", message: "Fixture SDK unavailable. Install/configure its toolchain before running this lab." }],
+      prepare: async () => {},
+      run: async () => {
+        throw new Error("never runs");
+      },
+    });
+  const need = { tool: "Fixture SDK", minVersion: "9", installUrl: "https://example.com/fixture-sdk" };
+  const root = await tracksCourse({
+    course: {
+      tracks: [
+        { id: "alpha", title: "Alpha", runtime: "node", requires: { tool: "Node.js", minVersion: "22" } },
+        { id: "beta", title: "Beta", runtime: "fixture-sdk", steps: ["02"], requires: need },
+        { id: "gamma", title: "Gamma", runtime: "fixture-sdk", steps: ["02"] },
+      ],
+    },
+    files: {
+      "exercises/02/tracks/beta/lab.json": { schemaVersion: 1, entry: "index.mjs" },
+      "exercises/02/tracks/gamma/lab.json": { schemaVersion: 1, entry: "index.mjs" },
+      "exercises/02/tracks/gamma/problem/index.mjs": "",
+      "exercises/02/tracks/gamma/solution/index.mjs": "",
+    },
+  });
+  const checks = await trackToolchains(root);
+  assert.deepEqual(Object.keys(checks), ["alpha", "beta", "gamma"]);
+  assert.deepEqual({ ready: checks.alpha.ready, tool: checks.alpha.tool, minVersion: checks.alpha.minVersion }, { ready: true, tool: "Node.js", minVersion: "22" });
+  assert.equal(Object.hasOwn(checks.alpha, "installUrl"), false);
+  assert.deepEqual({ ...checks.beta, message: undefined }, { ready: false, tool: "Fixture SDK", minVersion: "9", installUrl: need.installUrl, message: undefined });
+  // Without requires, the tool is the one the adapter names.
+  assert.deepEqual([checks.gamma.ready, checks.gamma.tool], [false, "Fixture SDK"]);
+  // The check selects nothing and creates nothing.
+  assert.equal(selectedTrack(root), null);
+  assert.equal(await exists(join(root, ".workshop", "tracks")), false);
+
+  const run = await inTrack("beta", () => testLab(root, "02"));
+  assert.equal(run.status, "unavailable");
+  assert.equal(run.output, "Fixture SDK unavailable. This track needs Fixture SDK 9 or later. Install it from https://example.com/fixture-sdk, then run the tests again.");
+  assert.deepEqual(run.summary.diagnostics.map((item) => [item.tool, item.minVersion, item.installUrl]), [["Fixture SDK", "9", need.installUrl]]);
+  const plain = await inTrack("gamma", () => testLab(root, "02"));
+  assert.equal(plain.output, "Fixture SDK unavailable. Install/configure its toolchain before running this lab.");
 });
