@@ -9,7 +9,8 @@ import { runWithTrack } from "../core/tracks.mjs";
 import { tracksCourse } from "./test-support/tracks-course.mjs";
 import { taskLine, unimplemented } from "./src/ux/task.js";
 import { courseConfig } from "./course.mjs";
-import { nativeCourse, appsCourse } from "./test-support/workspace-course.mjs";
+import { nativeCourse, appsCourse, writeTree } from "./test-support/workspace-course.mjs";
+import { rm } from "node:fs/promises";
 import { APPS_SETTINGS_KEY as SETTINGS } from "../core/apps-layout.mjs";
 
 test("a course that declares nothing keeps working with defaults", async () => {
@@ -242,6 +243,29 @@ test("a recap step and a starter without test files have no tests; a run on them
     assert.equal(result.status, "no-tests", id);
     assert.equal(result.summary.status, "no-tests", id);
   }
+});
+
+test("the test file search skips node_modules and .git and notices files added or removed later", async () => {
+  const root = await nativeCourse({
+    files: {
+      "exercises/03/lab.json": { schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "Reading only" },
+      "exercises/03/problem/index.mjs": "export const value = 1;\n",
+      "exercises/03/problem/node_modules/dep/index.test.mjs": "\n",
+      "exercises/03/problem/.git/hooks/test.js": "\n",
+      "exercises/03/problem/src/deep/util.mjs": "\n",
+    },
+  });
+  const dir = join(root, "exercises", "03", "problem");
+  assert.equal(await holdsTests(dir, "node"), false);
+  assert.equal(await holdsTests(dir, "node"), false, "the cached answer");
+  await writeTree(root, { "exercises/03/problem/src/deep/util.test.mjs": "\n" });
+  assert.equal(await holdsTests(dir, "node"), true, "a test file added in a subfolder");
+  await rm(join(dir, "src", "deep", "util.test.mjs"));
+  assert.equal(await holdsTests(dir, "node"), false, "the test file removed again");
+  const later = join(root, "exercises", "09", "problem");
+  assert.equal(await holdsTests(later, "node"), false);
+  await writeTree(root, { "exercises/09/problem/index.test.mjs": "\n" });
+  assert.equal(await holdsTests(later, "node"), true, "a folder that appears later");
 });
 
 test("a recap step has no tests in every track", async () => {
