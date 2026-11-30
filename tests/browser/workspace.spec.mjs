@@ -3,6 +3,7 @@
 import { test, expect } from "@playwright/test";
 import { expectEditor, fillEditor, moreAction, moreControl } from "./editor.mjs";
 import { readFile } from "node:fs/promises";
+import { shot } from "./screenshots.mjs";
 
 const problem01 = await readFile("examples/exercises/01/problem/index.mjs", "utf8");
 const solution01 = await readFile("examples/exercises/01/solution/index.mjs", "utf8");
@@ -107,11 +108,11 @@ test("rich diff: deep links, lesson links, keyboard shortcuts, whitespace and sy
   await expect(
     page.getByRole("list", { name: "Files for this step" }).getByRole("listitem").filter({ hasText: "index.mjs" }).first(),
   ).toContainText("matches solution");
-  await page.screenshot({ path: "docs/screenshots/workshop-touched-files.png", fullPage: true });
+  await page.screenshot({ path: shot("workshop-touched-files.png"), fullPage: true });
   await page.getByRole("tab", { name: "Compare", exact: true }).click();
   await page.getByLabel("Compare left version").selectOption("problem");
   await expect(page.getByRole("region", { name: "Diff of index.mjs" })).toBeVisible();
-  await page.screenshot({ path: "docs/screenshots/workshop-diff.png", fullPage: true });
+  await page.screenshot({ path: shot("workshop-diff.png"), fullPage: true });
   expect(errors).toEqual([]);
 });
 

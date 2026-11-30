@@ -35,8 +35,8 @@ jobs:
         if: always()
         with:
           name: browser-evidence
+          # Screenshots of the run are in test-results/screenshots/; docs/screenshots/ changes only with pnpm screenshots:update.
           path: |
-            docs/screenshots/
             test-results/
 
   process-portability:
