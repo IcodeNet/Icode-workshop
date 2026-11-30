@@ -99,7 +99,7 @@ tracks/
 
 For each track and step, the first match wins, as in the native layout: left out by the track; the track's own module (`tracks/<track>/exercises/NN.<module>/`); the track's apps in the module (`exercises/NN.<module>/tracks/<track>/`); the shared apps. A step is a module folder and a step number. Step IDs are the order of every step of the course, at most 99, so a step has the same ID in every track and answers to its shared check questions count in every track. Without `modules` in `course.json`, the outline groups steps by module folder, and a track's `modules` list names module folders (`"modules": ["01.basics"]`).
 
-The exercise introduction and wrap-up of a module are shared. The problem lesson and the solution explanation are the `README.mdx` files of the apps the track uses. Run tests runs the track's `testScript` when it declares one, otherwise `workshop.json#testScript`. Apps have no `lab.json`; validation checks that both apps exist and hold the same test files.
+The exercise introduction and wrap-up of a module are shared. The problem lesson and the solution explanation are the `README.mdx` files of the apps the track uses. Run tests runs the track's `testScript` when it declares one, otherwise `workshop.json#testScript`; the script runs in the app, so each of the track's apps needs it in its own `package.json`, which validation checks. Apps have no `lab.json`; validation checks that both apps exist and hold the same test files.
 
 ### Lab manifests
 
