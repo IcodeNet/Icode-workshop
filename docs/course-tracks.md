@@ -112,6 +112,14 @@ Step IDs are two digits and are scoped to a track. Progress is stored per track,
 
 The selected track is stored in `.workshop/track.json` (`{"selected": "<id>"}`), written atomically and never through a symlink. `workshop track <id>` and `PUT /api/track` select one; each client can also name its track per request (see API), so two clients on two tracks work independently. A course with tracks and no selected track answers track-dependent requests with `TRACK_REQUIRED` until a track is chosen. Nothing is created in a track's state folder until the learner works in it.
 
+**State from before tracks.** A course that adds tracks keeps each track's state in `.workshop/tracks/<track>/`. On the first command in a tracked course (the CLI, the workbench server or the MCP server), state at the old place (`.workshop/playgrounds/`, `saved-playgrounds/`, `runs/`, and a `progress.json` with a `completed` list) moves into the default track, the first track without an `entitlement` that the learner may use. This happens only when that track has no state folder yet:
+- A backup of everything that moves goes to `.workshop/update-backups/<time>/` first.
+- The folders are renamed into the track's state folder; when the track folder is on another device, they are copied and then removed.
+- `progress.json` is copied. At course level it keeps only the answers to shared lessons' questions.
+- One line says what moved where. Nothing is overwritten, symlinks are refused (nothing moves), and nothing outside `.workshop` is read or written. Once the track folder exists, the move never runs again.
+
+**Track prompts.** Messages that ask for a track name the command `workshop track <id>`. A course wrapper can set `ICODE_TRACK_CMD` to its own command (for example `npm run track`), and the prompts show that instead. Only letters, digits, spaces and `._:/-` are accepted, up to 60 characters.
+
 A step the active track does not provide is never served from another track: `GET /api/exercise` answers `STEP_NOT_IN_TRACK` with the tracks that have it, and the outline (`GET /api/exercises`) lists such steps in `notInTrack`.
 
 ## In the workbench

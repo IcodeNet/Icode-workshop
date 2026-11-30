@@ -8,6 +8,7 @@ import { integrationStatus, readIntegration } from "./integrations.mjs";
 import { planMigration, migrateWorkspace } from "./migration.mjs";
 import { askTutor, tutorConfig } from "./tutor.mjs";
 import { courseConfig, readProgress, updateProgress, allProgress } from "./course.mjs";
+import { migrateLegacyStateOnce } from "../core/legacy-state.mjs";
 import { activeTrackId, courseTracks, resolveTrack, runWithTrack, selectTrack, selectedTrack, trackError, trackSteps } from "../core/tracks.mjs";
 import { executionWorkspace } from "./variants.mjs";
 import { startPreview, stopPreview, stopAllPreviews } from "./previews.mjs";
@@ -90,6 +91,8 @@ const root = resolve(
   process.env.WORKSHOP_CONTENT ??
     fileURLToPath(new URL("../../examples", import.meta.url)),
 );
+// A learner's state from before the course had tracks moves into the default track, once.
+if (courseTracks(root).length) migrateLegacyStateOnce(root, (line) => console.log(line));
 const port = Number(process.env.WORKSHOP_API_PORT ?? 4317);
 const host = "127.0.0.1";
 const allowedOrigin = "http://127.0.0.1:5173";

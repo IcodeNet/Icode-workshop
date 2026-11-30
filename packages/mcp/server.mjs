@@ -6,6 +6,7 @@ import { z } from "zod";
 import { resolve, join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { courseConfig, readProgress, allProgress } from "../web/course.mjs";
+import { migrateLegacyStateOnce } from "../core/legacy-state.mjs";
 import { courseTracks, resolveTrack, runWithTrack, selectedTrack, trackSteps } from "../core/tracks.mjs";
 import { labConfig } from "../web/runtime.mjs";
 import { listFiles, readProjectFile } from "../web/files.mjs";
@@ -13,6 +14,8 @@ import { diffSides, parseSide, touchedFiles } from "../web/diff.mjs";
 const root = resolve(
   process.env.WORKSHOP_CONTENT || process.argv[2] || "examples",
 );
+// A learner's state from before the course had tracks moves into the default track, once (stdout is the protocol).
+if (courseTracks(root).length) migrateLegacyStateOnce(root, (line) => console.error(line));
 const server = new McpServer({ name: "icode-workshop", version: "0.1.0" });
 const id = z.string().regex(/^\d{2}$/);
 const variant = z
