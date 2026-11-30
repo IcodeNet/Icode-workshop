@@ -1,6 +1,7 @@
 // Long-lived course processes (for example a local database or mock API)
 // declared in course.json `sidecars` and started with the workshop.
-import { courseOperations, startScript } from "./operations.mjs";
+import { courseOperations, inScope, startScript } from "./operations.mjs";
+import { courseTracks, runWithTrack, selectedTrack } from "../core/tracks.mjs";
 import { registerProcess } from "./processes.mjs";
 
 export const SIDECAR_LOG_LINES = 500;
@@ -29,10 +30,13 @@ function launch(root, state) {
   state.startedAt = new Date().toISOString();
   let session;
   try {
-    session = startScript(root, state.script, {
-      env: { ICODE_SIDECAR: state.name },
-      emit: (event) => appendLog(state, event.type, event.text),
-    });
+    // A scoped sidecar runs in its track (ICODE_TRACK); a shared one in none.
+    session = runWithTrack(state.tracks ? state.track : null, () =>
+      startScript(root, state.script, {
+        env: { ICODE_SIDECAR: state.name },
+        emit: (event) => appendLog(state, event.type, event.text),
+      }),
+    );
   } catch (error) {
     state.status = "failed";
     state.session = null;
@@ -69,23 +73,47 @@ function launch(root, state) {
   );
 }
 
-/** Start every configured sidecar not already running. */
-export async function startSidecars(root) {
+const selected = (root) => (courseTracks(root).length ? selectedTrack(root) : null);
+/**
+ * Start every configured sidecar not already running: shared ones, and those
+ * scoped to the selected track. `onlyScoped` leaves shared sidecars alone.
+ */
+export async function startSidecars(root, { onlyScoped = false } = {}) {
   const { sidecars: configured } = await courseOperations(root);
-  for (const { name, script } of configured) {
+  const track = selected(root);
+  for (const { name, script, tracks } of configured) {
+    if (!inScope({ tracks }, track) || (onlyScoped && !tracks)) continue;
     const existing = sidecars.get(name);
     if (existing?.session) continue;
     const state = existing || { name, script, logs: [], exitCode: null };
     state.script = script;
+    state.tracks = tracks;
+    state.track = tracks ? track : null;
     sidecars.set(name, state);
     launch(root, state);
   }
   return listSidecars();
 }
+/**
+ * After the selected track changes: stop the sidecars scoped to other tracks
+ * and start those of the selected one. Shared sidecars are not touched.
+ */
+export async function syncSidecars(root) {
+  const { sidecars: configured } = await courseOperations(root);
+  const track = selected(root);
+  for (const { name, tracks } of configured) {
+    const state = sidecars.get(name);
+    if (!tracks || !state?.session) continue;
+    // Also restart one that runs for a different track of its list.
+    if (!tracks.includes(track) || state.track !== track) await stopSidecar(name).catch(() => {});
+  }
+  return startSidecars(root, { onlyScoped: true });
+}
 export function listSidecars() {
   return [...sidecars.values()].map((s) => ({
     name: s.name,
     script: s.script,
+    ...(s.tracks ? { tracks: s.tracks, track: s.track } : {}),
     status: s.status,
     pid: s.session?.pid ?? null,
     startedAt: s.startedAt,
@@ -110,9 +138,13 @@ export async function restartSidecar(root, name) {
   const { sidecars: configured } = await courseOperations(root);
   const config = configured.find((s) => s.name === name);
   if (!config) throw new Error("Unknown sidecar");
+  const track = selected(root);
+  if (!inScope(config, track)) throw new Error("This sidecar belongs to another track");
   await stopSidecar(name).catch(() => {});
   const state = sidecars.get(name) || { name, logs: [], exitCode: null };
   state.script = config.script;
+  state.tracks = config.tracks;
+  state.track = config.tracks ? track : null;
   sidecars.set(name, state);
   state.logs.push(`[${name}] restarting`);
   launch(root, state);

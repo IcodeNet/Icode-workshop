@@ -10,6 +10,7 @@ import { startProcess } from "../adapter-api/node.mjs";
 import { courseEnvironment, npmCLI } from "./setup.mjs";
 import { assertSafePath } from "./files.mjs";
 import { registerProcess } from "./processes.mjs";
+import { activeTrackId, courseTracks, isTrackId } from "../core/tracks.mjs";
 
 const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
 // Must start with a letter or digit so a script name can never become an npm flag.
@@ -36,6 +37,16 @@ const text = (value, max, field) => {
 };
 const optionalText = (value, max, field) =>
   value === undefined ? undefined : text(value, max, field);
+
+/** Optional `tracks` scope of an action, indicator or sidecar: a list of track ids. Pure. */
+export function validateScope(tracks, where) {
+  if (tracks === undefined) return {};
+  if (!Array.isArray(tracks) || !tracks.length || tracks.length > 20 || tracks.some((id) => !isTrackId(id)) || new Set(tracks).size !== tracks.length)
+    throw new Error("Invalid tracks list in " + where);
+  return { tracks: [...tracks] };
+}
+/** Is an entry shared, or scoped to `track`? */
+export const inScope = (entry, track) => !entry.tracks || (track !== null && entry.tracks.includes(track));
 
 export function validateIndicatorPath(path) {
   if (
@@ -67,6 +78,7 @@ export function validateIndicators(list) {
       path: validateIndicatorPath(indicator.path),
       message: text(indicator.message, 500, "indicator message"),
       level,
+      ...validateScope(indicator.tracks, "indicator " + indicator.path),
     });
   }
   return indicators;
@@ -115,6 +127,7 @@ export function validateOperations(course = {}, scripts = {}) {
         ),
         destructive: Boolean(action.destructive),
         cancelGraceSeconds: grace,
+        ...validateScope(action.tracks, "action " + action.id),
       });
     }
   }
@@ -134,6 +147,7 @@ export function validateOperations(course = {}, scripts = {}) {
       sidecars.push({
         name,
         script: requireScript(sidecar.script, "sidecar " + name),
+        ...validateScope(sidecar.tracks, "sidecar " + name),
       });
     }
   }
@@ -148,7 +162,25 @@ export async function courseOperations(root) {
   const pkg = (await readJson(join(resolve(root), "package.json"))) ?? {};
   const scripts =
     pkg.scripts && typeof pkg.scripts === "object" ? pkg.scripts : {};
-  return validateOperations(course, scripts);
+  const operations = validateOperations(course, scripts);
+  assertDeclaredScopes(root, [...operations.actions, ...operations.indicators, ...operations.sidecars]);
+  return operations;
+}
+function assertDeclaredScopes(root, entries) {
+  const declared = new Set(courseTracks(root).map((track) => track.id));
+  for (const entry of entries)
+    for (const id of entry.tracks ?? [])
+      if (!declared.has(id)) throw new Error("Unknown track '" + id + "' in the tracks list of " + (entry.id ?? entry.name ?? entry.path));
+}
+/** Operations of the active track: shared ones and those scoped to it. */
+export async function trackOperations(root) {
+  const operations = await courseOperations(root);
+  const track = activeTrackId(root);
+  return {
+    actions: operations.actions.filter((item) => inScope(item, track)),
+    indicators: operations.indicators,
+    sidecars: operations.sidecars.filter((item) => inScope(item, track)),
+  };
 }
 
 /**
@@ -162,9 +194,25 @@ export async function indicatorStatus(root) {
   let indicators = [];
   try {
     indicators = validateIndicators((await readManifest(root)).indicators);
+    assertDeclaredScopes(root, indicators);
   } catch (e) {
     errors.push(e.message);
   }
+  // A scoped indicator is checked in every track: what costs money keeps
+  // costing money after a switch. Seen from another track it names its owner.
+  let viewing = null;
+  let titles = new Map();
+  try {
+    titles = new Map(courseTracks(root).map((track) => [track.id, track.title]));
+    viewing = titles.size ? activeTrackId(root) : null;
+  } catch {
+    viewing = null;
+  }
+  indicators = indicators.map((indicator) =>
+    inScope(indicator, viewing)
+      ? indicator
+      : { ...indicator, message: indicator.tracks.map((id) => titles.get(id) ?? id).join(", ") + " track: " + indicator.message },
+  );
   for (const indicator of indicators) {
     try {
       const path = await assertSafePath(join(resolve(root), indicator.path));
@@ -311,6 +359,7 @@ const snapshot = (run) => ({
   runId: run.runId,
   actionId: run.action.id,
   label: run.action.label,
+  ...(run.action.track ? { track: run.action.track } : {}),
   destructive: run.action.destructive,
   cancelGraceSeconds: run.action.cancelGraceSeconds,
   status: run.status,
@@ -386,6 +435,9 @@ export async function startAction(root, actionId) {
   const { actions } = await courseOperations(root);
   const action = actions.find((item) => item.id === actionId);
   if (!action) throw new Error("Unknown course action");
+  const track = activeTrackId(root);
+  if (!inScope(action, track)) throw new Error("This action belongs to another track");
+  if (track) action.track = track;
   if (current) throw new Error("Another course action is already running");
   const run = {
     runId: randomUUID(),

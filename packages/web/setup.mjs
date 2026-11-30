@@ -4,6 +4,7 @@ import { join, dirname, delimiter, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { execute } from "../adapter-api/node.mjs";
 import { hostConfig, discoverSteps } from "../core/layout.mjs";
+import { activeTrack, activeTrackId, courseTracks, runWithTrack } from "../core/tracks.mjs";
 import { APPS_FORMAT } from "../core/apps-layout.mjs";
 
 export function npmCLI() {
@@ -27,8 +28,18 @@ export function npmCLI() {
     throw new Error("npm CLI not found. Install Node.js with npm and retry.");
   return cli;
 }
+/** ICODE_TRACK for scripts and tools started in a track; nothing for a course without tracks. */
+export function trackEnvironment(root) {
+  try {
+    const track = activeTrackId(root);
+    return track ? { ICODE_TRACK: track } : {};
+  } catch {
+    return {};
+  }
+}
 export function courseEnvironment(root) {
   return {
+    ...trackEnvironment(root),
     PATH:
       join(resolve(root), "node_modules", ".bin") +
       delimiter +
@@ -187,6 +198,20 @@ const workspacePattern = (pattern) =>
         .join("/") +
       "$",
   );
+/** Predicate: is a course-relative path inside another track's folder? */
+export function foreignTrackPath(root) {
+  let track;
+  try {
+    track = activeTrackId(root);
+  } catch {
+    track = null;
+  }
+  if (!track) return () => false;
+  return (rel) => {
+    const match = rel.match(/^(?:exercises\/[^/]+\/tracks|tracks)\/([^/]+)(?:\/|$)/);
+    return Boolean(match && match[1] !== track);
+  };
+}
 /**
  * Independent package roots of a course (apps with their own
  * package.json are checked too): every directory with a package.json, except
@@ -211,6 +236,9 @@ export async function packageRoots(root, { maxDepth = 6, maxRoots = 200 } = {}) 
         await walk(join(dir, entry.name), rel ? rel + "/" + entry.name : entry.name, depth + 1);
   }
   await walk(root, "", 0);
+  // In a course with tracks, package roots of other tracks are not this track's concern.
+  const foreign = foreignTrackPath(root);
+  for (let i = found.length - 1; i >= 0; i--) if (foreign(found[i])) found.splice(i, 1);
   const members = new Set();
   for (const rel of found) {
     const manifest = await readJsonFile(join(root, rel, "package.json")).catch(() => undefined);
@@ -235,7 +263,7 @@ export async function installChecks(root) {
   if (!results.length || results[0].dir !== "") results.unshift({ ...(await installCheck(root)), dir: "" });
   return results;
 }
-export async function doctor(root) {
+export async function doctor(root, { runScript = false, onSpawn } = {}) {
   const config = hostConfig(root),
     steps = discoverSteps(root),
     checks = [];
@@ -290,8 +318,82 @@ export async function doctor(root) {
   checks.push(rootCheck);
   // Other package roots are reported only when they need attention.
   checks.push(...nested.filter((c) => !c.ok));
-  return { ok: checks.every((c) => c.ok), steps: steps.length, checks };
+  const track = courseTracks(root).length ? activeTrack(root) : null;
+  if (track) checks.push(...(await trackChecks(root, track, steps, { runScript, onSpawn })));
+  return { ok: checks.every((c) => c.ok), steps: steps.length, ...(track ? { track: track.id } : {}), checks };
 }
+export const DOCTOR_SCRIPT_TIMEOUT_MS = 120000;
+/**
+ * Checks of one track only: its runtime adapter, the adapters its steps use
+ * and, when asked, its doctor script. Another track's toolchain is never
+ * checked, so a learner installs only what their track needs.
+ */
+async function trackChecks(root, track, steps, { runScript, onSpawn }) {
+  const { registry, labConfig } = await import("./runtime.mjs");
+  const checks = [];
+  const runtimes = new Set([track.runtime]);
+  for (const step of steps)
+    try {
+      runtimes.add((await labConfig(root, step.id)).runtime);
+    } catch {
+      // An invalid step manifest is reported by workshop validate.
+    }
+  for (const runtime of runtimes) {
+    const name = "Runtime: " + runtime;
+    const adapter = registry.get(runtime);
+    if (!adapter) {
+      checks.push({ name, ok: false, message: "No runtime adapter is registered for '" + runtime + "'." });
+      continue;
+    }
+    let diagnostics;
+    try {
+      diagnostics = await adapter.detect({ workspaceRoot: resolve(root), env: courseEnvironment(root), signal: AbortSignal.timeout(15000), emit: () => {} });
+    } catch (error) {
+      diagnostics = [{ level: "error", message: error.message }];
+    }
+    checks.push({
+      name,
+      ok: !diagnostics.some((item) => item.level === "error"),
+      message: diagnostics.map((item) => item.message).join("; ").slice(0, 1000),
+    });
+  }
+  if (track.doctor) {
+    const name = "Track checks (" + track.doctor + ")";
+    const scripts = (await readJsonFile(join(resolve(root), "package.json")).catch(() => undefined))?.scripts ?? {};
+    if (!Object.hasOwn(scripts, track.doctor))
+      checks.push({ name, ok: false, status: "missing", message: "Script '" + track.doctor + "' is not in package.json." });
+    else if (!runScript) checks.push({ name, ok: true, status: "not-run", script: track.doctor, message: "Not run yet." });
+    else {
+      let output = "";
+      const result = await execute(process.execPath, [npmCLI(), "run", "--silent", track.doctor], {
+        workspaceRoot: resolve(root),
+        env: courseEnvironment(root),
+        signal: AbortSignal.timeout(DOCTOR_SCRIPT_TIMEOUT_MS),
+        onSpawn,
+        emit: (event) => {
+          output = (output + event.text).slice(-20000);
+        },
+      }).catch((error) => ({ exitCode: 1, error }));
+      const ok = result.exitCode === 0 && !result.aborted;
+      checks.push({
+        name,
+        ok,
+        status: ok ? "passed" : result.aborted ? "timeout" : "failed",
+        script: track.doctor,
+        message: ok ? "Passed." : result.aborted ? "Timed out." : (result.error?.message ?? "Failed with exit code " + result.exitCode + "."),
+        output,
+      });
+    }
+  }
+  return checks;
+}
+/** doctor for every track: {<track>: report}. For authors and CI. */
+export async function doctorAllTracks(root, options) {
+  const reports = {};
+  for (const track of courseTracks(root)) reports[track.id] = await runWithTrack(track.id, () => doctor(root, options));
+  return reports;
+}
+
 export async function setupCourse(root, { emit } = {}) {
   discoverSteps(root);
   const before = await doctor(root);
@@ -306,6 +408,19 @@ export async function setupCourse(root, { emit } = {}) {
     throw new Error(
       "Dependency installation failed; fix package-lock.json or connectivity before retrying.",
     );
+  // The active track's own setup script, after the shared dependencies.
+  const track = courseTracks(root).length ? activeTrack(root) : null;
+  if (track?.setup) {
+    const scripts = (await readJsonFile(join(resolve(root), "package.json")))?.scripts ?? {};
+    if (!Object.hasOwn(scripts, track.setup)) throw new Error("Track setup script '" + track.setup + "' is not in package.json");
+    const ran = await execute(process.execPath, [npmCLI(), "run", track.setup], {
+      workspaceRoot: resolve(root),
+      env: courseEnvironment(root),
+      emit,
+      signal: AbortSignal.timeout(600000),
+    });
+    if (ran.exitCode !== 0 || ran.aborted) throw new Error("Track setup script '" + track.setup + "' failed.");
+  }
   // Seed only newly created persistent workspaces; never overwrite learner work on repeated setup.
   const { selectWorkspace } = await import("./workspaces.mjs");
   await selectWorkspace(root, discoverSteps(root)[0].id);

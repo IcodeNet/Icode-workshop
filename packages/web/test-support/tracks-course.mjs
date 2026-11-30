@@ -24,7 +24,7 @@ export async function tracksCourse({ course = {}, scripts = {}, files = {} } = {
       title: "Tracks course",
       tracks: [
         { id: "alpha", title: "Alpha", description: "The first track.", language: "JavaScript", runtime: "node", doctor: "doctor:alpha" },
-        { id: "beta", title: "Beta", language: "JavaScript", runtime: "node", testScript: "test:beta", doctor: "doctor:beta", setup: "setup:beta", exclude: ["03"], entitlement: "pro" },
+        { id: "beta", title: "Beta", language: "JavaScript", runtime: "node", doctor: "doctor:beta", setup: "setup:beta", exclude: ["03"], entitlement: "pro" },
       ],
       modules: [
         { id: "basics", title: "Basics", steps: ["01", "02"] },
@@ -41,7 +41,7 @@ export async function tracksCourse({ course = {}, scripts = {}, files = {} } = {
         "doctor:beta": "node scripts/doctor.mjs fail",
         "setup:beta": "node scripts/record.mjs setup",
         record: "node scripts/record.mjs action",
-        "test:beta": "node --test",
+        "test:beta": "node --test index.test.mjs",
         ...scripts,
       },
     },

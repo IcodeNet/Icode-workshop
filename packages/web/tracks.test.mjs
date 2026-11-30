@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { courseTracks, findTrack, trackLabManifest, trackMatrix, trackStep } from "../core/tracks.mjs";
+import { courseTracks, findTrack, runWithTrack, trackLabManifest, trackMatrix, trackStep } from "../core/tracks.mjs";
 import { courseConfig } from "./course.mjs";
 import { validateTrackCourse } from "./track-validate.mjs";
 import { tracksCourse } from "./test-support/tracks-course.mjs";
@@ -28,7 +28,7 @@ const base = [
 test("the folder rules: shared, track hands-on, own and left out", async () => {
   const root = await tracksCourse();
   const [alpha, beta] = courseTracks(root);
-  assert.deepEqual([alpha.language, alpha.testScript, beta.testScript], ["JavaScript", undefined, "test:beta"]);
+  assert.deepEqual([alpha.language, alpha.testScript, beta.language], ["JavaScript", undefined, "JavaScript"]);
   const matrix = trackMatrix(root);
   assert.deepEqual(matrix.ids, ["01", "02", "03", "04"]);
   assert.deepEqual(matrix.tracks.alpha.steps.map((s) => s.id + ":" + s.kind), ["01:shared", "02:track", "03:track"]);
@@ -117,22 +117,25 @@ test("tracks need the native layout", async () => {
 });
 
 test("the course outline accepts track steps and refuses an invalid declaration", async () => {
-  const course = await courseConfig(await tracksCourse());
-  assert.equal("tracks" in course, false, "the raw declaration is not part of the outline");
+  const root = await tracksCourse();
+  const course = await runWithTrack("alpha", () => courseConfig(root));
+  assert.equal("exclude" in course.tracks[1], false, "the raw declaration is not part of the outline");
   assert.deepEqual(course.ids, ["01", "02", "03"]);
+  await assert.rejects(courseConfig(root), (error) => error.code === "TRACK_REQUIRED", "a course with tracks needs a track");
   // Every step can be a track's own: no shared exercises/ folder at all.
   const ownOnly = await tracksCourse({ course: { tracks: [{ id: "alpha", title: "Alpha", runtime: "node" }], modules: [{ id: "all", title: "All", steps: ["01"] }] } });
   await rm(join(ownOnly, "exercises"), { recursive: true });
   await writeTree(ownOnly, { "tracks/alpha/exercises/01/lab.json": { schemaVersion: 1, title: "Own" }, "tracks/alpha/exercises/01/problem/index.mjs": "", "tracks/alpha/exercises/01/solution/index.mjs": "" });
   await rm(join(ownOnly, "tracks", "beta"), { recursive: true });
-  assert.deepEqual((await courseConfig(ownOnly)).ids, []);
+  assert.deepEqual((await runWithTrack("alpha", () => courseConfig(ownOnly))).ids, ["01"]);
   assert.deepEqual((await validateTrackCourse(ownOnly)).errors, []);
   const validOwn = cli(ownOnly, "validate");
   assert.equal(validOwn.code, 0, validOwn.err);
   assert.match(validOwn.out, /tracks: alpha 1 step;/);
   await assert.rejects(courseConfig(await nativeCourseWithout()), /ENOENT/, "a course without tracks still needs exercises/");
   await assert.rejects(courseConfig(await tracksCourse({ course: { tracks: [{ id: "Bad", title: "X", runtime: "node" }] } })), /Invalid track id/);
-  await assert.rejects(courseConfig(await tracksCourse({ course: { modules: [{ id: "basics", title: "Basics", steps: ["01", "02", "03"] }] } })), /Every exercise must belong to a course module/);
+  const missing = await tracksCourse({ course: { modules: [{ id: "basics", title: "Basics", steps: ["01", "02", "03"] }] } });
+  await assert.rejects(runWithTrack("alpha", () => courseConfig(missing)), /Every exercise must belong to a course module/);
 });
 
 test("workshop validate checks every track, or one, and reports JSON", async () => {
@@ -144,8 +147,8 @@ test("workshop validate checks every track, or one, and reports JSON", async () 
   const json = JSON.parse(cli(root, "validate", "--json").out);
   assert.equal(json.valid, true);
   assert.deepEqual(json.tracks.alpha.steps, [{ id: "01", kind: "shared" }, { id: "02", kind: "track" }, { id: "03", kind: "track" }]);
-  assert.match(cli(root, "validate", "--track", "gamma").err, /Unknown track: gamma/);
-  assert.match(cli(root, "validate", "--track").err, /--track needs a track id/);
+  assert.match(cli(root, "validate", "--track", "gamma").err, /Unknown track/);
+  assert.match(cli(root, "validate", "--track").err, /--track needs a value/);
 
   const gap = await tracksCourse({ course: { tracks: base } });
   const broken = cli(gap, "validate");
@@ -165,5 +168,5 @@ test("a course without tracks validates as before and refuses --track", async ()
   assert.equal(valid.code, 0, valid.err);
   assert.match(valid.out, /^Valid course: .* \(\d+ steps, /);
   assert.equal("tracks" in JSON.parse(cli(root, "validate", "--json").out), false);
-  assert.match(cli(root, "validate", "--track", "alpha").err, /This course declares no tracks/);
+  assert.match(cli(root, "validate", "--track", "alpha").err, /This course has no tracks/);
 });

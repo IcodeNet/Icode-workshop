@@ -5,6 +5,7 @@ import { lstat } from "node:fs/promises";
 import { resolveHooks, runHook } from "./hooks.mjs";
 import { autoSave } from "./saved-playgrounds.mjs";
 import { workspacePath } from "./workspaces.mjs";
+import { activeTrackId } from "../core/tracks.mjs";
 import { runningPreviews, startPreview, stopPreview } from "./previews.mjs";
 
 async function exists(path) {
@@ -29,11 +30,12 @@ export async function withPlaygroundHooks(root, id, { operation, source, srcDir,
   // never in learner-controlled ones (playgrounds, backups, saved playgrounds).
   const authored = ["problem", "solution"].includes(source?.variant);
   const hooks = runHooks ? await resolveHooks(root, { stepId: id, srcDir: authored ? srcDir : undefined }) : {};
-  const preview = runningPreviews().find((p) => p.id === id);
+  const preview = runningPreviews(root).find((p) => p.id === id);
   // Resolved before any hook starts; hooks never see a Promise.
   const wasRunning = Boolean(preview && preview.variant === "playground");
   const timestamp = Date.now();
-  const base = { operation, step: id, source, srcDir: srcDir ?? null, destDir, timestamp, wasRunning };
+  const track = activeTrackId(root);
+  const base = { operation, step: id, ...(track ? { track } : {}), source, srcDir: srcDir ?? null, destDir, timestamp, wasRunning };
   const results = [];
   if (hooks.preSetPlayground) {
     const pre = await runHook(root, hooks.preSetPlayground, {
@@ -47,7 +49,7 @@ export async function withPlaygroundHooks(root, id, { operation, source, srcDir,
       throw Object.assign(new Error("The pre-set-playground hook " + pre.status + "; the playground was not changed."), { hooks: results });
   }
   const saved = save ? await autoSave(root, id, operation, source) : null;
-  if (preview) await stopPreview(id);
+  if (preview) await stopPreview(id, root);
   let result;
   try {
     result = await change();
@@ -56,7 +58,7 @@ export async function withPlaygroundHooks(root, id, { operation, source, srcDir,
     throw e;
   }
   // The engine stopped the preview above, so it is not still running.
-  const isStillRunning = runningPreviews().some((p) => p.id === id && p.variant === "playground");
+  const isStillRunning = runningPreviews(root).some((p) => p.id === id && p.variant === "playground");
   const restartPlayground = wasRunning && !isStillRunning;
   if (hooks.postSetPlayground)
     results.push(

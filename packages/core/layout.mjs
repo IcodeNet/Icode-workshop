@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { resolve, join } from "node:path";
+import { activeTrack, courseTracks, trackError, trackStep, trackSteps, tracksProviding } from "./tracks.mjs";
 import { APPS_FORMAT } from "./apps-layout.mjs";
 
 // Explicit course opt-in. Discovery never imports or executes authored modules.
@@ -13,6 +14,15 @@ export function hostConfig(root) {
 }
 export function discoverSteps(root) {
   root = resolve(root);
+  // A course with tracks: the steps of the operation's track (docs/course-tracks.md).
+  if (courseTracks(root).length) {
+    if (hostConfig(root).format !== undefined && hostConfig(root).format !== "native")
+      throw new Error("Tracks need the native layout (exercises/NN)");
+    const track = activeTrack(root);
+    const steps = trackSteps(root, track);
+    if (!steps.length) throw new Error("Track " + track.id + " has no steps");
+    return steps;
+  }
   const directory = join(root, "exercises");
   const entries = readdirSync(directory, { withFileTypes: true })
     .filter((e) => e.isDirectory())
@@ -66,6 +76,16 @@ export function discoverSteps(root) {
   return steps;
 }
 export function stepLayout(root, id) {
+  if (courseTracks(root).length) {
+    const track = activeTrack(root);
+    const found = trackStep(root, track, id);
+    if (!found) {
+      const tracks = /^[0-9]{2}$/.test(id ?? "") ? tracksProviding(root, id) : [];
+      if (!tracks.length) throw new Error("Unknown exercise: " + id);
+      throw trackError("STEP_NOT_IN_TRACK", "Step " + id + " is not in the " + track.title + " track", { step: id, track: track.id, tracks });
+    }
+    return found;
+  }
   const step = discoverSteps(root).find((s) => s.id === id);
   if (!step) throw new Error("Unknown exercise: " + id);
   return step;

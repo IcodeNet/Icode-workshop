@@ -2,11 +2,42 @@ import { discoverSteps, hostConfig } from "../core/layout.mjs";
 import { APPS_FORMAT } from "../core/apps-layout.mjs";
 import { randomUUID } from "node:crypto";
 import { readFile, mkdir, writeFile, rename, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { listExercises, validateId } from "../core/index.mjs";
 import { assertSafePath } from "./files.mjs";
-import { courseTracks, trackMatrix } from "../core/tracks.mjs";
+import { activeTrack, courseTracks, runWithTrack, stateDir, trackMatrix, trackStep } from "../core/tracks.mjs";
 
+const publicTrack = (track) => ({ id: track.id, title: track.title, description: track.description, runtime: track.runtime, ...(track.language ? { language: track.language } : {}), ...(track.entitlement ? { entitlement: track.entitlement } : {}) });
+async function stepTitle(root, step) {
+  for (const dir of [step.handsOn, step.base])
+    try {
+      const title = JSON.parse(await readFile(join(dir, "lab.json"), "utf8")).title;
+      if (typeof title === "string" && title.trim()) return title.slice(0, 200);
+    } catch {}
+  return "Exercise " + step.id;
+}
+/**
+ * Track information of the outline (a course with tracks only): the active
+ * track, every track, per module the outline including the steps the track
+ * does not provide (`allSteps`), and those steps with the tracks that do.
+ */
+async function withTrack(root, config, universe) {
+  const tracks = courseTracks(root);
+  if (!tracks.length) return config;
+  const track = activeTrack(root);
+  const inTrack = new Set(config.ids);
+  const narrow = (group) => ({ ...group, allSteps: group.steps, steps: group.steps.filter((id) => inTrack.has(id)) });
+  const modules = config.modules.map((module) => ({
+    ...narrow(module),
+    ...(module.exercises ? { exercises: module.exercises.map(narrow) } : {}),
+  }));
+  const notInTrack = [];
+  for (const id of universe.filter((item) => !inTrack.has(item))) {
+    const providers = tracks.map((item) => trackStep(root, item, id)).filter(Boolean);
+    notInTrack.push({ id, title: providers[0] ? await stepTitle(root, providers[0]) : "Exercise " + id, tracks: providers.map((step) => step.track) });
+  }
+  return { ...config, modules, track: publicTrack(track), tracks: tracks.map(publicTrack), notInTrack };
+}
 export async function courseConfig(root) {
   // Validates course.json#tracks (throws on an invalid declaration). With
   // tracks, modules may name every step of the course, track-own steps too,
@@ -39,12 +70,16 @@ export async function courseConfig(root) {
     return {schemaVersion:1, title:title || hostConfig(root).title || "Workshop", modules:[...groups.values()], ids};
   }
   if (!course)
-    return {
-      schemaVersion: 1,
-      title: title || "AI Engineering Labs",
-      modules: [{ id: "labs", title: "Labs", steps: ids }],
-      ids,
-    };
+    return withTrack(
+      root,
+      {
+        schemaVersion: 1,
+        title: title || "AI Engineering Labs",
+        modules: [{ id: "labs", title: "Labs", steps: universe }],
+        ids,
+      },
+      universe,
+    );
   if (
     course.schemaVersion !== 1 ||
     typeof course.title !== "string" ||
@@ -104,11 +139,7 @@ export async function courseConfig(root) {
   // Operations and content settings (served validated by
   // /api/content/*) are not part of the course outline.
   const { actions, indicators, sidecars, hooks, savedPlaygrounds, diff, backups, buildOutput, pages, notifications, notificationsFeed, forms, support, community, repository, instructor, product, appType, tracks, ...rest } = course;
-  if (universe === ids) return { ...rest, ids: [...seen] };
-  // The outline lists the steps the engine serves.
-  const served = (group) => ({ ...group, steps: group.steps.filter((id) => ids.includes(id)) });
-  rest.modules = rest.modules.map((module) => ({ ...served(module), ...(module.exercises ? { exercises: module.exercises.map(served) } : {}) }));
-  return { ...rest, ids: [...seen].filter((id) => ids.includes(id)) };
+  return withTrack(root, { ...rest, ids: [...seen].filter((id) => ids.includes(id)) }, universe);
 }
 export function validateMedia(media) {
   if (media === undefined) return undefined;
@@ -161,23 +192,53 @@ export function cleanQuestions(questions, ids) {
   }
   return out;
 }
-export async function readProgress(root) {
-  const { ids } = await courseConfig(root);
-  const path = await assertSafePath(join(root, ".workshop", "progress.json"));
+async function readJsonFile(path) {
   try {
-    const data = JSON.parse(await readFile(path, "utf8"));
-    if (!Array.isArray(data.completed))
-      throw new Error("Invalid saved progress");
-    return { completed: data.completed.filter((id) => ids.includes(id)), questions: cleanQuestions(data.questions, ids) };
+    return JSON.parse(await readFile(await assertSafePath(path), "utf8"));
   } catch (e) {
     if (e.code !== "ENOENT") throw e;
-    return { completed: [], questions: {} };
+    return undefined;
   }
 }
+/** Ids of the active track's own steps (their lesson belongs to the track). */
+async function ownSteps(root) {
+  const track = activeTrack(root);
+  const own = new Set();
+  for (const id of await listExercises(root)) if (trackStep(root, track, id)?.kind === "own") own.add(id);
+  return own;
+}
+export async function readProgress(root) {
+  const { ids } = await courseConfig(root);
+  const data = await readJsonFile(join(stateDir(root), "progress.json"));
+  if (data !== undefined && !Array.isArray(data.completed)) throw new Error("Invalid saved progress");
+  const progress = { completed: (data?.completed ?? []).filter((id) => ids.includes(id)), questions: cleanQuestions(data?.questions, ids) };
+  if (!courseTracks(root).length) return progress;
+  const own = await ownSteps(root);
+  const shared = cleanQuestions((await readJsonFile(join(resolve(root), ".workshop", "progress.json")))?.questions, ids.filter((id) => !own.has(id)));
+  const questions = {};
+  for (const [step, entries] of Object.entries(progress.questions)) if (own.has(step)) questions[step] = entries;
+  return { completed: progress.completed, questions: { ...questions, ...shared } };
+}
+/**
+ * Progress of every track: {<track>: {completed, total}}. Empty for a course
+ * without tracks. Shaped for per-track progress sync.
+ */
+export async function allProgress(root) {
+  const tracks = {};
+  for (const track of courseTracks(root))
+    tracks[track.id] = await runWithTrack(track.id, async () => {
+      try {
+        return { completed: (await readProgress(root)).completed, total: (await courseConfig(root)).ids.length };
+      } catch (error) {
+        return { completed: [], total: 0, error: error.message };
+      }
+    });
+  return tracks;
+}
 let queue = Promise.resolve();
-async function writeProgress(root, data) {
-  const path = await assertSafePath(join(root, ".workshop", "progress.json"));
-  await mkdir(join(root, ".workshop"), { recursive: true });
+async function writeJson(dir, data) {
+  const path = await assertSafePath(join(dir, "progress.json"));
+  await mkdir(dir, { recursive: true });
   const temporary = path + "." + randomUUID() + ".tmp";
   try {
     await writeFile(temporary, JSON.stringify(data, null, 2), { flag: "wx" });
@@ -185,6 +246,21 @@ async function writeProgress(root, data) {
   } finally {
     await rm(temporary, { force: true });
   }
+}
+async function writeProgress(root, data) {
+  if (!courseTracks(root).length) return writeJson(stateDir(root), data);
+  // Answers to questions of shared lessons are stored once, at course level.
+  const own = await ownSteps(root);
+  const split = { own: {}, shared: {} };
+  for (const [step, entries] of Object.entries(data.questions || {})) split[own.has(step) ? "own" : "shared"][step] = entries;
+  const shared = await readJsonFile(join(resolve(root), ".workshop", "progress.json"));
+  const kept = cleanQuestions(shared?.questions, trackMatrix(root).ids);
+  for (const step of (await courseConfig(root)).ids) if (!own.has(step)) delete kept[step];
+  const next = { ...kept, ...split.shared };
+  // Written only when an answer of a shared lesson changes.
+  if (JSON.stringify(next) !== JSON.stringify(cleanQuestions(shared?.questions, trackMatrix(root).ids)))
+    await writeJson(join(resolve(root), ".workshop"), { questions: next });
+  await writeJson(stateDir(root), { completed: data.completed, questions: split.own });
 }
 // Every progress write (steps and questions) is serialised here.
 function serialised(task) {

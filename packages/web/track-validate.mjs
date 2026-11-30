@@ -1,10 +1,12 @@
-// Authoring validation for courses with tracks. Used by `workshop validate`.
-// Reads the folders only: it never runs a step.
+// Authoring validation for courses with tracks, and the author acceptance run
+// (starters fail, solutions pass). Used by `workshop validate`. The structure
+// check reads the folders only; the acceptance run runs tests in disposable copies.
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { hostConfig } from "../core/layout.mjs";
 import { courseManifest, trackLabManifest, trackMatrix } from "../core/tracks.mjs";
-import { registry } from "./runtime.mjs";
+import { registry, testLab } from "./runtime.mjs";
+import { executionWorkspace } from "./variants.mjs";
 import { isQuestionLessonFile } from "./files.mjs";
 
 const SKIP = new Set(["node_modules", "__pycache__", "target", "bin", "obj"]);
@@ -146,4 +148,39 @@ export async function validateTrackCourse(root, { only } = {}) {
   }
   for (const id of matrix.ids) if (!provided.has(id)) errors.push("step " + id + " is not in any track");
   return { errors, report };
+}
+
+/**
+ * Author acceptance run for the active track (or a course without tracks):
+ * the problem's tests must fail and the solution's must pass, in disposable
+ * copies. Returns one entry per step: {id, problem, solution, ok, message}.
+ */
+export async function acceptanceRun(root, ids, { emit } = {}) {
+  const results = [];
+  for (const id of ids) {
+    const outcome = { id, ok: true };
+    for (const variant of ["problem", "solution"]) {
+      const workspace = await executionWorkspace(root, id, variant);
+      try {
+        const result = await testLab(root, id, { workspaceRoot: workspace.path });
+        outcome[variant] = result.summary.status;
+      } catch (error) {
+        outcome[variant] = "error";
+        outcome.message = error.message;
+      } finally {
+        await workspace.cleanup();
+      }
+    }
+    if (outcome.problem !== "failed") {
+      outcome.ok = false;
+      outcome.message = (outcome.message ? outcome.message + "; " : "") + "the starter's tests must fail (" + outcome.problem + ")";
+    }
+    if (outcome.solution !== "passed") {
+      outcome.ok = false;
+      outcome.message = (outcome.message ? outcome.message + "; " : "") + "the solution's tests must pass (" + outcome.solution + ")";
+    }
+    emit?.(outcome);
+    results.push(outcome);
+  }
+  return results;
 }

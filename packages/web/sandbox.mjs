@@ -2,6 +2,7 @@
 // the Mermaid renderer and lesson images on a separate port, so course
 // content never runs on the UI or API origin. Read-only. See
 // docs/content.md#origins.
+import { activeTrackId, resolveTrack, runWithTrack } from "../core/tracks.mjs";
 import { createServer } from "node:http";
 import { readFile, stat, lstat, realpath } from "node:fs/promises";
 import { join, resolve, relative, extname, sep, dirname } from "node:path";
@@ -121,6 +122,8 @@ export function guardPlugin(allowedRoots) {
             if (!segs[i].startsWith(".")) continue;
             if (segs.slice(0, i).includes("node_modules")) continue;
             if (i === 0 && segs[0] === ".workshop" && segs[1] === "playgrounds") continue;
+            // A track's playgrounds: .workshop/tracks/<track>/playgrounds.
+            if (i === 0 && segs[0] === ".workshop" && segs[1] === "tracks" && segs[3] === "playgrounds") continue;
             return false;
           }
           return true;
@@ -230,6 +233,11 @@ export async function mermaidFile(rel) {
 }
 const MERMAID_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Diagram</title><style>html,body{margin:0;background:transparent;overflow:hidden}#d{display:flex;justify-content:center}#d svg{max-width:100%;height:auto}#e{font:13px system-ui;color:#b42318;white-space:pre-wrap}</style></head><body><div id="d"></div><div id="e"></div><script type="module" src="/__icode/mermaid-frame.js"></script></body></html>`;
 
+/** "/t/<track>" for a course with tracks, "" otherwise: the URL prefix of the active track's apps. */
+export function trackPrefix(root) {
+  const track = activeTrackId(root);
+  return track ? "/t/" + track : "";
+}
 /** @returns {import('node:http').Server} */
 export function createSandboxServer({ root, port, uiOrigin = "http://127.0.0.1:5173" }) {
   const hosts = ["127.0.0.1:" + port, "localhost:" + port];
@@ -277,7 +285,7 @@ export function createSandboxServer({ root, port, uiOrigin = "http://127.0.0.1:5
     try {
       st = await stat(target);
     } catch {}
-    const prefix = `/app/${id}/${variant}/`;
+    const prefix = `${trackPrefix(root)}/app/${id}/${variant}/`;
     if (!st || st.isDirectory()) {
       const index = join(st ? target : dir, "index.html");
       const isRoute = !st && !extname(segments.at(-1) ?? "");
@@ -293,7 +301,7 @@ export function createSandboxServer({ root, port, uiOrigin = "http://127.0.0.1:5
       page = injectHead(page, nav + (page.includes("<base") ? "" : `<base href="${escapeAttr(prefix)}">`));
       if (testFile) {
         if (!app.browserTests.includes(testFile)) throw httpError(404, "Unknown browser test");
-        page = injectBody(page, `<script type="module" src="/__icode/test-bundle/${id}/${variant}/${testFile.split("/").map(encodeURIComponent).join("/")}"></script>`);
+        page = injectBody(page, `<script type="module" src="${trackPrefix(root)}/__icode/test-bundle/${id}/${variant}/${testFile.split("/").map(encodeURIComponent).join("/")}"></script>`);
       }
       return html(res, page);
     }
@@ -351,7 +359,28 @@ export function createSandboxServer({ root, port, uiOrigin = "http://127.0.0.1:5
       if (req.headers["service-worker"] !== undefined || req.headers["sec-fetch-dest"] === "serviceworker")
         return text(res, 403, "Service workers are not allowed on the workshop sandbox");
       const url = new URL(req.url, "http://sandbox.invalid");
-      const segments = urlSegments(url.pathname);
+      let segments = urlSegments(url.pathname);
+      // /t/<track>/…: a track's apps. The id is checked against the declared
+      // tracks before any path is built from it.
+      let track;
+      if (segments[0] === "t") {
+        if (segments.length < 3) return text(res, 404, "Not found");
+        try {
+          track = resolveTrack(root, segments[1]);
+        } catch (error) {
+          return text(res, error.code === "TRACK_LOCKED" ? 403 : 404, error.message);
+        }
+        segments = segments.slice(2);
+      } else track = resolveTrack(root);
+      return await runWithTrack(track, () => route(req, res, url, segments));
+    } catch (error) {
+      const status = error.status ?? ({ TRACK_REQUIRED: 409, STEP_NOT_IN_TRACK: 404, UNKNOWN_TRACK: 404, TRACK_LOCKED: 403 }[error.code] ?? (/Exercise ID|Invalid variant|Unknown exercise|Symlinks|Invalid/.test(error.message) ? 400 : 500));
+      if (!res.headersSent) text(res, status, error.message);
+      else res.end();
+    }
+  });
+  async function route(req, res, url, segments) {
+    {
       const [area, ...rest] = segments;
       if (area === "__icode") {
         const [name, ...more] = rest;
@@ -384,16 +413,12 @@ export function createSandboxServer({ root, port, uiOrigin = "http://127.0.0.1:5
       if (area === "export" && rest.length >= 2) {
         const app = await info(rest[0], rest[1]);
         await variantDir(rest[0], rest[1]);
-        return html(res, exportPage(`/app/${rest[0]}/${rest[1]}/` + (app.entry ?? "index.js")));
+        return html(res, exportPage(`${trackPrefix(root)}/app/${rest[0]}/${rest[1]}/` + (app.entry ?? "index.js")));
       }
       if (area === "asset" && rest.length) return await serveAsset(res, rest);
       return text(res, 404, "Not found");
-    } catch (error) {
-      const status = error.status ?? (/Exercise ID|Invalid variant|Unknown exercise|Symlinks|Invalid/.test(error.message) ? 400 : 500);
-      if (!res.headersSent) text(res, status, error.message);
-      else res.end();
     }
-  });
+  }
   server.listen(port, "127.0.0.1");
   return server;
 }

@@ -1,8 +1,11 @@
 // Course tracks: parallel paths through one course. This module holds the
-// declaration (course.json#tracks), the folder rules and the lab manifest of
-// a step in a track. See docs/course-tracks.md.
-import { lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+// declaration (course.json#tracks), the track context of an operation, the
+// selected track, the folder rules and the lab manifest of a step in a track.
+// See docs/course-tracks.md.
+import { AsyncLocalStorage } from "node:async_hooks";
+import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join, parse, resolve, sep } from "node:path";
+import { randomUUID } from "node:crypto";
 
 export const TRACK_ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
 // One folder name on every filesystem: never a Windows device name.
@@ -135,6 +138,127 @@ export function findTrack(root, id) {
   const track = isTrackId(id) ? courseTracks(root).find((item) => item.id === id) : undefined;
   if (!track) throw trackError("UNKNOWN_TRACK", "Unknown track");
   return track;
+}
+
+// ---------- access policy (extension point for platform entitlements) ----------
+const allowAll = () => true;
+let accessPolicy = allowAll;
+/**
+ * Install `({root, track}) => true | string`. A string is the reason the
+ * track is refused (reported as TRACK_LOCKED). Pass nothing to allow all.
+ */
+export function setTrackAccessPolicy(policy) {
+  if (policy !== undefined && typeof policy !== "function") throw new TypeError("The track access policy must be a function");
+  accessPolicy = policy ?? allowAll;
+}
+function assertAccess(root, track) {
+  const verdict = accessPolicy({ root: resolve(root), track });
+  if (verdict !== true)
+    throw trackError("TRACK_LOCKED", typeof verdict === "string" && verdict ? verdict : "This track is not available", { track: track.id });
+  return track;
+}
+
+// ---------- the selected track ----------
+function hasSymlink(path) {
+  let current = parse(path).root;
+  for (const part of path.slice(current.length).split(sep)) {
+    current = join(current, part);
+    try {
+      if (lstatSync(current).isSymbolicLink()) return true;
+    } catch (error) {
+      if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+      return false;
+    }
+  }
+  return false;
+}
+const selectionPath = (root) => join(resolve(root), ".workshop", "track.json");
+/** The learner's selected track id, or null. A stale or invalid file selects nothing. */
+export function selectedTrack(root) {
+  const tracks = courseTracks(root);
+  if (!tracks.length) return null;
+  const path = selectionPath(root);
+  try {
+    if (hasSymlink(path)) return null;
+    if (statSync(path).size > 1000) return null;
+    const id = JSON.parse(readFileSync(path, "utf8"))?.selected;
+    return isTrackId(id) && tracks.some((track) => track.id === id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+/** Select a track (atomic write of .workshop/track.json). Returns its id. */
+export function selectTrack(root, id) {
+  const track = assertAccess(root, findTrack(root, id));
+  const path = selectionPath(root);
+  if (hasSymlink(path)) throw new Error("Symlinks are not supported");
+  mkdirSync(join(resolve(root), ".workshop"), { recursive: true });
+  const temporary = path + "." + randomUUID() + ".tmp";
+  try {
+    writeFileSync(temporary, JSON.stringify({ selected: track.id }, null, 2), { flag: "wx" });
+    renameSync(temporary, path);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+  return track.id;
+}
+
+// ---------- the track of an operation ----------
+const storage = new AsyncLocalStorage();
+/**
+ * Resolve the track an operation runs in: the one it names, otherwise the
+ * selected track. null for a course without tracks, and when nothing is
+ * selected (track-dependent work then fails with TRACK_REQUIRED).
+ */
+export function resolveTrack(root, requested) {
+  const tracks = courseTracks(root);
+  if (requested !== undefined && requested !== null) {
+    if (!tracks.length) throw trackError("UNKNOWN_TRACK", "This course has no tracks");
+    return assertAccess(root, findTrack(root, requested)).id;
+  }
+  if (!tracks.length) return null;
+  const selected = selectedTrack(root);
+  return selected ? assertAccess(root, findTrack(root, selected)).id : null;
+}
+/** Run `fn` with `track` (an id from resolveTrack, or null) as the operation's track. */
+export const runWithTrack = (track, fn) => storage.run({ track: track ?? null }, fn);
+/** For single-purpose processes (the CLI): the rest of the process runs in `track`. */
+export const enterTrack = (track) => storage.enterWith({ track: track ?? null });
+/**
+ * The active track of the current operation: null for a course without
+ * tracks, otherwise a declared track. Outside a track context the selected
+ * track applies. Throws TRACK_REQUIRED when there is none.
+ */
+export function activeTrack(root) {
+  const tracks = courseTracks(root);
+  if (!tracks.length) return null;
+  const store = storage.getStore();
+  if (store) {
+    if (store.track === null) throw trackError("TRACK_REQUIRED", "Choose a track first");
+    const track = tracks.find((item) => item.id === store.track);
+    if (!track) throw trackError("UNKNOWN_TRACK", "Unknown track");
+    return track;
+  }
+  const selected = selectedTrack(root);
+  if (!selected) throw trackError("TRACK_REQUIRED", "Choose a track first");
+  return assertAccess(root, findTrack(root, selected));
+}
+/** The active track id, or null for a course without tracks. */
+export const activeTrackId = (root) => activeTrack(root)?.id ?? null;
+/** A key for in-memory maps that are per track and step. */
+export function trackKey(root, id) {
+  const track = activeTrackId(root);
+  return track ? track + ":" + id : id;
+}
+/** Where the active track keeps playgrounds, saved playgrounds, progress and runs. */
+export function stateDir(root) {
+  const track = activeTrackId(root);
+  return track ? join(resolve(root), ".workshop", "tracks", track) : join(resolve(root), ".workshop");
+}
+/** stateDir relative to the course root, with "/" (for messages and guides). */
+export function stateDirName(root) {
+  const track = activeTrackId(root);
+  return track ? ".workshop/tracks/" + track : ".workshop";
 }
 
 // ---------- folder rules ----------

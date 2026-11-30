@@ -1,6 +1,7 @@
 import { prepareWorkspace } from "./setup.mjs";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { stateDir } from "../core/tracks.mjs";
 import { variantRoot, assertSafePath, listFiles } from "./files.mjs";
 
 // References execute in disposable copies, never in author-owned source trees.
@@ -10,7 +11,7 @@ export async function executionWorkspace(root, id, variant = "playground") {
   if (variant === "playground")
     return { path: source, cleanup: async () => {} };
   await listFiles(root, id, variant);
-  const base = await assertSafePath(join(root, ".workshop", "runs"));
+  const base = await assertSafePath(join(stateDir(root), "runs"));
   await mkdir(base, { recursive: true });
   const path = await mkdtemp(join(base, id + "-" + variant + "-"));
   try {

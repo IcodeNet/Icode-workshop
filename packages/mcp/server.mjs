@@ -5,7 +5,8 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { resolve, join } from "node:path";
 import { readFile } from "node:fs/promises";
-import { courseConfig, readProgress } from "../web/course.mjs";
+import { courseConfig, readProgress, allProgress } from "../web/course.mjs";
+import { courseTracks, resolveTrack, runWithTrack, selectedTrack, trackSteps } from "../core/tracks.mjs";
 import { labConfig } from "../web/runtime.mjs";
 import { listFiles, readProjectFile } from "../web/files.mjs";
 import { diffSides, parseSide, touchedFiles } from "../web/diff.mjs";
@@ -30,24 +31,82 @@ const annotations = {
 const result = (value) => ({
   content: [{ type: "text", text: JSON.stringify(value) }],
 });
+// Tracks (docs/course-tracks.md): every call runs in the track it names,
+// otherwise in the learner's selected track, read fresh for each call.
+const track = z
+  .string()
+  .max(32)
+  .optional()
+  .describe("Track id. Defaults to the learner's selected track. Only for courses with tracks.");
+// A course without tracks keeps its tool list and schemas as they are.
+let tracked = false;
+try {
+  tracked = courseTracks(root).length > 0;
+} catch {}
+const trackInput = tracked ? { track } : {};
+const inTrack = (requested, fn) => runWithTrack(resolveTrack(root, requested), fn);
+const tracksSummary = () => ({
+  selected: selectedTrack(root),
+  tracks: courseTracks(root).map((item) => ({
+    id: item.id,
+    title: item.title,
+    description: item.description,
+    runtime: item.runtime,
+    steps: trackSteps(root, item).length,
+    ...(item.entitlement ? { entitlement: item.entitlement } : {}),
+  })),
+});
+async function progressSummary(requested) {
+  const tracks = courseTracks(root);
+  if (!tracks.length) return readProgress(root);
+  const active = resolveTrack(root, requested);
+  return {
+    track: active,
+    ...(active ? await runWithTrack(active, () => readProgress(root)) : { completed: [], questions: {} }),
+    tracks: await allProgress(root),
+  };
+}
+if (tracked) {
+server.registerTool(
+  "list_tracks",
+  {
+    description: "List the course's tracks (parallel paths such as language variants), their step counts and the learner's selected track. Empty for a course without tracks.",
+    inputSchema: {},
+    annotations,
+  },
+  async () => result(tracksSummary()),
+);
+server.registerResource(
+  "selected-track",
+  "icode://course/track",
+  { title: "Selected track", description: "The learner's selected track and every track of the course.", mimeType: "application/json" },
+  async (uri) => ({ contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(tracksSummary()) }] }),
+);
+server.registerResource(
+  "track-progress",
+  "icode://course/progress",
+  { title: "Progress per track", description: "Self-reported completion of the selected track and of every track.", mimeType: "application/json" },
+  async (uri) => ({ contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(await progressSummary()) }] }),
+);
+}
 server.registerTool(
   "list_course",
   {
     description: "Read workshop modules, exercises and ordered lesson IDs.",
-    inputSchema: {},
+    inputSchema: { ...trackInput },
     annotations,
   },
-  async () => result(await courseConfig(root)),
+  async ({ track }) => inTrack(track, async () => result(await courseConfig(root))),
 );
 server.registerTool(
   "read_lesson",
   {
     description:
       "Read lesson instructions and runtime metadata; does not reveal reference solution.",
-    inputSchema: { id },
+    inputSchema: { id, ...trackInput },
     annotations,
   },
-  async ({ id }) => {
+  async ({ id, track }) => inTrack(track, async () => {
     const config = await labConfig(root, id);
     return result({
       id,
@@ -57,39 +116,40 @@ server.registerTool(
       instructions: (
         await lessonText(root, id)
       ).slice(0, 30000),
+      ...(config.track ? { track: config.track, handsOn: config.handsOn } : {}),
     });
-  },
+  }),
 );
 server.registerTool(
   "list_project_files",
   {
     description:
       "List files in an existing lesson variant. Does not create a playground.",
-    inputSchema: { id, variant },
+    inputSchema: { id, variant, ...trackInput },
     annotations,
   },
-  async ({ id, variant }) => result(await listFiles(root, id, variant)),
+  async ({ id, variant, track }) => inTrack(track, async () => result(await listFiles(root, id, variant))),
 );
 server.registerTool(
   "read_project_file",
   {
     description:
       "Read one text file using validated project-relative paths. No shell or write access.",
-    inputSchema: { id, variant, name: z.string().max(240) },
+    inputSchema: { id, variant, name: z.string().max(240), ...trackInput },
     annotations,
   },
-  async ({ id, variant, name }) =>
-    result({ name, code: await readProjectFile(root, id, name, variant) }),
+  async ({ id, variant, name, track }) =>
+    inTrack(track, async () => result({ name, code: await readProjectFile(root, id, name, variant) })),
 );
 server.registerTool(
   "read_progress",
   {
     description:
-      "Read self-reported course completion. This is not an assessment result.",
-    inputSchema: {},
+      "Read self-reported course completion (of the active track, plus every track's). This is not an assessment result.",
+    inputSchema: { ...trackInput },
     annotations,
   },
-  async () => result(await readProgress(root)),
+  async ({ track }) => result(await progressSummary(track)),
 );
 const solutionsAllowed = process.env.WORKSHOP_MCP_SOLUTIONS === "1";
 const side = z.string().max(80);
@@ -100,24 +160,24 @@ server.registerTool(
       "Diff two lesson versions (`<id>.problem`, `<id>.playground`, `<id>.saved.<savedId>`" +
       (solutionsAllowed ? ", `<id>.solution`" : "; solutions are hidden on this server") +
       "). Read-only; large files are summarised.",
-    inputSchema: { a: side, b: side, ignoreWhitespace: z.boolean().default(false) },
+    inputSchema: { a: side, b: side, ignoreWhitespace: z.boolean().default(false), ...trackInput },
     annotations,
   },
-  async ({ a, b, ignoreWhitespace }) => {
+  async ({ a, b, ignoreWhitespace, track }) => inTrack(track, async () => {
     for (const spec of [a, b])
       if (parseSide(spec).variant === "solution" && !solutionsAllowed)
         throw new Error("Solutions are hidden on this server");
     return result(await diffSides(root, a, b, { whitespace: ignoreWhitespace, lineBudget: 5000 }));
-  },
+  }),
 );
 server.registerTool(
   "touched_files",
   {
     description:
       "Files this lesson step changes (paths, status, first changed line) and whether the learner's playground has changed them. No file contents.",
-    inputSchema: { id },
+    inputSchema: { id, ...trackInput },
     annotations,
   },
-  async ({ id }) => result(await touchedFiles(root, id)),
+  async ({ id, track }) => inTrack(track, async () => result(await touchedFiles(root, id))),
 );
 await server.connect(new StdioServerTransport());
