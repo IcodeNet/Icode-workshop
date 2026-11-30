@@ -1191,9 +1191,10 @@ function App({ trackInfo = null }) {
   const testState = codeTestState({ stored: storedTests, run });
   // One Your code test state drives both the header chip and this strip.
   const edited = dirty || codeEdited;
-  const stripStatus = !testable
-    ? "No tests in this step"
-    : stripLine({ state: testState, run, edited, label: (v) => VIEWS[v].label });
+  const viewLabel = (v) => VIEWS[v].label;
+  const stripStatus = !testable ? "No tests in this step" : stripLine({ state: testState, run, edited, label: viewLabel });
+  // The narrow Output tab names the same state, without the edit note.
+  const runStatus = !testable ? "No tests in this step" : stripLine({ state: testState, run, edited: false, label: viewLabel });
   // The next action: run, read what failed, or move on.
   const next = !testable
     ? nextId ? "next" : null
