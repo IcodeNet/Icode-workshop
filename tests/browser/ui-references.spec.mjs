@@ -30,6 +30,8 @@ async function openUiStep(page, ui = {}) {
   await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
   await expect(ref(page, "Run tests")).toBeVisible();
 }
+/** The colour of an ordinary link in the lesson panel. */
+const plainLinkColour = (page) => page.locator(".lesson-panel").first().getByRole("link", { name: "Give feedback on this exercise" }).evaluate((n) => getComputedStyle(n).color);
 /** Clicking a reference focuses the control, marks it and scrolls it into view. */
 async function expectRevealed(page, name, control) {
   await ref(page, name).click();
@@ -47,18 +49,22 @@ test("references render as links; unknown targets and generic bold words stay pl
   await expect(html.locator("strong", { hasText: "Tools" }).locator("xpath=ancestor::a")).toHaveCount(0);
   await expect(html.getByRole("link", { name: "Nowhere" })).toHaveCount(0);
   await expect(html.locator("strong", { hasText: "Nowhere" })).toHaveCount(1);
-  // A link, not a chip: the link colour and an underline, no border and no fill.
+  // A link, not a chip: an underline, no border and no fill, in the colour of the lesson's other links.
+  const plain = await plainLinkColour(page);
   const style = await ref(page, "Run tests").evaluate((n) => {
     const s = getComputedStyle(n);
-    const probe = document.createElement("span");
-    probe.style.color = getComputedStyle(n.closest(".app")).getPropertyValue("--link");
-    n.after(probe);
-    const link = getComputedStyle(probe).color;
-    probe.remove();
-    return { border: [s.borderTopStyle, s.borderRightStyle, s.borderBottomStyle, s.borderLeftStyle], fill: s.backgroundColor, underline: s.textDecorationLine, color: s.color === link };
+    return { border: [s.borderTopStyle, s.borderRightStyle, s.borderBottomStyle, s.borderLeftStyle], fill: s.backgroundColor, underline: s.textDecorationLine, color: s.color };
   });
-  expect(style).toEqual({ border: ["none", "none", "none", "none"], fill: "rgba(0, 0, 0, 0)", underline: "underline", color: true });
+  expect(style).toEqual({ border: ["none", "none", "none", "none"], fill: "rgba(0, 0, 0, 0)", underline: "underline", color: plain });
 });
+
+for (const theme of THEMES)
+  test(`a reference has the colour of the lesson's other links in the ${theme} theme`, async ({ page }) => {
+    await openUiStep(page, { theme });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    const colour = await ref(page, "Run tests").evaluate((n) => getComputedStyle(n).color);
+    expect(colour).toBe(await plainLinkColour(page));
+  });
 
 test("each kind of target is revealed, highlighted and focused: workbench controls, views, output panels, header and sidebar", async ({ page }) => {
   await openUiStep(page);

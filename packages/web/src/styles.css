@@ -2041,10 +2041,10 @@ html, body { height: 100%; }
 .app .task-step { flex: none; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--soft); font-variant-numeric: tabular-nums; }
 
 /* ---------- UI references in lessons: [Run tests](ui:run-tests) ----------
-   A reference is a link: the link colour and an underline, in medium weight. */
+   A reference is a link: the lesson link colour and an underline, in medium weight. */
 .app .lesson-html a.ui-ref {
   font-weight: var(--weight-medium);
-  color: var(--link);
+  color: var(--accent);
   text-decoration: underline;
 }
 .app .lesson-html a.ui-ref:hover { text-decoration-thickness: 2px; }
