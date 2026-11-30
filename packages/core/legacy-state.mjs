@@ -2,9 +2,9 @@
 // Before tracks, state lived directly in .workshop/ (playgrounds/, saved-playgrounds/, runs/, progress.json).
 // In a course with tracks it lives in .workshop/tracks/<track>/. On the first run in a tracked course, state found
 // at the old place moves into the default track, so nothing a learner made is silently ignored.
-import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { join, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { defaultTrack } from "./tracks.mjs";
 
 /** The pre-tracks state entries, relative to .workshop/. */
@@ -38,7 +38,28 @@ function writeAtomically(path, text) {
   }
 }
 
+/** Pre-tracks state still at the old place: any entry, but progress.json only while it is a link or has `completed`. */
+function pending(workshop, name) {
+  const entry = lstat(join(workshop, name));
+  return Boolean(entry) && (name !== "progress.json" || entry.isSymbolicLink() || legacyProgress(join(workshop, name)));
+}
+
 const rel = (workshop, path) => ".workshop" + path.slice(workshop.length).split("\\").join("/");
+/**
+ * An error as a learner reads it: paths relative to the course, never absolute. File-system errors are described by
+ * their code, call and paths; any other message has the course folder taken out.
+ */
+export function plainError(error, root) {
+  const base = resolve(root);
+  const show = (path) => {
+    const inside = relative(base, resolve(base, String(path)));
+    return inside && !inside.startsWith("..") && !isAbsolute(inside) ? inside.split(sep).join("/") : basename(String(path));
+  };
+  if (error?.syscall) return error.code + " (" + error.syscall + (error.path ? " " + show(error.path) : "") + (error.dest ? " to " + show(error.dest) : "") + ")";
+  const message = String(error?.message ?? error);
+  return message.split(base + sep).join("").split(base).join(".");
+}
+
 const isEmptyDir = (path) => readdirSync(path).length === 0;
 
 /** Move one entry with `rename`; across devices, copy and then remove the original once the copy is complete. */
@@ -95,39 +116,184 @@ function restore(workshop, staging, rename) {
   return stuck;
 }
 
-/** The migration lock: a folder in .workshop/tracks/, created exclusively. Older than this, it is stale. */
+/**
+ * The migration lock: a folder in .workshop/tracks/ that holds owner.json ({ id, pid }). It is made complete in a
+ * folder of its own and renamed into place, so a lock never exists without its owner. A lock whose holder's process
+ * has gone, or that is older than LOCK_STALE_MS, is stale and may be reclaimed.
+ */
 const LOCK = ".migrate.lock";
 export const LOCK_STALE_MS = 10 * 60 * 1000;
 
-/** Take the lock, reclaiming a stale one (its holder died). Only one process wins a reclaim: the rename. */
-function acquireLock(lock, staleMs) {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      mkdirSync(lock);
-      return true;
-    } catch (error) {
-      // ENOENT: another process removed the tracks/ folder it made for its lock, so it has finished: nothing to do.
-      if (error.code === "ENOENT") return false;
-      if (error.code !== "EEXIST") throw error;
-    }
-    let age;
-    try {
-      const entry = lstatSync(lock);
-      if (entry.isSymbolicLink() || !entry.isDirectory()) return false;
-      age = Date.now() - statSync(lock).mtimeMs;
-    } catch {
-      continue; // released meanwhile: try again
-    }
-    if (age < staleMs) return false;
-    const stale = lock + ".stale-" + randomUUID();
-    try {
-      renameSync(lock, stale);
-    } catch {
-      return false; // another process reclaimed it first
-    }
-    rmSync(stale, { recursive: true, force: true });
+/** A folder with owner.json in it, made under a temporary name and renamed to `path` in one step. */
+function placeOwned(tracksDir, path, token) {
+  const temporary = join(tracksDir, LOCK + ".new-" + token.id);
+  mkdirSync(temporary);
+  try {
+    writeFileSync(join(temporary, "owner.json"), JSON.stringify(token), { flag: "wx" });
+    renameSync(temporary, path);
+    return true;
+  } catch (error) {
+    if (["EEXIST", "ENOTEMPTY", "ENOTDIR", "EISDIR", "EPERM"].includes(error.code)) return false;
+    throw error;
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
   }
-  return false;
+}
+
+/**
+ * Remove a lock-like folder by renaming it to a unique name first: removed in place, it is empty for a moment, and
+ * another process's rename onto an empty folder would replace it.
+ */
+function discard(tracksDir, path) {
+  const gone = join(tracksDir, LOCK + ".gone-" + randomUUID());
+  try {
+    renameSync(path, gone);
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+  rmSync(gone, { recursive: true, force: true });
+}
+
+/**
+ * The owner of a lock-like folder: { id, pid } from its owner.json, or a key made from the folder itself. The folder
+ * is looked at before and after owner.json is read, and the two must agree, so a folder replaced meanwhile is never
+ * judged by another folder's owner file.
+ */
+function ownerOf(path) {
+  for (let attempt = 0; ; attempt++) {
+    const before = lstatSync(path, { bigint: true });
+    if (before.isSymbolicLink() || !before.isDirectory()) return { kind: "invalid" };
+    let owner = null;
+    try {
+      const { id, pid } = JSON.parse(readFileSync(join(path, "owner.json"), "utf8"));
+      if (typeof id === "string" && /^[0-9a-f-]{36}$/.test(id) && Number.isInteger(pid)) owner = { id, pid };
+    } catch (error) {
+      if (error.code !== "ENOENT" && error.code !== "ENOTDIR" && !(error instanceof SyntaxError)) throw error;
+    }
+    const after = lstatSync(path, { bigint: true });
+    if (before.ino !== after.ino || before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs) {
+      if (attempt < 5) continue;
+      return { kind: "changing" }; // replaced again and again: treated as held
+    }
+    const mtimeMs = Number(after.mtimeMs);
+    // No owner (a lock made by hand or by an older engine): it is known by its inode and modification time.
+    return owner ? { kind: "owned", ...owner, mtimeMs } : { kind: "unowned", id: "unowned-" + after.ino + "-" + after.mtimeNs, mtimeMs };
+  }
+}
+
+const processGone = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return error.code === "ESRCH";
+  }
+};
+const isStale = (owner, staleMs) => owner.kind !== "changing" && ((owner.kind === "owned" && owner.pid !== process.pid && processGone(owner.pid)) || Date.now() - owner.mtimeMs >= staleMs);
+
+/**
+ * Take the lock. Returns the token on success, null when another process holds it (or has finished), or
+ * { invalid: true } when .migrate.lock is a symlink or not a folder.
+ * A stale lock is reclaimed through a claim named after its owner: only one process can make that claim, and a fresh
+ * lock has a different owner, so a process that judged an old lock stale can never take a newer one by mistake.
+ */
+function acquireLock(tracksDir, staleMs) {
+  const lock = join(tracksDir, LOCK);
+  const token = { id: randomUUID(), pid: process.pid };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const existing = lstat(lock);
+    if (!existing) {
+      try {
+        if (placeOwned(tracksDir, lock, token)) return token;
+      } catch (error) {
+        // ENOENT: another process removed the tracks/ folder it made for its lock, so it has finished: nothing to do.
+        if (error.code === "ENOENT") return null;
+        throw error;
+      }
+      continue; // another process placed its lock first: judge that one
+    }
+    let owner;
+    try {
+      owner = ownerOf(lock);
+    } catch (error) {
+      if (error.code === "ENOENT") continue; // released meanwhile: try again
+      throw error;
+    }
+    if (owner.kind === "invalid") return { invalid: true };
+    if (!isStale(owner, staleMs)) return null;
+    const claim = join(tracksDir, LOCK + ".claim-" + owner.id);
+    const claimEntry = lstat(claim);
+    if (claimEntry) {
+      // A claim whose maker died is removed; whoever finds it does nothing more this time.
+      try {
+        const stale = ownerOf(claim);
+        if (stale.kind !== "invalid" && isStale(stale, staleMs)) discard(tracksDir, claim);
+      } catch {
+        // gone meanwhile
+      }
+      return null;
+    }
+    if (!placeOwned(tracksDir, claim, token)) return null; // another process claimed it first
+    try {
+      // Still the lock that was judged stale? Its owner cannot change while the claim stands, except by its holder.
+      let now;
+      try {
+        now = ownerOf(lock);
+      } catch (error) {
+        if (error.code === "ENOENT") continue;
+        throw error;
+      }
+      if (now.id !== owner.id) return null;
+      const stale = join(tracksDir, LOCK + ".stale-" + token.id);
+      try {
+        renameSync(lock, stale);
+      } catch (error) {
+        if (error.code === "ENOENT") continue;
+        throw error;
+      }
+      if (lstat(stale) && ownerOf(stale).id !== owner.id) {
+        // Not the folder that was judged: put it back untouched and do nothing.
+        try {
+          renameSync(stale, lock);
+        } catch {
+          // Something took its place meanwhile; its holder finds it gone when it releases.
+        }
+        return null;
+      }
+      rmSync(stale, { recursive: true, force: true });
+    } finally {
+      if (lstat(claim) && ownerOf(claim).id === token.id) discard(tracksDir, claim);
+    }
+  }
+  return null;
+}
+
+/** Release the lock only if it is still ours; then remove leftovers of lock folders whose makers are gone. */
+function releaseLock(tracksDir, token, staleMs) {
+  const lock = join(tracksDir, LOCK);
+  try {
+    if (ownerOf(lock).id === token.id) {
+      const released = join(tracksDir, LOCK + ".released-" + token.id);
+      renameSync(lock, released);
+      rmSync(released, { recursive: true, force: true });
+    }
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  // A reclaimed lock (".stale-") is in its reclaimer's hands for a moment: it goes only once it is old.
+  const LEFTOVER_MS = 60 * 1000;
+  for (const name of readdirSync(tracksDir)) {
+    if (!name.startsWith(LOCK + ".")) continue;
+    const path = join(tracksDir, name);
+    try {
+      const owner = ownerOf(path);
+      const old = Date.now() - Number(lstatSync(path).ctimeMs) >= LEFTOVER_MS;
+      if (owner.kind !== "invalid" && (old || (!name.startsWith(LOCK + ".stale-") && isStale(owner, staleMs)))) discard(tracksDir, path);
+    } catch {
+      // gone meanwhile
+    }
+  }
 }
 
 /**
@@ -148,9 +314,10 @@ export function migrateLegacyState(root, { now = new Date(), rename = renameSync
   if (!track) return null;
   const tracksDir = join(workshop, "tracks");
   const tracksEntry = lstat(tracksDir);
-  // Nothing to do (the common case after the first run): no lock, no tracks/ folder created.
+  // Nothing to do (the common case after the first run): no lock, no tracks/ folder created. The course-level
+  // progress.json stays after the move, holding only shared answers, so it counts only while it has a `completed` list.
   const staged = tracksEntry?.isDirectory() && readdirSync(tracksDir).some((n) => n.startsWith("." + track + ".migrating-"));
-  if (!staged && !LEGACY_STATE.some((name) => lstat(join(workshop, name)))) return null;
+  if (!staged && !LEGACY_STATE.some((name) => pending(workshop, name))) return null;
   if (tracksEntry?.isSymbolicLink()) return migrateLocked(root, { now, rename });
   let madeTracks = false;
   if (!tracksEntry)
@@ -162,12 +329,14 @@ export function migrateLegacyState(root, { now = new Date(), rename = renameSync
     }
   // The workbench server, the MCP server and the CLI all migrate at start: one process at a time. The others
   // are quiet no-ops, and a live migration's staging folder is never treated as an interrupted one.
-  const lock = join(tracksDir, LOCK);
-  if (!acquireLock(lock, lockStaleMs)) return null;
+  const token = acquireLock(tracksDir, lockStaleMs);
+  if (token?.invalid)
+    return "Earlier workshop state was not moved into the " + track + " track: .workshop/tracks/" + LOCK + " is not a folder (a symlink or a file). Remove it and start again; the state is still in .workshop/.";
+  if (!token) return null;
   try {
     return migrateLocked(root, { now, rename });
   } finally {
-    rmSync(lock, { recursive: true, force: true });
+    releaseLock(tracksDir, token, lockStaleMs);
     // A tracks/ folder made only to hold the lock goes again.
     if (madeTracks)
       try {
@@ -205,10 +374,7 @@ function migrateLocked(root, { now, rename }) {
       lines.push("Put back earlier workshop state from an unfinished move.");
     }
 
-  const found = LEGACY_STATE.filter((name) => {
-    const entry = lstat(join(workshop, name));
-    return entry && (name !== "progress.json" || entry.isSymbolicLink() || legacyProgress(join(workshop, name)));
-  });
+  const found = LEGACY_STATE.filter((name) => pending(workshop, name));
   // A run that stopped after the move but before rewriting the course-level progress.json left the same file in
   // the track: finish that step instead of reporting it as state that did not move.
   if (found.includes("progress.json") && lstat(target)?.isDirectory() && sameFile(join(workshop, "progress.json"), join(target, "progress.json"))) {
@@ -252,7 +418,7 @@ function migrateLocked(root, { now, rename }) {
     const stuck = restore(workshop, staging, rename);
     return [
       ...lines,
-      "Earlier workshop state was not moved into the " + track + " track: " + error.message + ". " +
+      "Earlier workshop state was not moved into the " + track + " track: " + plainError(error, root) + ". " +
         (stuck.length ? "Some of it (" + stuck.join(", ") + ") is in " + rel(workshop, staging) + "/ and is put back on the next run; " + where + "." : "It is still in .workshop/; " + where + "."),
     ].join(" ");
   }
@@ -266,6 +432,6 @@ export function migrateLegacyStateOnce(root, print = (line) => console.error(lin
     const line = migrateLegacyState(root);
     if (line) print(line);
   } catch (error) {
-    print("Earlier workshop state was not moved: " + error.message + ". Check .workshop/ and .workshop/update-backups/.");
+    print("Earlier workshop state was not moved: " + plainError(error, root) + ". Check .workshop/ and .workshop/update-backups/.");
   }
 }
