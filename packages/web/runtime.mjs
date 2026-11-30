@@ -38,6 +38,8 @@ await loadAdapters(registry, JSON.parse(process.env.WORKSHOP_ADAPTERS || "[]"));
  * with tracks it follows trackLabManifest (docs/course-tracks.md).
  */
 export async function labManifest(root, layout) {
+  // Apps-layout steps have no lab.json: labConfig uses the layout's defaults.
+  if (layout.apps) return undefined;
   if (!layout.track) {
     try {
       return JSON.parse(await readFile(join(root, "exercises", layout.id, "lab.json"), "utf8"));
@@ -61,8 +63,9 @@ export async function labConfig(root, id) {
           entry: "src/index.ts",
           title: layout.title,
           description: layout.module,
-          testScript: host.testScript,
-          testArgs: host.testArgs,
+          // A track can name its own test script (course.json#tracks[].testScript).
+          testScript: (layout.track && activeTrack(root).testScript) || host.testScript,
+          testArgs: layout.track && activeTrack(root).testScript ? [] : host.testArgs,
           preview: host.inspector
             ? {
                 command: [

@@ -76,6 +76,31 @@ tracks/
   python/exercises/08/      a step only the python track has
 ```
 
+### In the apps layout
+
+A course in the apps layout (`workshop.json` `"format": "apps"`, see [the apps layout](apps-layout.md)) uses the same three kinds of step, with app pairs in place of `problem/` and `solution/`:
+
+```text
+exercises/
+  01.basics/
+    README.mdx                    shared exercise introduction
+    01.problem.hello/             shared apps: every track
+    01.solution.hello/
+    tracks/
+      ts/02.problem.sort/         track hands-on: the TypeScript apps of step 02
+      ts/02.solution.sort/
+      py/02.problem.sort/         the Python apps of the same step
+      py/02.solution.sort/
+tracks/
+  py/exercises/03.py-extras/      a module only the py track has
+    01.problem.typed/
+    01.solution.typed/
+```
+
+For each track and step, the first match wins, as in the native layout: left out by the track; the track's own module (`tracks/<track>/exercises/NN.<module>/`); the track's apps in the module (`exercises/NN.<module>/tracks/<track>/`); the shared apps. A step is a module folder and a step number. Step IDs are the order of every step of the course, at most 99, so a step has the same ID in every track and answers to its shared check questions count in every track. Without `modules` in `course.json`, the outline groups steps by module folder, and a track's `modules` list names module folders (`"modules": ["01.basics"]`).
+
+The exercise introduction and wrap-up of a module are shared. The problem lesson and the solution explanation are the `README.mdx` files of the apps the track uses. Run tests runs the track's `testScript` when it declares one, otherwise `workshop.json#testScript`. Apps have no `lab.json`; validation checks that both apps exist and hold the same test files.
+
 ### Lab manifests
 
 - **Shared step:** `exercises/NN/lab.json` applies as it is, in every track.
@@ -251,7 +276,7 @@ Progress is already shaped for per-track sync: `GET /api/progress?all=1` returns
 - per track and step: `problem/` and `solution/` both exist, both hold the entry file and the same test files, and every file the editor lists is text of at most 100,000 bytes (symlinks are refused);
 - tracks with no steps, and steps no track provides.
 
-`workshop validate --track <id>` limits the per-step checks to one track. `workshop validate --run` is the acceptance run: in disposable copies, each step's starter tests must fail and its solution tests must pass, in every track (or the one named). `workshop validate --json` prints `{ valid, errors?, tracks, ... }` with each track's steps (`shared`, `track` or `own`), excluded steps and gaps. Tracks need the native layout (`exercises/NN`).
+`workshop validate --track <id>` limits the per-step checks to one track. `workshop validate --run` is the acceptance run: in disposable copies, each step's starter tests must fail and its solution tests must pass, in every track (or the one named). `workshop validate --json` prints `{ valid, errors?, tracks, ... }` with each track's steps (`shared`, `track` or `own`), excluded steps and gaps.
 
 ## Example and tests
 
