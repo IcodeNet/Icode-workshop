@@ -4,6 +4,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { atLeast, safeInstallUrl, splitInstallLink, toolName, toolchainState, trackCheckLine, trackCheckText } from "./src/ux/track-check.js";
 import { createDotnetAdapter } from "../adapter-api/extra-adapters.mjs";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 test("versions compare by their numeric parts", () => {
   assert.equal(atLeast("10.0.100", "10"), true);
@@ -62,6 +65,20 @@ test("the .NET adapter reports the version its probe prints", async () => {
   const [missing] = await createDotnetAdapter({ executable: "icode-deliberately-missing-dotnet" }).detect({ workspaceRoot: process.cwd(), env: process.env });
   assert.equal(missing.level, "error");
   assert.equal(Object.hasOwn(missing, "version"), false);
+});
+
+test("the .NET adapter keeps at most 40 characters of the version its probe prints", { skip: process.platform === "win32" }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), "icode-dotnet-"));
+  try {
+    const executable = join(dir, "dotnet");
+    await writeFile(executable, "#!/bin/sh\necho 10.0.100-" + "x".repeat(200) + "\n");
+    await chmod(executable, 0o755);
+    const [found] = await createDotnetAdapter({ executable }).detect({ workspaceRoot: dir, env: process.env });
+    assert.equal(found.version, ("10.0.100-" + "x".repeat(200)).slice(0, 40));
+    assert.equal(found.version.length, 40);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("a run diagnostic links only the https install link it names", () => {

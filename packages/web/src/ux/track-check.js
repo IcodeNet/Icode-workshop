@@ -13,6 +13,7 @@ function versionParts(value) {
 /**
  * Whether version `found` is `minimum` or later, comparing numeric parts
  * ("10.0.100" ≥ "10", "22.1" < "22.10"); null when either is not a version.
+ * Pre-release tags are ignored, so "10.0.100-rc.1" meets a minimum of "10.0.100".
  */
 export function atLeast(found, minimum) {
   const a = versionParts(found),

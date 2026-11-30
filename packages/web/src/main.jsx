@@ -68,7 +68,7 @@ import { savesResult } from "./ux/step-tests.js";
 import { COMMANDS, formatBinding, resolveBindings } from "./ux/shortcuts.js";
 import { THEMES } from "./ux/preferences.js";
 import { DEFAULT_LAYOUTS } from "./ux/layout.js";
-import { afterLayout, failingTests, revealWhenSettled, testVerdict } from "./ux/results.js";
+import { afterLayout, consoleLabel, failingTests, revealWhenSettled, testVerdict, verdictTone } from "./ux/results.js";
 import { LIMITS, PaneControls, PaneRail, Splitter, usePaneLayout, useSize } from "./panes.jsx";
 const api = async (path, options) => {
   const response = await fetch("/api" + path, {
@@ -1159,8 +1159,10 @@ function App({ trackInfo = null }) {
           if (event.type === "result") {
             finished = true;
             setTestSummary(event.summary);
-            const line = testVerdict({ passed: event.passed, status: event.summary?.status, output: event.output });
-            setVerdict({ text: line, passed: Boolean(event.passed), failures: event.passed ? [] : failingTests(event.output) });
+            const outcome = { passed: event.passed, status: event.summary?.status, diagnostics: event.summary?.diagnostics };
+            const line = testVerdict({ ...outcome, output: event.output });
+            const tone = verdictTone(outcome);
+            setVerdict({ text: line, passed: Boolean(event.passed), tone, failures: tone === "fail" ? failingTests(event.output) : [] });
             announce(line);
             revealOutput();
             setRun({ passed: event.passed, status: event.summary?.status, diagnostics: event.summary?.diagnostics, variant });
@@ -1169,7 +1171,7 @@ function App({ trackInfo = null }) {
             if (variant === "playground" && savesResult(event.summary?.status))
               stepStore.note(selected, { tests: event.summary.status === "passed" ? "passing" : "failing" });
             setResult(
-              (event.passed ? "PASS" : event.summary?.status === "no-tests" ? "NO TESTS" : "FAIL") +
+              consoleLabel(outcome) +
                 " · " +
                 variant +
                 "\n" +
@@ -2483,7 +2485,7 @@ function App({ trackInfo = null }) {
                     ) : (
                       <>
                         {panel === "tests" && verdict && (
-                          <p className={"test-verdict " + (verdict.passed ? "test-verdict-pass" : "test-verdict-fail")}>
+                          <p className={"test-verdict test-verdict-" + (verdict.tone ?? (verdict.passed ? "pass" : "fail"))}>
                             <strong>{verdict.text}</strong>
                             {backLink}
                           </p>

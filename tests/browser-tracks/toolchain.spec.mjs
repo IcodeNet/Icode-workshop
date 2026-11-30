@@ -79,6 +79,13 @@ test("Run tests without the toolchain names the tool, the minimum version and th
   await expect(summary).toContainText("unavailable");
   await expect(summary.getByRole("link", { name: INSTALL })).toHaveAttribute("href", INSTALL);
   await expect(page.locator(".step-heading .step-tests")).toContainText("last run did not finish");
+  // The run measured nothing: the banner and the console say it did not finish, never that it failed.
+  const verdict = page.locator(".test-verdict");
+  await expect(verdict).toHaveText(/^Tests did not finish: Fixture SDK not found/);
+  await expect(verdict).toHaveClass(/test-verdict-unfinished/);
+  await expect(verdict).not.toContainText(/fail/i);
+  await expect(output).toContainText("DID NOT FINISH · Fixture SDK not found · playground");
+  await expect(output).not.toContainText("FAIL · playground");
   await page.screenshot({ path: shot("track-toolchain-run-unavailable.png") });
   // The saved track choice is unchanged.
   expect((await api(request, "/tracks")).body.selected).toBe("python");
