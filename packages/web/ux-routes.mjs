@@ -6,6 +6,7 @@ import { courseTracks } from "../core/tracks.mjs";
 import { git, parsePorcelain } from "./update.mjs";
 import { courseConfig } from "./course.mjs";
 import { contentConfig } from "./content-config.mjs";
+import { MAX_QUERY, searchEntries, searchIndex } from "./search.mjs";
 
 const started = Date.now();
 const engineRoot = fileURLToPath(new URL("../..", import.meta.url));
@@ -114,6 +115,13 @@ export async function handleUx({ req, res, url, root, json }) {
     res.setHeader("cache-control", "no-store");
     engineCommit ??= shortCommit(engineRoot);
     return json(res, 200, { engine: await engineCommit, course: await shortCommit(root) }), true;
+  }
+  // In-app search over the active track's lessons and the course pages (search.mjs). Read-only.
+  if (path === "/api/search" && req.method === "GET") {
+    res.setHeader("cache-control", "no-store");
+    const q = (url.searchParams.get("q") ?? "").slice(0, MAX_QUERY * 2);
+    const found = searchEntries(await searchIndex(root), q);
+    return json(res, 200, { query: q.slice(0, MAX_QUERY), ...found }), true;
   }
   if (path === "/api/warnings" && req.method === "GET") {
     res.setHeader("cache-control", "no-store");

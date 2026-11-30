@@ -2145,3 +2145,35 @@ html, body { height: 100%; }
 .track-doctor ul { list-style: none; padding: 0; margin: var(--space-2) 0; }
 .track-doctor li { margin: var(--space-1) 0; overflow-wrap: anywhere; }
 .track-doctor pre { white-space: pre-wrap; max-height: var(--track-doctor-output-h); overflow: auto; margin: var(--space-1) 0 0; font-family: var(--font-mono); }
+
+/* Sidebar search over lesson text (search.jsx). */
+.app .lesson-search { margin: 0 0 var(--space-2); }
+.app .lesson-search-input {
+  display: block;
+  width: 100%;
+  height: var(--control-h);
+  margin: 0;
+  padding: 0 var(--space-2);
+  font: inherit;
+  font-size: var(--text-ui);
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.app .lesson-search-input::placeholder { color: var(--muted); opacity: 1; }
+.app .lesson-search-input:focus-visible { outline: var(--ring); outline-offset: var(--ring-inset); }
+.app .lesson-search-results { list-style: none; margin: var(--space-1) 0 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); max-height: 50vh; overflow: auto; }
+.app .lesson-search-result { display: grid; gap: var(--space-0); padding: var(--space-2); cursor: pointer; border-bottom: 1px solid var(--line); }
+.app .lesson-search-result:last-child { border-bottom: 0; }
+.app .lesson-search-result[aria-selected="true"] { background: var(--control-hover-bg); box-shadow: inset 3px 0 0 var(--accent); }
+.app .lesson-search-title { display: flex; gap: var(--space-2); font-weight: 600; color: var(--ink); }
+.app .lesson-search-number { color: var(--soft); font-variant-numeric: tabular-nums; }
+.app .lesson-search-heading { font-size: var(--text-sm); color: var(--soft); }
+.app .lesson-search-snippet { font-size: var(--text-sm); color: var(--ink); line-height: 1.4; }
+.app .lesson-search-snippet mark { background: transparent; color: var(--accent); font-weight: 700; text-decoration: underline; }
+.app .lesson-search-status { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--soft); }
+.app .lesson-search-empty { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--soft); }
+.app.theme-hc .lesson-search-result[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+.app.theme-hc .lesson-search-result[aria-selected="true"] :is(.lesson-search-title, .lesson-search-number, .lesson-search-heading, .lesson-search-snippet, mark) { color: var(--on-accent); }
+.app .lesson-html [data-search-match] { outline: var(--ring); outline-offset: var(--space-1); }

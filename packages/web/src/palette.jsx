@@ -89,7 +89,7 @@ function remember(key) {
  * items: [{ key, kind: "command"|"lesson"|"review"|"file", label, detail?,
  * keywords?, disabled?: string (the reason), binding?, run() }]
  */
-export function CommandPalette({ items, onClose }) {
+export function CommandPalette({ items, onClose, onTextSearch }) {
   const [raw, setRaw] = useState("");
   const [active, setActive] = useState(0);
   const dialog = useRef(null);
@@ -106,7 +106,15 @@ export function CommandPalette({ items, onClose }) {
       : recentKeys.map((key) => pool.find((i) => i.key === key)).filter((i) => i && !i.disabled).map((item) => ({ item, ranges: [] }));
     return groupResults(search(query, pool, query.trim() ? 50 : pool.length), recent, { cap: query.trim() ? Infinity : SECTION_CAP });
   }, [items, kind, query, raw, recentKeys]);
-  const results = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
+  // With no prefix and two or more characters, the last row searches the lesson text (the sidebar search).
+  const textRow = onTextSearch && !kind && query.trim().length >= 2;
+  const allGroups = useMemo(() => {
+    if (!textRow) return groups;
+    const text = query.trim();
+    const item = { key: "text-search", kind: "text", label: "Search lesson text for “" + text + "”", detail: "Opens the search in the steps pane", run: () => onTextSearch(text) };
+    return [...groups, { id: "text", label: "Lesson text", rows: [{ item, ranges: [] }], total: 1 }];
+  }, [groups, textRow, query]);
+  const results = useMemo(() => allGroups.flatMap((g) => g.rows), [allGroups]);
   useEffect(() => setActive(0), [raw]);
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" });
@@ -115,7 +123,7 @@ export function CommandPalette({ items, onClose }) {
   function runAt(index) {
     const result = results[index];
     if (!result || result.item.disabled) return;
-    remember(result.item.key);
+    if (result.item.kind !== "text") remember(result.item.key);
     onClose();
     // After the dialog has closed and focus is back on the opener, so that a
     // confirmation the command opens gets focus and the opener gets it back.
@@ -161,7 +169,7 @@ export function CommandPalette({ items, onClose }) {
           onChange={(e) => setRaw(e.target.value)}
         />
         <div ref={list} id={ids + "-list"} className="palette-list" role="listbox" aria-label="Results">
-          {groups.map((group) => (
+          {allGroups.map((group) => (
             <div key={group.id} className="palette-group" role="group" aria-labelledby={ids + "-group-" + group.id}>
               <div className="palette-group-label" aria-hidden="true">
                 <span id={ids + "-group-" + group.id}>{group.label}</span>

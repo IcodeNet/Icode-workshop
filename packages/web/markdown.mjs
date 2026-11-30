@@ -497,7 +497,7 @@ function code(ctx) {
             : el("figure", { className: ["mermaid-diagram"], dataSource: value }, [el("pre", { className: ["mermaid-source"] }, [el("code", {}, [txt(value)])])]);
       } else {
         let pre = null;
-        if (Buffer.byteLength(value) <= LIMITS.codeBytes) {
+        if (ctx.highlight && Buffer.byteLength(value) <= LIMITS.codeBytes) {
           try {
             const { shiki, hl, colorReplacements } = await highlighter();
             const resolved = lang && (shiki.bundledLanguages[lang] ? lang : shiki.bundledLanguagesAlias?.[lang] ? lang : null);
@@ -882,8 +882,9 @@ function pipeline(ctx, options = {}) {
 /**
  * Render a lesson document to sanitised HTML.
  * @param {string} source Markdown/MDX source.
- * @param {{mdx?: boolean, stepId?: string|null, docDir?: string, sandboxOrigin?: string}} options
+ * @param {{mdx?: boolean, stepId?: string|null, docDir?: string, sandboxOrigin?: string, highlight?: boolean}} options
  *   docDir: the document's directory relative to the course root (posix).
+ *   highlight: false leaves code blocks plain (the search index needs their text, not their colours).
  */
 export async function renderLesson(source, options = {}) {
   if (typeof source !== "string") source = String(source ?? "");
@@ -896,6 +897,7 @@ export async function renderLesson(source, options = {}) {
     sandboxOrigin: options.sandboxOrigin ?? "",
     mdx: Boolean(options.mdx),
     autoLink: options.autoLink !== false,
+    highlight: options.highlight !== false,
     warnings: [],
     toc: [],
     questions: [],

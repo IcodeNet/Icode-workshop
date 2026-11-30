@@ -27,7 +27,7 @@ export const TRACK_STOP = {
 export const tourStops = (tracked) => (tracked ? [TOUR_STOPS[0], TRACK_STOP, ...TOUR_STOPS.slice(1)] : TOUR_STOPS);
 export const TOUR_END = {
   title: "That is the whole loop",
-  text: "Read, write, run, compare, check, next. Replay this tour any time from the command palette or the keyboard shortcuts dialog.",
+  text: "Read, write, run, compare, check, next. To find a topic again, press / to search the text of every lesson. Replay this tour any time from the command palette or the keyboard shortcuts dialog.",
 };
 
 /** Where the popover goes: below the target when it fits, else above, else beside; always inside the window. */

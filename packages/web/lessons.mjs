@@ -24,14 +24,14 @@ export async function uiAutoLink(root) {
  * Render one course document. `stepId` is null on course pages,
  * where diff links become inactive instead of failing.
  */
-export async function renderDocument(root, path, { stepId = null, sandboxOrigin = "", docPath } = {}) {
+export async function renderDocument(root, path, { stepId = null, sandboxOrigin = "", docPath, highlight = true } = {}) {
   await assertSafePath(path);
   const info = await stat(path);
   if (!info.isFile()) throw Object.assign(new Error("Not a file"), { code: "ENOENT" });
   const source = await readFile(path, "utf8");
   const rel = posixRel(root, path);
   const autoLink = await uiAutoLink(root);
-  const key = [root, rel, info.mtimeMs, info.size, stepId, sandboxOrigin, docPath ?? rel, autoLink].join("|");
+  const key = [root, rel, info.mtimeMs, info.size, stepId, sandboxOrigin, docPath ?? rel, autoLink, highlight].join("|");
   const rendered = await renderCached(key, source, {
     autoLink,
     mdx: path.endsWith(".mdx"),
@@ -39,6 +39,7 @@ export async function renderDocument(root, path, { stepId = null, sandboxOrigin 
     docPath: docPath ?? rel,
     docDir: dirname(rel) === "." ? "" : dirname(rel),
     sandboxOrigin,
+    highlight,
   });
   return { source, path: rel, ...rendered };
 }
@@ -100,22 +101,26 @@ function questionDocPath(root, layout, path) {
   const inside = relative(layout.base, path).replaceAll("\\", "/");
   return inside === ".." || inside.startsWith("../") || /^[a-z]:/i.test(inside) ? posixRel(root, path) : inside;
 }
+/** The lesson files a step can show (they may not all exist): for caches keyed on modification times. */
+export function lessonSources(root, id) {
+  return lessonCandidates(root, stepLayout(root, id)).map(([, path]) => path);
+}
 /** Every document of a step that exists, rendered (cached), with its questions. */
-async function stepDocuments(root, id, { sandboxOrigin = "" } = {}) {
+async function stepDocuments(root, id, { sandboxOrigin = "", highlight = true } = {}) {
   const layout = stepLayout(root, id);
   const out = [];
   for (const [title, path] of lessonCandidates(root, layout)) {
     try {
-      out.push({ title, doc: await renderDocument(root, path, { stepId: id, sandboxOrigin, docPath: questionDocPath(root, layout, path) }) });
+      out.push({ title, doc: await renderDocument(root, path, { stepId: id, sandboxOrigin, highlight, docPath: questionDocPath(root, layout, path) }) });
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
     }
   }
   return out;
 }
-export async function lessonDocuments(root, id, { sandboxOrigin = "" } = {}) {
+export async function lessonDocuments(root, id, { sandboxOrigin = "", highlight = true } = {}) {
   const documents = [];
-  for (const { title, doc } of await stepDocuments(root, id, { sandboxOrigin }))
+  for (const { title, doc } of await stepDocuments(root, id, { sandboxOrigin, highlight }))
     documents.push({
         title,
         path: doc.path,
@@ -133,9 +138,9 @@ export async function lessonDocuments(root, id, { sandboxOrigin = "" } = {}) {
  * the check/reveal routes, never sent with a lesson). The first document
  * wins when two documents of a step use the same explicit id.
  */
-export async function stepQuestions(root, id, { sandboxOrigin = "" } = {}) {
+export async function stepQuestions(root, id, { sandboxOrigin = "", highlight = true } = {}) {
   const questions = new Map();
-  for (const { title, doc } of await stepDocuments(root, id, { sandboxOrigin }))
+  for (const { title, doc } of await stepDocuments(root, id, { sandboxOrigin, highlight }))
     for (const q of doc.questions) if (!questions.has(q.id)) questions.set(q.id, { ...q, document: title });
   return questions;
 }
