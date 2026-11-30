@@ -171,6 +171,19 @@ The **Course home** page shows the title, subtitle, instructor and product, the 
 - The workbench offers **Open in StackBlitz**, **Open in CodeSandbox** and **View on GitHub** for the problem and solution of a step (not the playground: it exists only locally). StackBlitz URLs have the form `/github/<owner>/<repo>/tree/<branch>/<path>?title=&file=&view=`, with `lab.json#cloudEditor` (or the apps-layout `stackBlitzConfig`) overrides and `false` to hide them.
 - URLs are built from validated parts (`owner`/`repo` `[A-Za-z0-9_.-]`, branch without `..`/control characters, encoded path segments) and are always `https://`.
 
+## Report an issue
+
+With a `repository`, learners can report a problem from the step header (a small flag button, "Report a problem with this step"), from the keyboard shortcuts dialog and from the command palette ("Report an issue"). Without one, the control is not shown.
+
+```json
+{ "repository": "https://github.com/owner/repo" }
+{ "repository": { "url": "https://github.com/owner/repo", "issues": "https://github.com/owner/feedback/issues" } }
+```
+
+- `repository` is a `https://github.com/<owner>/<repo>` URL or the object form above; `issues` overrides where issues go and must be `https://github.com/<owner>/<repo>/issues` (no query, fragment, port or credentials). An invalid value is dropped with a `workshop validate` warning.
+- A short note comes first: "Opens GitHub in a new tab. Nothing is sent until you submit there." Its **Open GitHub** link (`target="_blank"`, `rel="noopener noreferrer"`) opens GitHub's new-issue form with a title naming the step and a body with "What happened", "What you expected" and "Steps to reproduce", then the step, track, engine and course commits (`GET /api/version`: short SHAs only) and the browser and OS (`navigator.userAgentData`, else the user agent).
+- Never in the issue: code or file contents, tokens, paths under a home folder, `NAME=value` pairs. Every value is scrubbed, and the URL stays under 7,000 characters (the body is shortened, never the title).
+
 ## Metadata and per-app configuration
 
 - `course.json#subtitle`, `instructor {name, url, avatar}`, `product {name, url, logo}`. Apps-layout settings: `title`, `subtitle`, `instructor {name, avatar, xHandle}`, `product {displayName, host, logo}`. Images go through the URL policy (course-relative or `https:`).

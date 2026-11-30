@@ -41,6 +41,7 @@ import { CommandPalette, ShortcutsDialog, isMac } from "./palette.jsx";
 import { HippoLogo } from "./logo.jsx";
 import { SkipLinks, focusInto, usePaneCycle } from "./keyboard.jsx";
 import { Tour, tourStops } from "./tour.jsx";
+import { ReportIssueDialog } from "./report-issue.jsx";
 import {
   ConnectionBanner,
   ConnectionStatus,
@@ -296,6 +297,9 @@ function App({ trackInfo = null }) {
   const [liveReload, setLiveReload] = useState("off");
   // Course pages and workshop-served apps.
   const contentConfig = useContentConfig();
+  // "Report an issue": shown only when the course names its GitHub repository (course.json#repository).
+  const issuesBase = contentConfig?.repository?.issues || null;
+  const [reportOpen, setReportOpen] = useState(false);
   const sandboxOrigin = contentConfig?.sandboxOrigin || "";
   const [page, setPage] = useState(null);
   const [appInfo, setAppInfo] = useState(null);
@@ -1259,6 +1263,8 @@ function App({ trackInfo = null }) {
     "tour.focus": { disabled: tourIndex === null ? "the tour is not open" : "", run: () => document.getElementById("tour-title")?.focus() },
     "preferences.open": { disabled: wait, run: () => setPage("preferences") },
     "theme.cycle": { run: () => prefs.update({ theme: nextTheme(prefs.ui.theme) }) },
+    // Hidden, not just unavailable, when the course has no repository.
+    "issue.report": { hidden: !issuesBase, run: () => setReportOpen(true) },
     "connection.retry": { run: () => connection.retry() },
     "nav.home": { disabled: wait, run: () => setPage("intro") },
     "nav.guide": { disabled: wait, run: () => setPage("guide") },
@@ -1321,7 +1327,7 @@ function App({ trackInfo = null }) {
   };
   function runCommand(id) {
     const command = commandTable[id];
-    if (!command) return false;
+    if (!command || command.hidden) return false;
     if (command.disabled) {
       setActivity("Unavailable: " + command.disabled);
       // Ctrl/Cmd+S and Ctrl/Cmd+Enter never fall through to the browser.
@@ -1362,7 +1368,7 @@ function App({ trackInfo = null }) {
   }
   const paletteItems = useMemo(() => {
     if (!paletteOpen) return [];
-    const items = COMMANDS.map((c) => ({
+    const items = COMMANDS.filter((c) => !commandTable[c.id]?.hidden).map((c) => ({
       key: "command:" + c.id,
       kind: "command",
       label: c.label,
@@ -1609,6 +1615,18 @@ function App({ trackInfo = null }) {
           bindings={bindings}
           onClose={() => setShortcutsOpen(false)}
           onTour={exercise ? () => (setShortcutsOpen(false), startTour()) : undefined}
+          onReport={issuesBase ? () => (setShortcutsOpen(false), setReportOpen(true)) : undefined}
+        />
+      )}
+      {reportOpen && issuesBase && (
+        <ReportIssueDialog
+          base={issuesBase}
+          info={{
+            stepNumber: exercise ? stepNumber(stepLabels, selected) : undefined,
+            stepTitle: exercise?.title,
+            track: trackInfo ? trackInfo.tracks.find((t) => t.id === trackInfo.active)?.title : undefined,
+          }}
+          onClose={() => setReportOpen(false)}
         />
       )}
       {tourIndex !== null && exercise && (
@@ -1729,6 +1747,7 @@ function App({ trackInfo = null }) {
                 busy={busy}
                 bindings={bindings}
                 onChoose={choose}
+                onReport={issuesBase ? () => setReportOpen(true) : undefined}
                 onActions={() => {
                   runCommand("panel.actions");
                   if (tabbed) showNarrowTab("output");

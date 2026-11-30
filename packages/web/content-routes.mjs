@@ -69,7 +69,7 @@ export async function handleContent({ req, res, url, root, json, readBody, sandb
       forms: { workshop: fillForm(c.forms.workshop, { workshopTitle: title }) },
       support: c.support && { ...c.support, html: c.support.text ? (await renderLesson(c.support.text, { sandboxOrigin })).html : undefined, text: undefined },
       community: c.community,
-      repository: c.repository ? { url: `https://github.com/${c.repository.owner}/${c.repository.repo}` } : undefined,
+      repository: c.repository ? { url: `https://github.com/${c.repository.owner}/${c.repository.repo}`, issues: c.repository.issues } : undefined,
       warnings: c.warnings,
     }), true;
   }

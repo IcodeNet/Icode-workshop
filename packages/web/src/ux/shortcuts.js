@@ -14,6 +14,7 @@ export const COMMANDS = [
   { id: "tour.start", label: "Start the tour", group: "General", keys: [] },
   { id: "tour.focus", label: "Return focus to the guided tour", group: "General", keys: ["mod+."] },
   { id: "connection.retry", label: "Check the workshop server connection now", group: "General", keys: [] },
+  { id: "issue.report", label: "Report an issue", group: "General", keys: [] },
   // Navigation (g-sequences)
   { id: "nav.home", label: "Go to course home", group: "Navigation", keys: ["g h"] },
   { id: "nav.next", label: "Go to next step", group: "Navigation", keys: ["g n"] },

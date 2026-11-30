@@ -49,7 +49,7 @@ test("native settings are validated; invalid values are dropped with warnings, n
   assert.equal(c.subtitle, "Sub");
   assert.deepEqual(c.instructor, { name: "Ada", url: "https://example.com/ada", avatar: { path: "img/ada.png" } });
   assert.deepEqual(c.product, { name: "Prod", url: undefined, logo: undefined });
-  assert.deepEqual(c.repository, { owner: "owner", repo: "repo", branch: "dev", root: "course" });
+  assert.deepEqual(c.repository, { owner: "owner", repo: "repo", branch: "dev", root: "course", issues: "https://github.com/owner/repo/issues/new" });
   assert.deepEqual(c.forms, { workshop: "https://f.test/?w={workshopTitle}" });
   assert.deepEqual(c.support, { text: "Ask", url: "https://help.test/", email: "help@example.com" });
   assert.equal(c.community, undefined);
@@ -90,7 +90,7 @@ test("apps-layout package.json settings: metadata, githubRoot, forms, notificati
   assert.equal(c.instructor.url, "https://x.com/ada_example");
   assert.equal(c.instructor.avatar, undefined, "absolute paths are not course images");
   assert.equal(c.product.url, "https://courses.example.org/");
-  assert.deepEqual(c.repository, { owner: "example-org", repo: "react-basics", branch: "main", root: "" });
+  assert.deepEqual(c.repository, { owner: "example-org", repo: "react-basics", branch: "main", root: "", issues: "https://github.com/example-org/react-basics/issues/new" });
   assert.deepEqual(c.pages, { intro: "exercises/README.mdx", finished: "exercises/FINISHED.mdx" });
   assert.deepEqual(c.notifications.map((n) => n.id), ["n1"]);
   assert.equal(c.appType, "export");
@@ -149,8 +149,8 @@ test("validators refuse hostile values", () => {
   assert.equal(validateCloudEditor(null), false);
   for (const bad of ["owner", "o/r/x", "../r", { github: "o/r", branch: "a..b" }, { github: "o/r", branch: "-x\u0000" }, { github: "o/r", root: "../x" }, "https://gitlab.com/o/r", "http://github.com/o/r", { github: ".o/r" }])
     assert.equal(parseRepository(bad), undefined, JSON.stringify(bad));
-  assert.deepEqual(parseRepository("https://github.com/o/r.git"), { owner: "o", repo: "r", branch: "main", root: "" });
-  assert.deepEqual(parseRepository("https://github.com/o/r/blob/v2/sub/dir"), { owner: "o", repo: "r", branch: "v2", root: "sub/dir" });
+  assert.deepEqual(parseRepository("https://github.com/o/r.git"), { owner: "o", repo: "r", branch: "main", root: "", issues: "https://github.com/o/r/issues/new" });
+  assert.deepEqual(parseRepository("https://github.com/o/r/blob/v2/sub/dir"), { owner: "o", repo: "r", branch: "v2", root: "sub/dir", issues: "https://github.com/o/r/issues/new" });
   assert.equal(fillForm("https://f.test/?w={workshopTitle}&e={exerciseTitle}", { workshopTitle: "A & B", exerciseTitle: "x#y" }), "https://f.test/?w=A%20%26%20B&e=x%23y");
   assert.equal(fillForm("{workshopTitle}", { workshopTitle: "javascript:alert(1)" }), undefined);
   assert.equal(imageRef("a/../b.png"), undefined);
