@@ -1,8 +1,10 @@
 // The one-line task shown in the workbench's "What to do" strip.
 //
-// A step's lab.json can set `task`. Without it the line names the functions
-// the starter leaves unimplemented (`throw new Error("Not implemented: fn")`)
-// and the entry file; with neither, it asks for passing tests in the entry.
+// A step's lab.json can set `task`. Without it, a step with no tests (a recap,
+// or a starter without test files) asks the learner to read and go on; other
+// steps name the functions the starter leaves unimplemented
+// (`throw new Error("Not implemented: fn")`) and the entry file, or else ask
+// for passing tests in the entry.
 
 const NOT_IMPLEMENTED = /Not implemented:\s*([A-Za-z_$][\w$]*)/g;
 
@@ -20,8 +22,10 @@ export function listNames(names) {
 }
 
 /** The task line for a step: { text, names, entry }. */
-export function taskLine({ task, entry, problem } = {}) {
+export function taskLine({ task, entry, problem, hasTests, isRecap } = {}) {
   if (typeof task === "string" && task.trim()) return { text: task.trim(), names: [], entry };
+  if (hasTests === false)
+    return { text: isRecap ? "Read the recap, then go on." : "Read the lesson, then go on.", names: [], entry };
   const names = unimplemented(problem);
   if (names.length)
     return { text: "Implement " + listNames(names) + " in " + entry + ", then run the tests.", names, entry };

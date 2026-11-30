@@ -23,8 +23,14 @@ export const TRACK_STOP = {
   title: "Your track",
   text: "The lessons and check questions are the same in every track. Your code, its tests and Run tests use this track's language and tools. Change the track in Preferences: each track keeps its own code and progress.",
 };
-/** The stops for a course: with tracks, the track stop comes second. */
-export const tourStops = (tracked) => (tracked ? [TOUR_STOPS[0], TRACK_STOP, ...TOUR_STOPS.slice(1)] : TOUR_STOPS);
+/**
+ * The stops for a course: with tracks, the track stop comes second. On a step
+ * without tests there is no Run tests button, so its stop is left out.
+ */
+export const tourStops = (tracked, { tests = true } = {}) => {
+  const stops = tracked ? [TOUR_STOPS[0], TRACK_STOP, ...TOUR_STOPS.slice(1)] : TOUR_STOPS;
+  return tests ? stops : stops.filter((stop) => stop.id !== "run");
+};
 export const TOUR_END = {
   title: "That is the whole loop",
   text: "Read, write, run, compare, check, next. To find a topic again, press / to search the text of every lesson. Replay this tour any time from the command palette or the keyboard shortcuts dialog.",

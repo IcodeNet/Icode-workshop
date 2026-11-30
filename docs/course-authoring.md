@@ -46,6 +46,8 @@ Each step contains `lab.json`, `README.md`, and complete `problem/` and `solutio
 
 `task` is optional: one line of text, at most 200 characters, shown in the workbench's "What to do" strip. Without it the strip names the functions the starter entry file marks with `throw new Error("Not implemented: <name>")` ("Implement parseVersion and atLeast in index.ts, then run the tests."), or asks for passing tests in the entry file. `workshop validate` rejects a `task` that is empty, longer than 200 characters or more than one line.
 
+`isRecap` is optional: `true` marks a step with no hands-on, such as a module recap. A recap step, and any step whose starter holds no test files (for the Node.js and Python runtimes, which find tests by file name), has no tests: the workbench shows no Run tests button and no tests chip, and the "What to do" strip shows the step's `task`, or "Read the recap, then go on." ("Read the lesson, then go on." for a step that is not a recap). In a track, the lesson's `isRecap` applies to every track.
+
 `cost` is optional and marks a step that can cost money, before any cloud resource exists. It is shown as a calm notice in the step header: plain text in the warning style, not a live region, with a link to the Actions tab. The course's indicator banner, which appears while resources exist, is separate and unchanged.
 
 ```json

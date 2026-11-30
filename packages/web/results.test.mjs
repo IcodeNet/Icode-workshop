@@ -24,6 +24,7 @@ test("the verdict names failing tests out of the total, or the run's status", ()
   assert.equal(testVerdict({ passed: false, status: "timeout" }), "Tests timed out");
   assert.equal(testVerdict({ passed: false, status: "cancelled" }), "Test run cancelled");
   assert.equal(testVerdict({ passed: false, status: "error" }), "Tests could not run");
+  assert.equal(testVerdict({ passed: false, status: "no-tests", output: "No test files found" }), "No tests found");
 });
 
 test("failing tests come from Node.js TAP blocks, with expected and received values", () => {

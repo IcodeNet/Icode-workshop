@@ -15,7 +15,7 @@
 // when a lesson writes them in bold (see the course setting uiReferences).
 
 export const UI_TARGETS = [
-  { id: "run-tests", label: "Run tests", pane: "workbench", auto: true, absent: "Open a step to run its tests." },
+  { id: "run-tests", label: "Run tests", pane: "workbench", auto: true, absent: "Run tests is shown on steps that have tests." },
   { id: "your-code", label: "Your code", pane: "workbench", auto: true, absent: "Open a step to see your code." },
   { id: "starter", label: "Starter", pane: "workbench", auto: true, absent: "Open a step to see its starter." },
   { id: "solution", label: "Solution", pane: "workbench", auto: true, absent: "Open a step to see its solution." },
