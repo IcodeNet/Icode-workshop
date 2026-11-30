@@ -111,11 +111,6 @@ test("validation: a sound course passes; gaps, stray folders and contradictions 
   assert.deepEqual((await validateTrackCourse(await tracksCourse(), { only: "gamma" })).errors, ["Unknown track: gamma"]);
 });
 
-test("tracks need the native layout", async () => {
-  const root = await appsCourse({ files: { "course.json": { schemaVersion: 1, title: "Apps", tracks: [{ id: "alpha", title: "Alpha", runtime: "node" }] } } });
-  assert.deepEqual((await validateTrackCourse(root)).errors, ["Tracks need the native layout (exercises/NN); this course uses the apps layout."]);
-});
-
 test("the course outline accepts track steps and refuses an invalid declaration", async () => {
   const root = await tracksCourse();
   const course = await runWithTrack("alpha", () => courseConfig(root));

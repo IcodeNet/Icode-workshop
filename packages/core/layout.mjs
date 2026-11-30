@@ -16,8 +16,6 @@ export function discoverSteps(root) {
   root = resolve(root);
   // A course with tracks: the steps of the operation's track (docs/course-tracks.md).
   if (courseTracks(root).length) {
-    if (hostConfig(root).format !== undefined && hostConfig(root).format !== "native")
-      throw new Error("Tracks need the native layout (exercises/NN)");
     const track = activeTrack(root);
     const steps = trackSteps(root, track);
     if (!steps.length) throw new Error("Track " + track.id + " has no steps");

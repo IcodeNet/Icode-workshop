@@ -39,6 +39,10 @@ Ordered `exercises/NN.name/NN.problem.name` folders and their matching `NN.solut
 
 Each step shows the course introduction, the exercise introduction, the problem lesson, the solution explanation and the wrap-ups. Lessons go through the same server-side MDX subset as native lessons (see [content](content.md)): JSX is never executed, video components become external link cards, `<InlineFile>` opens the playground file, and diff links open the comparison. Code fences are kept.
 
+## Tracks
+
+An apps-layout course can declare `tracks` in `course.json`: the same lessons with apps per language or stack. Per-track apps go in a module's `tracks/<track>/` folder (`exercises/01.basics/tracks/py/02.problem.sort/`), and a module only one track has goes in `tracks/<track>/exercises/`. Step IDs stay course-wide, so each step has one ID in every track. See [Course tracks: in the apps layout](course-tracks.md#in-the-apps-layout) for the rules and what `workshop validate` checks.
+
 ## Settings, hooks and tests
 
 - **Course settings** (title, subtitle, instructor, product, repository, forms, notifications, app type) come from the course's settings key in its root `package.json` when `course.json` does not declare them.
