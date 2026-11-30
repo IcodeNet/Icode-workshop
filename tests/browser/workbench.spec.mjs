@@ -282,3 +282,71 @@ test("after a failing run, Run tests and the code views stay in view, the result
   await expect(rows.first().getByText("Expected", { exact: true })).toBeVisible();
   await expect(rows.first().locator("dd pre").nth(1)).toContainText("status: 'draft'");
 });
+
+// A task long enough to need more than two lines in the strip.
+const LONG_TASK = "Implement chunkShaper, northbankKnowledgeStore, reviewKnowledgeStore and projectTable in index.ts so that every chunk keeps its document key, its table name and its position, every store refuses a chunk without an approved source, and the review store keeps the reviewer's note beside each chunk; then run the tests.";
+for (const [name, size, collapse] of [
+  ["1366×768", { width: 1366, height: 768 }, false],
+  ["1360×900 with the steps and lesson panes collapsed", { width: 1360, height: 900 }, true],
+]) {
+  test(`the pinned workbench bar is opaque and on top while the column scrolls under it (${name})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.route("**/api/exercise?id=40", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), task: LONG_TASK } });
+    });
+    await page.goto("/");
+    await openStep(page, /6\.1 Pane layout/);
+    if (collapse) for (const label of ["Collapse steps", "Collapse lesson"]) await page.getByRole("button", { name: label }).first().click();
+    await page.getByRole("tab", { name: "Starter", exact: true }).click();
+    const column = page.locator('[data-scroll-pane="workbench"]');
+    const bar = page.locator(".workbench-bar");
+    await column.evaluate((n) => n.scrollTo(0, 180));
+    await expect.poll(() => column.evaluate((n) => n.scrollTop)).toBeGreaterThan(100);
+    // Code really is under the bar now, so the checks below mean something.
+    const under = await page.evaluate(() => {
+      const b = document.querySelector(".workbench-bar").getBoundingClientRect();
+      return [...document.querySelectorAll("#workbench-view .code, #workbench-view .cm-line, #workbench-view pre, #workbench-view textarea")].some((n) => {
+        const r = n.getBoundingClientRect();
+        return r.top < b.bottom && r.bottom > b.top && r.height > 0;
+      });
+    });
+    expect(under, "code scrolled under the bar").toBe(true);
+    // Opaque: its background colour has no transparency, so nothing shows through.
+    expect(await bar.evaluate((n) => getComputedStyle(n).backgroundColor)).toMatch(/^rgb\(/);
+    // On top: at the middle of every piece of text in the bar, the topmost element is part of the bar.
+    const covered = await page.evaluate(() => {
+      const bar = document.querySelector(".workbench-bar");
+      const walker = document.createTreeWalker(bar, NodeFilter.SHOW_TEXT);
+      const misses = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        // Only the part of the text that is shown: a clamped line keeps its hidden lines' boxes.
+        const box = node.parentElement.getBoundingClientRect();
+        for (const r of range.getClientRects()) {
+          if (!r.width || !r.height) continue;
+          if (r.top + r.height / 2 > box.bottom || r.top + r.height / 2 < box.top) continue;
+          const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          if (!top || !bar.contains(top)) misses.push(node.textContent.trim().slice(0, 30) + " under " + (top?.className || top?.tagName));
+        }
+      }
+      return misses;
+    });
+    expect(covered).toEqual([]);
+    // The long task can be read in full: "Show all" expands it, "Show less" folds it.
+    const line = strip(page).locator(".task-line");
+    const more = strip(page).getByRole("button", { name: "Show all" });
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(await line.evaluate((n) => n.scrollHeight > n.clientHeight + 1), "the task is clamped").toBe(true);
+    await more.click();
+    const less = strip(page).getByRole("button", { name: "Show less" });
+    await expect(less).toHaveAttribute("aria-expanded", "true");
+    expect(await line.evaluate((n) => n.scrollHeight <= n.clientHeight + 1), "the whole task shows").toBe(true);
+    await expect(line).toHaveText(LONG_TASK);
+    await less.click();
+    await expect(strip(page).getByRole("button", { name: "Show all" })).toBeVisible();
+  });
+}
+

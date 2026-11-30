@@ -1082,6 +1082,9 @@ textarea {
   --surface: rgba(2, 6, 23, 0.75);
   --hairline: rgba(255, 255, 255, 0.14);
   --raised: rgba(255, 255, 255, 0.06);
+  /* The raised surface made opaque, for anything pinned over scrolling content (the workbench bar). Every
+     theme gets it from its own --raised and --bg. */
+  --pinned-bg: linear-gradient(var(--raised), var(--raised)), var(--bg);
   --accent-tint: rgba(253, 186, 116, 0.18);
   --accent-border: rgba(253, 186, 116, 0.55);
   --success: #4ade80;
@@ -1887,7 +1890,7 @@ html, body { height: 100%; }
   min-width: 0;
 }
 .app .task-label { flex: none; font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-bold); text-transform: uppercase; letter-spacing: 0.04em; color: var(--soft); }
-/* The task wraps to two lines at most; the full line is its tooltip. */
+/* The task wraps to two lines at most; a longer task gets a "Show all" control that expands it in place. */
 .app .task-line {
   flex: 1 1 auto;
   min-width: 0;
@@ -1901,6 +1904,8 @@ html, body { height: 100%; }
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+.app .task-line.expanded { display: block; -webkit-line-clamp: unset; line-clamp: none; overflow: visible; }
+.app .task-more { flex: none; padding: 0 var(--space-1); font: inherit; font-size: var(--text-sm); color: var(--link); background: none; border: 0; text-decoration: underline; cursor: pointer; }
 .app .task-status { flex: none; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--soft); }
 .app .task-strip button { flex: none; white-space: nowrap; }
 /* The strip and the toolbar form one bar pinned to the top of the workbench
@@ -1909,11 +1914,14 @@ html, body { height: 100%; }
 .app .workbench-bar {
   position: sticky;
   top: 0;
-  z-index: 3;
-  background: var(--raised);
+  /* Above everything that scrolls in the column (code tools, splitters, the lesson TOC sit at 2–3). */
+  z-index: 4;
+  /* Opaque: the code and the output scroll under the bar and must never show through it. */
+  background: var(--pinned-bg);
   border: var(--border-width) solid var(--hairline);
   border-bottom: 0;
   border-radius: var(--radius-md) var(--radius-md) 0 0;
+  box-shadow: var(--elevation-1);
   min-width: 0;
 }
 /* On a narrow or zoomed screen the bar wraps instead of overflowing: the task line takes its own row, and the
