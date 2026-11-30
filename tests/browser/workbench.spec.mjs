@@ -180,6 +180,42 @@ test("the What to do strip names the task, shows the test state and makes Run te
   await expect(strip(page).locator(".task-line")).toHaveText("Make the tests pass in index.mjs.");
 });
 
+test("a step without tests shows its task, offers no Run tests and no Tests chip, and never ends in a failing run", async ({ page }) => {
+  test.setTimeout(60000);
+  await page.goto("/");
+  const runs = [];
+  page.on("request", (r) => ["/api/test", "/api/test-stream"].includes(new URL(r.url()).pathname) && runs.push(r.url()));
+  const header = page.locator(".step-heading");
+  // A recap step (isRecap: true).
+  await openStep(page, /Recap: what we learned/);
+  await expect(header.locator("h1")).toHaveText("Recap: what we learned");
+  await expect(strip(page).locator(".task-line")).toHaveText("Read the recap, then go on.");
+  await expect(strip(page).locator(".task-status")).toHaveText("No tests in this step");
+  await expect(page.getByRole("button", { name: "Run tests", exact: true })).toHaveCount(0);
+  await expect(header.locator(".step-tests")).toHaveCount(0);
+  await expect(strip(page).getByRole("button", { name: "Next step →", exact: true })).toHaveClass(/primary/);
+  await expect(page.getByRole("region", { name: "Exercise complete" })).toContainText("When you have read it, mark the step complete and move on.");
+  // The shortcut runs nothing either.
+  await page.locator("body").press("ControlOrMeta+Enter");
+  await page.waitForTimeout(300);
+  await expect(strip(page).locator(".task-status")).toHaveText("No tests in this step");
+  await page.getByRole("tablist", { name: "Output panels" }).getByRole("tab", { name: "Test results" }).click();
+  await expect(page.locator("pre.notice")).toHaveText("This step has no tests. Read the lesson, then go on.");
+  await expect(page.locator("body")).not.toContainText(/Tests failing|Tests: failing|no-tests/);
+  await page.screenshot({ path: shot("workbench-recap-step-1366.png") });
+  await page.getByRole("tablist", { name: "Output panels" }).getByRole("tab", { name: "Console" }).click();
+  // A step whose starter has no test files.
+  await openStep(page, /Code samples 2\b/);
+  await expect(strip(page).locator(".task-line")).toHaveText("Read the lesson, then go on.");
+  await expect(page.getByRole("button", { name: "Run tests", exact: true })).toHaveCount(0);
+  await expect(header.locator(".step-tests")).toHaveCount(0);
+  expect(runs, "no test run was requested").toEqual([]);
+  // A step with tests still has both.
+  await openStep(page, /1\.1 Approved/);
+  await expect(page.getByRole("button", { name: "Run tests", exact: true })).toHaveCount(1);
+  await expect(header.locator(".step-tests")).toHaveCount(1);
+});
+
 test("reset, previous-step and replace actions ask first, name unsaved edits and keep a backup", async ({ page }) => {
   await page.goto("/");
   await openStep(page, /1\.1 Approved/);

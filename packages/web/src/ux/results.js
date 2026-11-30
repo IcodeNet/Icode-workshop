@@ -41,6 +41,7 @@ export function testVerdict({ passed, status, output } = {}) {
   if (status === "cancelled") return "Test run cancelled";
   if (status === "timeout") return "Tests timed out";
   if (status === "error") return "Tests could not run";
+  if (status === "no-tests") return "No tests found";
   const counts = testCounts(output);
   if (counts && counts.total > 0) {
     if (counts.failed > 0) return counts.failed + " of " + tests(counts.total) + " failing";

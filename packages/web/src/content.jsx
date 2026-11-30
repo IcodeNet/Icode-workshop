@@ -729,14 +729,14 @@ export function CoursePage({ name, stepId, config, course, ids, completed, catal
 }
 
 /** Shown under the lesson of an exercise's last step. */
-export function ExerciseComplete({ app, ids, selected, onChoose }) {
+export function ExerciseComplete({ app, ids, selected, onChoose, hasTests = true }) {
   if (!app?.exercise?.last) return null;
   const index = ids.indexOf(selected);
   const nextId = ids[index + 1];
   return (
     <section className="exercise-complete" aria-label="Exercise complete">
       <h3>Last step of “{app.exercise.title}”</h3>
-      <p>When the tests pass, mark the step complete and move on.</p>
+      <p>{hasTests ? "When the tests pass, mark the step complete and move on." : "When you have read it, mark the step complete and move on."}</p>
       {app.exerciseForm && (
         <ExternalLink href={app.exerciseForm}>Give feedback on this exercise</ExternalLink>
       )}{" "}

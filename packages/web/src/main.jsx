@@ -1097,6 +1097,8 @@ function App({ trackInfo = null }) {
     }
   }
   async function test() {
+    // A step without tests offers no run (no button, and the shortcut is off).
+    if (exercise?.hasTests === false) return;
     setBusy(true);
     setActivity("Running " + variant + " tests");
     setTestSummary(null);
@@ -1147,9 +1149,11 @@ function App({ trackInfo = null }) {
             announce(line);
             revealOutput();
             setRun({ passed: event.passed, status: event.summary?.status, variant });
-            if (variant === "playground") stepStore.note(selected, { tests: event.passed ? "passing" : "failing" });
+            // A run that finds no test files says nothing about the code: the step's test state stays as it was.
+            if (variant === "playground" && event.summary?.status !== "no-tests")
+              stepStore.note(selected, { tests: event.passed ? "passing" : "failing" });
             setResult(
-              (event.passed ? "PASS" : "FAIL") +
+              (event.passed ? "PASS" : event.summary?.status === "no-tests" ? "NO TESTS" : "FAIL") +
                 " · " +
                 variant +
                 "\n" +
@@ -1175,7 +1179,11 @@ function App({ trackInfo = null }) {
   const position = ids.indexOf(selected);
   const nextId = position >= 0 ? ids[position + 1] : undefined;
   const task = exercise ? taskLine(exercise) : null;
-  const runStatus = !run
+  // Recap steps and steps whose starter has no test files: no Run tests, no test state.
+  const testable = exercise?.hasTests !== false;
+  const runStatus = !testable
+    ? "No tests in this step"
+    : !run
     ? "No run yet"
     : run.running
       ? "Running tests…"
@@ -1183,11 +1191,15 @@ function App({ trackInfo = null }) {
         ? "✓ " + (run.variant === "playground" ? "" : VIEWS[run.variant].label + " · ") + "Tests pass"
         : ["failed", undefined].includes(run.status)
           ? "✗ " + (run.variant === "playground" ? "" : VIEWS[run.variant].label + " · ") + "Tests fail"
-          : "Tests did not finish: " + run.status;
+          : run.status === "no-tests"
+            ? "No tests found in your code"
+            : "Tests did not finish: " + run.status;
   const editedSinceRun = run && !run.running && run.variant === "playground" && (dirty || run.edited);
   const stripStatus = runStatus + (editedSinceRun ? " · edited since the last run" : "");
   // The next action: run, read what failed, or move on.
-  const next = !run || run.running || editedSinceRun || variant !== run.variant
+  const next = !testable
+    ? nextId ? "next" : null
+    : !run || run.running || editedSinceRun || variant !== run.variant
     ? "run"
     : run.passed
       ? nextId ? "next" : "run"
@@ -1284,7 +1296,7 @@ function App({ trackInfo = null }) {
     "view.problem": lessonOnly(() => setTab("problem")),
     "view.solution": lessonOnly(() => setTab("solution")),
     "file.save": { disabled: noStep || wait || (!dirty ? "nothing to save" : ""), run: save },
-    "tests.run": { disabled: noStep || wait, run: test },
+    "tests.run": { disabled: noStep || wait || (testable ? "" : "this step has no tests"), run: test },
     "file.new": lessonOnly(() => (setTab("playground"), fileAction("create"))),
     "file.delete": lessonOnly(() => fileAction("delete"), file ? "" : "no file is open"),
     "playground.reset": lessonOnly(reset),
@@ -1822,7 +1834,7 @@ function App({ trackInfo = null }) {
                   {exercise.documents?.filter(doc => doc.path !== exercise.lesson?.path).map(doc => (
                     <details key={doc.path}><summary>{doc.title}</summary>{doc.html !== undefined ? <LessonHtml html={doc.html} toc={[]} sandboxOrigin={sandboxOrigin} stepId={selected} softWrap={prefs.ui.softWrap} /> : <Prose>{doc.content}</Prose>}</details>
                   ))}
-                  <ExerciseComplete app={appInfo} ids={ids} selected={selected} onChoose={(id) => choose(id)} />
+                  <ExerciseComplete app={appInfo} ids={ids} selected={selected} hasTests={testable} onChoose={(id) => choose(id)} />
                   {exercise.media && (
                     <section className="lesson-media">
                       {exercise.media.src && (
@@ -1918,15 +1930,17 @@ function App({ trackInfo = null }) {
                         </Tip>
                       )}
                       {next === "next" && (
-                        <Tip text={"All tests pass. Opens step " + stepNumber(stepLabels, nextId) + "; your code for this step is kept."} binding={bindings["nav.next"]?.[0]}>
+                        <Tip text={(testable ? "All tests pass. Opens step " : "Opens step ") + stepNumber(stepLabels, nextId) + "; your code for this step is kept."} binding={bindings["nav.next"]?.[0]}>
                           <Button variant="primary" disabled={busy} onClick={() => choose(nextId)}>Next step →</Button>
                         </Tip>
                       )}
-                      <Tip text={runTip} binding={bindings["tests.run"]?.[0]}>
-                        <Button variant={next === "run" ? "primary" : "secondary"} disabled={busy} onClick={test} data-ui="run-tests" data-tour="run">
-                          Run tests
-                        </Button>
-                      </Tip>
+                      {testable && (
+                        <Tip text={runTip} binding={bindings["tests.run"]?.[0]}>
+                          <Button variant={next === "run" ? "primary" : "secondary"} disabled={busy} onClick={test} data-ui="run-tests" data-tour="run">
+                            Run tests
+                          </Button>
+                        </Tip>
+                      )}
                     </section>
                     <div className="workbench-toolbar">
                       <TabList aria-label="Code view" data-tour="views">
@@ -2511,7 +2525,9 @@ function App({ trackInfo = null }) {
                           text={
                             panel === "preview"
                               ? "Preview shows steps that build a browser app. This step uses the console and the tests."
-                              : panel === "tests" && !run
+                              : panel === "tests" && !testable
+                                ? "This step has no tests. Read the lesson, then go on."
+                                : panel === "tests" && !run
                                 ? "No run yet — Run tests to see which checks fail."
                                 : result || "Nothing yet. Messages about saving, resetting and running appear here."
                           }

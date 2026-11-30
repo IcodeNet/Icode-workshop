@@ -50,6 +50,30 @@ export async function labManifest(root, layout) {
   }
   return trackLabManifest(layout, activeTrack(root)) ?? { runtime: "node", entry: "index.mjs" };
 }
+/** Test file names the engine recognises for the runtimes whose tests it finds by name. */
+const TEST_FILES = {
+  node: /(?:^test.*|.*\.test)\.(?:mjs|js|cjs|ts|tsx|mts)$/,
+  python: /^test_.*\.py$|^.*_test\.py$/,
+};
+/**
+ * Whether `dir` holds a test file for `runtime`. Runtimes whose tests the
+ * engine does not find by name (dotnet, rust, …) always count as tested.
+ */
+export async function holdsTests(dir, runtime) {
+  const pattern = TEST_FILES[runtime];
+  if (!pattern) return true;
+  let entries;
+  try {
+    entries = await readdir(dir, { recursive: true });
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
+  }
+  return entries.some((path) => {
+    const parts = path.split(/[\\/]/);
+    return !parts.includes("node_modules") && pattern.test(parts.at(-1));
+  });
+}
 export async function labConfig(root, id) {
   validateId(id);
   let config;
@@ -113,6 +137,10 @@ export async function labConfig(root, id) {
       config.description ?? "Complete the exercise and run its tests.",
     task: validateTask(config.task),
     cost: validateCost(config.cost),
+    // A recap step (`isRecap: true`) and a step whose starter has no test
+    // files have no tests: the workbench offers no Run tests for them.
+    isRecap: config.isRecap === true,
+    hasTests: config.isRecap !== true && (await holdsTests(layout.problem, config.runtime)),
   };
 }
 
@@ -178,6 +206,14 @@ async function runLab(
         }
       },
     };
+    // A step without tests has nothing to run, on any track and toolchain.
+    if (!config.hasTests)
+      return {
+        passed: false,
+        runtime: config.runtime,
+        status: "no-tests",
+        output: "This step has no tests. Read the lesson, then go on.",
+      };
     const diagnostics = await adapter.detect(context);
     if (diagnostics.some((item) => item.level === "error"))
       return {
@@ -187,16 +223,7 @@ async function runLab(
         runtime: config.runtime,
         output: diagnostics.map((item) => item.message).join("\n"),
       };
-    const entries = await readdir(context.workspaceRoot, { recursive: true });
-    const hasTests =
-      (config.runtime !== "node" && config.runtime !== "python") ||
-      entries.some((path) => {
-        const name = path.split("/").at(-1);
-        return config.runtime === "python"
-          ? /^test_.*\.py$|^.*_test\.py$/.test(name)
-          : /(?:^test.*|.*\.test)\.(?:mjs|js|cjs|ts|tsx|mts)$/.test(name);
-      });
-    if (!hasTests)
+    if (!(await holdsTests(context.workspaceRoot, config.runtime)))
       return {
         passed: false,
         runtime: config.runtime,

@@ -2,8 +2,9 @@
 // cloud-editor links, for native and apps-layout courses.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { contentConfig, appInfo, parseRepository, fillForm, validateApp, validateCloudEditor, imageRef, httpsUrl } from "./content-config.mjs";
-import { COST_KINDS, labConfig, validateCost, validateTask } from "./runtime.mjs";
+import { COST_KINDS, holdsTests, labConfig, testLab, validateCost, validateTask } from "./runtime.mjs";
 import { runWithTrack } from "../core/tracks.mjs";
 import { tracksCourse } from "./test-support/tracks-course.mjs";
 import { taskLine, unimplemented } from "./src/ux/task.js";
@@ -209,6 +210,51 @@ test("lab.json#cost in a track: the lesson's cost applies to track hands-on, and
   });
   assert.equal((await runWithTrack("alpha", () => labConfig(root, "02"))).cost.kind, "paid-optional");
   assert.deepEqual(await runWithTrack("beta", () => labConfig(root, "02")).then((c) => [c.cost.kind, c.cost.note]), ["paid", "Beta deploys a paid resource."]);
+});
+
+test("a recap step and a starter without test files have no tests; a run on them ends as no-tests, never as failing", async () => {
+  const root = await nativeCourse({
+    files: {
+      "exercises/01/lab.json": { schemaVersion: 1, runtime: "node", entry: "notes.md", title: "Recap", isRecap: true },
+      "exercises/01/problem/notes.md": "# Notes\n",
+      "exercises/01/problem/index.test.mjs": "throw new Error('a recap runs nothing');\n",
+      "exercises/02/problem/index.test.mjs": "import test from 'node:test';\ntest('runs', () => {});\n",
+      "exercises/03/lab.json": { schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "Reading only" },
+      "exercises/03/problem/index.mjs": "export const value = 1;\n",
+      "exercises/03/problem/node_modules/dep/index.test.mjs": "\n",
+      "exercises/04/lab.json": { schemaVersion: 1, runtime: "python", entry: "main.py", title: "Python" },
+      "exercises/04/problem/main.py": "value = 1\n",
+      "exercises/04/problem/tests/test_main.py": "def test_value():\n    pass\n",
+      "exercises/05/lab.json": { schemaVersion: 1, runtime: "dotnet", entry: "Program.cs", title: "C#" },
+      "exercises/05/problem/Program.cs": "class P {}\n",
+    },
+  });
+  const recap = await labConfig(root, "01");
+  assert.deepEqual([recap.isRecap, recap.hasTests], [true, false]);
+  assert.deepEqual([(await labConfig(root, "02")).isRecap, (await labConfig(root, "02")).hasTests], [false, true]);
+  assert.equal((await labConfig(root, "03")).hasTests, false, "test files under node_modules do not count");
+  assert.equal((await labConfig(root, "04")).hasTests, true, "python test files are found in subfolders");
+  assert.equal((await labConfig(root, "05")).hasTests, true, "runtimes the engine does not scan count as tested");
+  assert.equal(await holdsTests(join(root, "missing"), "node"), false);
+  // No toolchain check, no runner: the run ends at once with its own status.
+  for (const id of ["01", "03"]) {
+    const result = await testLab(root, id, { workspaceRoot: join(root, "exercises", id, "problem") });
+    assert.equal(result.status, "no-tests", id);
+    assert.equal(result.summary.status, "no-tests", id);
+  }
+});
+
+test("a recap step has no tests in every track", async () => {
+  const root = await tracksCourse({ files: { "exercises/01/lab.json": { schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "Recap", isRecap: true } } });
+  for (const track of ["alpha", "beta"]) assert.equal((await runWithTrack(track, () => labConfig(root, "01"))).hasTests, false, track);
+  assert.equal((await runWithTrack("alpha", () => labConfig(root, "02"))).hasTests, true);
+});
+
+test("the task line of a step without tests asks the learner to read and go on, unless lab.json sets a task", () => {
+  assert.equal(taskLine({ entry: "notes.md", hasTests: false, isRecap: true }).text, "Read the recap, then go on.");
+  assert.equal(taskLine({ entry: "index.mjs", hasTests: false }).text, "Read the lesson, then go on.");
+  assert.equal(taskLine({ entry: "notes.md", hasTests: false, isRecap: true, task: "Read the recap and answer the questions." }).text, "Read the recap and answer the questions.");
+  assert.equal(taskLine({ entry: "index.mjs", hasTests: true }).text, "Make the tests pass in index.mjs.");
 });
 
 test("the task line names the starter's unimplemented functions, or falls back to the entry file", () => {

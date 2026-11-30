@@ -73,8 +73,8 @@ function StatusMark({ status }) {
 // ---------- step header ----------
 /**
  * The header above the lesson and the workbench: the step's place in its
- * module, its title (the page's one h1), test and question state, and
- * previous and next.
+ * module, its title (the page's one h1), test state (on steps that have
+ * tests) and question state, and previous and next.
  */
 export function StepHeader({ course, ids, selected, exercise, busy, bindings, onChoose, onActions, onReport, labels }) {
   const progress = useQuestionProgress();
@@ -105,9 +105,11 @@ export function StepHeader({ course, ids, selected, exercise, busy, bindings, on
       title={exercise.title}
       actions={
         <>
-          <Badge className={"step-tests step-tests-" + tests} tone={tests === "passing" ? "success" : tests === "failing" ? "danger" : "neutral"}>
-            Tests: {testsLabel}
-          </Badge>
+          {exercise.hasTests !== false && (
+            <Badge className={"step-tests step-tests-" + tests} tone={tests === "passing" ? "success" : tests === "failing" ? "danger" : "neutral"}>
+              Tests: {testsLabel}
+            </Badge>
+          )}
           {questions.length > 0 && (
             <Badge className={"step-questions" + (checked >= questions.length ? " done" : "")} tone={checked >= questions.length ? "success" : "neutral"}>
               Questions {checked}/{questions.length}

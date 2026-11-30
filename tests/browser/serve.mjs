@@ -255,8 +255,11 @@ await writeFile(
     ...Array.from({ length: 6 }, (_, i) => `Paragraph ${i + 29}. ${paragraph}`),
   ].join("\n\n") + "\n",
 );
-for (const variant of ["problem", "solution"])
+for (const variant of ["problem", "solution"]) {
   await writeFile(join(root, "exercises", "40", variant, "index.mjs"), Array.from({ length: 160 }, (_, i) => `export const line${i + 1} = ${i + 1}; // ${variant} line ${i + 1}`).join("\n") + "\n");
+  // A test file, so the step offers Run tests beside its long file.
+  await writeFile(join(root, "exercises", "40", variant, "index.test.mjs"), "import test from 'node:test'\nimport assert from 'node:assert/strict'\nimport { line1 } from './index.mjs'\ntest('line one', () => assert.equal(line1, 1))\n");
+}
 // Wide lesson content and results that come into view (step 41): a long
 // code line, a wide and tall table, eight tests of which three fail on the
 // problem, and a check question at the end of a long lesson.
@@ -319,6 +322,13 @@ for (const variant of ["problem", "solution"]) {
   await writeFile(join(root, "exercises", "42", variant, "index.test.mjs"), "import test from 'node:test'\nimport assert from 'node:assert/strict'\nimport { value } from './index.mjs'\ntest('value', () => assert.equal(value, 1))\n");
 }
 course.modules.push({ id: "ui", number: "U1", title: "UI references", steps: ["42"] });
+// A recap step (43, module R1): no hands-on and no tests, so the workbench offers no Run tests.
+await mkdir(join(root, "exercises", "43", "problem"), { recursive: true });
+await mkdir(join(root, "exercises", "43", "solution"), { recursive: true });
+await writeFile(join(root, "exercises", "43", "lab.json"), JSON.stringify({ schemaVersion: 1, runtime: "node", entry: "notes.md", title: "Recap: what we learned", description: "What each step solved. No hands-on.", isRecap: true }));
+await writeFile(join(root, "exercises", "43", "README.md"), "# Recap: what we learned\n\nEach step narrowed what the model may see.\n");
+for (const variant of ["problem", "solution"]) await writeFile(join(root, "exercises", "43", variant, "notes.md"), "# Notes\n");
+course.modules.push({ id: "recap", number: "R1", title: "Recap", steps: ["43"] });
 course.modules.push({ id: "layout", title: "Learner layout", steps: ["40"] });
 await writeFile(join(tmpdir(), "icode-browser-code-steps.json"), JSON.stringify(codeSteps));
 await writeFile((process.env.ICODE_BROWSER_ROOT_FILE || join(tmpdir(), "icode-browser-root.txt")), root);
