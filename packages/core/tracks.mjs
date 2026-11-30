@@ -204,11 +204,13 @@ export function selectTrack(root, id) {
 }
 
 /**
- * The course's default track: the first declared track the learner may use, or null. setup and doctor
- * run in it when nothing is selected; the selection itself stays the learner's choice.
+ * The course's default track: the first declared track without an entitlement that the access policy allows,
+ * or null. An entitlement-gated track is never a default, whatever the policy says. setup and doctor run in it
+ * when nothing is selected; the selection itself stays the learner's choice.
  */
 export function defaultTrack(root) {
   for (const track of courseTracks(root)) {
+    if (track.entitlement !== undefined) continue;
     try {
       return assertAccess(root, track).id;
     } catch {
