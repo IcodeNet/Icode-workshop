@@ -3,6 +3,7 @@ dist/
 examples/.workshop/
 playwright-report/
 test-results/
+screenshot-results/
 __pycache__/
 .pytest_cache/
 /bl1-evil.html

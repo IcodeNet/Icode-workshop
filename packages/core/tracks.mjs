@@ -294,6 +294,112 @@ const isDirectory = (path) => {
     return false;
   }
 };
+// ---------- the apps layout with tracks ----------
+// exercises/NN.<module>/NN.problem.<name> + NN.solution.<name>      shared apps
+// exercises/NN.<module>/tracks/<track>/NN.problem.<name> + solution   track hands-on
+// tracks/<track>/exercises/NN.<module>/NN.problem.<name> + solution   track-own step
+// A step is a module folder name and a step number; step IDs are their order over
+// the whole course (at most 99), so a step keeps its ID in every track.
+const APPS_MODULE = /^\d+\./;
+const APPS_PROBLEM = /^(\d+)\.problem\./;
+/** Does the course use the apps layout (workshop.json format "apps")? */
+export function isAppsLayout(root) {
+  try {
+    return JSON.parse(readFileSync(join(resolve(root), "workshop.json"), "utf8")).format === "apps";
+  } catch {
+    return false;
+  }
+}
+function appPairs(dir, label, list = directories) {
+  const children = list(dir).sort((a, b) => a.localeCompare(b));
+  return children
+    .filter((name) => APPS_PROBLEM.test(name))
+    .map((name) => {
+      const number = name.split(".")[0];
+      const solutions = children.filter((child) => child.startsWith(number + ".solution."));
+      if (solutions.length !== 1) throw new Error("Expected exactly one solution for " + label + "/" + name);
+      return { number, name, title: name.split(".").slice(2).join(" "), problem: join(dir, name), solution: join(dir, solutions[0]) };
+    });
+}
+/** Every step of an apps-layout course with tracks: ids, where each track finds its apps, and stray track folders. */
+// appsIndex is cached per course: an entry is reused while course.json and
+// every folder the scan read keep their modification times (adding, removing
+// or renaming an app or a module changes its parent folder's time).
+const appsCache = new Map();
+const mtimeOf = (path) => {
+  try {
+    const info = statSync(path);
+    return info.mtimeMs + ":" + info.ino;
+  } catch {
+    return "missing";
+  }
+};
+export function appsIndex(root) {
+  root = resolve(root);
+  const manifest = courseManifest(root);
+  const cached = appsCache.get(root);
+  if (cached && cached.manifest === manifest && cached.folders.every(([path, stamp]) => mtimeOf(path) === stamp)) return cached.index;
+  const visited = [];
+  const index = scanApps(root, (path) => {
+    visited.push(path);
+    return directories(path);
+  });
+  appsCache.set(root, { manifest, folders: visited.map((path) => [path, mtimeOf(path)]), index });
+  if (appsCache.size > 50) appsCache.delete(appsCache.keys().next().value);
+  return index;
+}
+function scanApps(root, directories) {
+  const declared = new Set(courseTracks(root).map((track) => track.id));
+  const entries = new Map();
+  const stray = [];
+  const entry = (module, pair) => {
+    const key = module + "/" + pair.number;
+    if (!entries.has(key)) entries.set(key, { key, module, number: pair.number, sort: [module, pair.name], title: pair.title, shared: null, perTrack: {}, own: {}, sharedModule: false });
+    return entries.get(key);
+  };
+  const place = (pair, base, handsOn) => ({ base, handsOn, problem: pair.problem, solution: pair.solution, title: pair.title });
+  for (const module of directories(join(root, "exercises")).filter((name) => APPS_MODULE.test(name))) {
+    const dir = join(root, "exercises", module);
+    for (const pair of appPairs(dir, module, directories)) Object.assign(entry(module, pair), { shared: place(pair, dir, dir), sharedModule: true });
+    for (const track of directories(join(dir, "tracks"))) {
+      if (!declared.has(track)) {
+        stray.push("exercises/" + module + "/tracks/" + track);
+        continue;
+      }
+      for (const pair of appPairs(join(dir, "tracks", track), module + "/tracks/" + track, directories)) {
+        const found = entry(module, pair);
+        found.perTrack[track] = place(pair, dir, join(dir, "tracks", track));
+        found.sharedModule = true;
+      }
+    }
+  }
+  for (const track of directories(join(root, "tracks"))) {
+    if (!declared.has(track)) continue; // reported by trackMatrix
+    for (const module of directories(join(root, "tracks", track, "exercises")).filter((name) => APPS_MODULE.test(name))) {
+      const dir = join(root, "tracks", track, "exercises", module);
+      for (const pair of appPairs(dir, "tracks/" + track + "/exercises/" + module, directories)) entry(module, pair).own[track] = place(pair, dir, dir);
+    }
+  }
+  const ordered = [...entries.values()].sort((a, b) => a.sort[0].localeCompare(b.sort[0]) || a.sort[1].localeCompare(b.sort[1]));
+  if (ordered.length > 99) throw new Error("The apps layout supports at most 99 mapped steps");
+  ordered.forEach((item, index) => (item.id = String(index + 1).padStart(2, "0")));
+  const modules = new Map();
+  for (const item of ordered) modules.set(item.module, [...(modules.get(item.module) ?? []), item.id]);
+  return { entries: ordered, byId: new Map(ordered.map((item) => [item.id, item])), modules, stray };
+}
+function locateApps(index, track, id) {
+  const item = index.byId.get(id);
+  if (!item) return null;
+  const [kind, where] = item.own[track.id] ? ["own", item.own[track.id]] : item.perTrack[track.id] ? ["track", item.perTrack[track.id]] : item.shared ? ["shared", item.shared] : [null, null];
+  if (!kind) return null;
+  return { id, track: track.id, kind, apps: true, module: item.module, step: item.number, title: where.title, base: where.base, handsOn: where.handsOn, problem: where.problem, solution: where.solution };
+}
+/** Module → step ids: course.json#modules, or in the apps layout without them, the module folders. */
+function moduleStepsOf(root, index) {
+  const { moduleSteps } = courseManifest(root);
+  return moduleSteps.size || !index ? moduleSteps : index.modules;
+}
+
 /** Does `track` leave `id` out on purpose (modules, steps, exclude)? */
 export function trackIncludes(track, id, moduleSteps) {
   if (track.exclude?.includes(id)) return false;
@@ -317,8 +423,9 @@ function locate(root, track, id) {
 export function trackStep(root, track, id) {
   root = resolve(root);
   if (!STEP_ID.test(id ?? "")) return null;
-  if (!trackIncludes(track, id, courseManifest(root).moduleSteps)) return null;
-  return locate(root, track, id);
+  const index = isAppsLayout(root) ? appsIndex(root) : null;
+  if (!trackIncludes(track, id, moduleStepsOf(root, index))) return null;
+  return index ? locateApps(index, track, id) : locate(root, track, id);
 }
 /** Ids of the tracks that provide step `id`. */
 export function tracksProviding(root, id) {
@@ -331,6 +438,7 @@ export function tracksProviding(root, id) {
  */
 export function trackMatrix(root) {
   root = resolve(root);
+  if (isAppsLayout(root)) return appsMatrix(root);
   const { tracks, moduleSteps } = courseManifest(root);
   const declared = new Set(tracks.map((track) => track.id));
   const ids = new Set(directories(join(root, "exercises")).filter((name) => STEP_ID.test(name)));
@@ -372,9 +480,40 @@ export function trackMatrix(root) {
   }
   return { ids: all, stray, tracks: report };
 }
+function appsMatrix(root) {
+  const { tracks } = courseManifest(root);
+  const declared = new Set(tracks.map((track) => track.id));
+  const index = appsIndex(root);
+  const moduleSteps = moduleStepsOf(root, index);
+  const stray = [...index.stray];
+  for (const name of directories(join(root, "tracks"))) if (!declared.has(name)) stray.push("tracks/" + name);
+  const report = {};
+  for (const track of tracks) {
+    const steps = [], excluded = [], gaps = [], conflicts = [];
+    for (const item of index.entries) {
+      const own = Boolean(item.own[track.id]), handsOn = Boolean(item.perTrack[track.id]);
+      if (!trackIncludes(track, item.id, moduleSteps)) {
+        excluded.push(item.id);
+        if (own || handsOn) conflicts.push({ id: item.id, message: "is left out by the track but has apps for it" });
+        continue;
+      }
+      if (own && handsOn) conflicts.push({ id: item.id, message: "is both a track-own step (tracks/" + track.id + "/exercises/" + item.module + ") and track hands-on (exercises/" + item.module + "/tracks/" + track.id + ")" });
+      const found = locateApps(index, track, item.id);
+      if (found) steps.push(found);
+      else if (item.sharedModule || track.steps?.includes(item.id) || track.modules?.some((module) => moduleSteps.get(module)?.includes(item.id))) gaps.push(item.id);
+    }
+    report[track.id] = { steps, excluded, gaps, conflicts };
+  }
+  return { ids: index.entries.map((item) => item.id), stray, tracks: report, apps: index };
+}
 /** The steps of the active track, in ID order. */
 export function trackSteps(root, track) {
   root = resolve(root);
+  if (isAppsLayout(root)) {
+    const index = appsIndex(root);
+    const moduleSteps = moduleStepsOf(root, index);
+    return index.entries.filter((item) => trackIncludes(track, item.id, moduleSteps)).map((item) => locateApps(index, track, item.id)).filter(Boolean);
+  }
   const { moduleSteps } = courseManifest(root);
   const ids = new Set(directories(join(root, "exercises")).filter((name) => STEP_ID.test(name)));
   for (const id of directories(join(root, "tracks", track.id, "exercises"))) if (STEP_ID.test(id)) ids.add(id);

@@ -5,6 +5,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { expectEditor, fillEditor, moreAction } from "./editor.mjs";
+import { shot } from "./screenshots.mjs";
 
 const THEMES = ["dark", "light", "high-contrast"];
 test.use({ viewport: { width: 1366, height: 768 } });
@@ -81,7 +82,7 @@ test("a step opens on Your code with the code in the top half, and each view say
   await page.getByRole("tab", { name: "Solution", exact: true }).click();
   await expect(line).toContainText("Solution: a reference answer, read-only");
   await page.getByRole("tab", { name: "Your code", exact: true }).click();
-  await page.screenshot({ path: "docs/screenshots/workbench-your-code-1366.png" });
+  await page.screenshot({ path: shot("workbench-your-code-1366.png") });
   // The tests panel explains itself before the first run.
   await page.getByRole("tablist", { name: "Output panels" }).getByRole("tab", { name: "Test results" }).click();
   await expect(page.locator("pre.notice")).toHaveText("No run yet — Run tests to see which checks fail.");
@@ -102,7 +103,7 @@ test("every workbench control has an accessible name and a tooltip on hover and 
   await expect(page.locator(".tip-layer")).toHaveCount(0);
   await (await moreAction(page, "Reset your code to the starter")).hover();
   await expect(page.locator(".tip-layer")).toContainText("Destructive");
-  await page.screenshot({ path: "docs/screenshots/workbench-more-actions-1366.png" });
+  await page.screenshot({ path: shot("workbench-more-actions-1366.png") });
   await checkTips(page, "Your code with More actions open");
   await page.keyboard.press("Escape");
   for (const tab of ["Starter", "Solution", "Compare"]) {
@@ -131,7 +132,7 @@ test("Compare names both sides by source and file, and the picker chooses the tw
   const head = page.getByRole("region", { name: "Diff of index.mjs" }).locator(".diff-side-head");
   await expect(head.locator("th")).toHaveText(["Starter · index.mjs", "Solution · index.mjs"]);
   await expect(page.locator(".diff-explain")).toContainText("only in Starter");
-  await page.screenshot({ path: "docs/screenshots/workbench-compare-1366.png" });
+  await page.screenshot({ path: shot("workbench-compare-1366.png") });
   await page.getByRole("button", { name: "Swap sides", exact: true }).click();
   await expect(head.locator("th")).toHaveText(["Solution · index.mjs", "Starter · index.mjs"]);
   await right.selectOption("playground");

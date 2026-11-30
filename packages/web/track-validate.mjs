@@ -45,7 +45,8 @@ const defaultEntry = (runtime) => (runtime === "python" ? "main.py" : runtime ==
 async function stepParity(step, track, errors, where) {
   let manifest;
   try {
-    manifest = trackLabManifest(step, track) ?? { runtime: "node", entry: "index.mjs" };
+    // Apps-layout steps are apps: no lab.json and no fixed entry file.
+    manifest = step.apps ? { runtime: "node", entry: null } : trackLabManifest(step, track) ?? { runtime: "node", entry: "index.mjs" };
   } catch (error) {
     errors.push(where + "lab.json is not valid JSON (" + error.message + ")");
     return;
@@ -55,8 +56,8 @@ async function stepParity(step, track, errors, where) {
     errors.push(where + "no runtime adapter is registered for '" + runtime + "'");
     return;
   }
-  const entry = manifest.entry || defaultEntry(runtime);
-  if (!entry || !ENTRY.test(entry) || entry.split("/").includes("..")) {
+  const entry = step.apps ? null : manifest.entry || defaultEntry(runtime);
+  if (!step.apps && (!entry || !ENTRY.test(entry) || entry.split("/").includes(".."))) {
     errors.push(where + (entry ? "invalid entry file " + entry : "lab.json needs an entry file for runtime " + runtime));
     return;
   }
@@ -72,7 +73,14 @@ async function stepParity(step, track, errors, where) {
       errors.push(where + variant + ": " + error.message);
       return;
     }
-    if (!files[variant].includes(entry)) errors.push(where + "missing entry " + entry + " in " + variant);
+    if (entry && !files[variant].includes(entry)) errors.push(where + "missing entry " + entry + " in " + variant);
+    if (step.apps && track.testScript) {
+      let pkg = {};
+      try {
+        pkg = JSON.parse(await readFile(join(step[variant], "package.json"), "utf8"));
+      } catch {}
+      if (!Object.hasOwn(pkg.scripts ?? {}, track.testScript)) errors.push(where + "the " + variant + " app's package.json has no '" + track.testScript + "' script (the track's testScript)");
+    }
     // The editor opens every listed file: the same size and text rules as readProjectFile.
     for (const name of files[variant]) {
       const path = join(step[variant], ...name.split("/"));
@@ -110,8 +118,12 @@ export async function validateTrackCourse(root, { only } = {}) {
   } catch (error) {
     return { errors: [error.message], report: null };
   }
-  if (format !== undefined && format !== "native") return { errors: ["Tracks need the native layout (exercises/NN); this course uses the apps layout."], report: null };
-  const matrix = trackMatrix(root);
+  let matrix;
+  try {
+    matrix = trackMatrix(root);
+  } catch (error) {
+    return { errors: [error.message], report: null };
+  }
   let scripts = {};
   try {
     scripts = JSON.parse(await readFile(join(root, "package.json"), "utf8")).scripts ?? {};
@@ -123,15 +135,20 @@ export async function validateTrackCourse(root, { only } = {}) {
     const info = matrix.tracks[track.id];
     const where = "track " + track.id + ": ";
     if (!registry.get(track.runtime)) errors.push(where + "no runtime adapter is registered for '" + track.runtime + "'");
-    for (const field of ["setup", "doctor", "testScript"])
+    // In the apps layout a track's testScript runs in each app, so each app's package.json must have it (below).
+    for (const field of matrix.apps ? ["setup", "doctor"] : ["setup", "doctor", "testScript"])
       if (track[field] && !Object.hasOwn(scripts, track[field])) errors.push(where + field + " uses script '" + track[field] + "' which is not in package.json");
-    for (const module of track.modules ?? []) if (!moduleSteps.has(module)) errors.push(where + "modules names '" + module + "', which is not a module of the course");
+    for (const module of track.modules ?? []) if (!(moduleSteps.size ? moduleSteps : matrix.apps?.modules ?? moduleSteps).has(module)) errors.push(where + "modules names '" + module + "', which is not a module of the course");
     for (const field of ["steps", "exclude"])
       for (const id of track[field] ?? []) if (!matrix.ids.includes(id)) errors.push(where + field + " names step " + id + ", which does not exist");
-    for (const id of info.gaps)
+    for (const id of info.gaps) {
+      const item = matrix.apps?.byId.get(id);
       errors.push(
-        where + "step " + id + " has no hands-on for this track. Add exercises/" + id + "/tracks/" + track.id + "/problem and solution, add a shared exercises/" + id + "/problem and solution, or list " + id + " in the track's exclude.",
+        item
+          ? where + "step " + id + " (" + item.module + " " + item.number + ") has no apps for this track. Add exercises/" + item.module + "/tracks/" + track.id + "/" + item.number + ".problem.<name> and its solution, add shared apps in exercises/" + item.module + ", or list " + id + " in the track's exclude."
+          : where + "step " + id + " has no hands-on for this track. Add exercises/" + id + "/tracks/" + track.id + "/problem and solution, add a shared exercises/" + id + "/problem and solution, or list " + id + " in the track's exclude.",
       );
+    }
     for (const conflict of info.conflicts) errors.push(where + "step " + conflict.id + " " + conflict.message);
     if (!info.steps.length) errors.push(where + "has no steps");
     for (const step of info.steps) provided.add(step.id);

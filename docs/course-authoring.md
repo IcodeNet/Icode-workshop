@@ -50,7 +50,19 @@ Media is optional. The video element uses native playback controls; captions nee
 
 Use `runtime: "python"` with `entry: "main.py"` for pytest. Tests are part of the learning project and can be edited; this is practice feedback, not tamper-resistant grading. Third-party runtimes must be installed and explicitly loaded by the host; naming a runtime in a manifest does not install it.
 
-`course.json#tracks` declares tracks: the same lessons with hands-on code per language or stack, each with its own runtime and test runner. See [Course tracks](course-tracks.md) for the schema, the folder rules and what `workshop validate` checks.
+## Tracks
+
+`course.json#tracks` declares tracks: the same lessons with hands-on code per language or stack, each with its own runtime and test runner. Learners choose a track on first open and can change it in Preferences. See [Course tracks](course-tracks.md) for the schema, the folder rules in both layouts and what validation checks.
+
+Writing a step for several tracks:
+
+1. Write the lesson (`README.md`, and its check questions) once, in `exercises/NN/`. Name what is the same in every track; put what differs in each track's notes (`exercises/NN/tracks/<track>/README.md`).
+2. Give each track its hands-on in `exercises/NN/tracks/<track>/problem` and `solution`, with its own `lab.json` for `entry`, `testScript` and the like. A step whose code is the same everywhere keeps a shared `problem/` and `solution/`.
+3. A step only one track needs goes in `tracks/<track>/exercises/NN/`; a step a track skips goes in that track's `exclude`.
+4. Keep the test files of `problem/` and `solution/` the same in every track: the starter fails them and the solution passes them.
+5. Check every track: `workshop validate` (structure and parity in every track), `workshop validate --run` (starters fail, solutions pass, in every track) and `--track <id>` for one track.
+
+In the apps layout the same steps apply with app pairs; see [the apps layout](apps-layout.md#tracks).
 
 ## Validate and run
 
@@ -58,12 +70,15 @@ From the engine checkout:
 
 ```sh
 node packages/cli/bin.mjs validate --content /absolute/path/to/course
+node packages/cli/bin.mjs validate --run --content /absolute/path/to/course   # starters fail, solutions pass
 node packages/cli/bin.mjs start --content /absolute/path/to/course
 node packages/cli/bin.mjs set 01 --content /absolute/path/to/course
 node packages/cli/bin.mjs test 01 --content /absolute/path/to/course
 node packages/cli/bin.mjs diff 01 --content /absolute/path/to/course
 node packages/cli/bin.mjs progress --content /absolute/path/to/course
 ```
+
+In a course with tracks every command runs in the selected track (`workshop track <id>`), or in the one named with `--track <id>`.
 
 `validate` also checks actions, indicators and sidecars against `package.json` scripts. `doctor` reports whether course dependencies are installed and match `package-lock.json`, with the command to fix them. `start` starts the development API (and the course sidecars) and Vite UI. The UI stays on port 5173 and fails clearly if occupied. `WORKSHOP_API_PORT` is honoured by both the API and Vite proxy. CLI tests and the UI use the same per-step workspace. The CLI `reset <id>` creates a backup before replacing work.
 

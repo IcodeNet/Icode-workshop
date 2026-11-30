@@ -5,7 +5,7 @@ import { readFile, mkdir, writeFile, rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { listExercises, validateId } from "../core/index.mjs";
 import { assertSafePath } from "./files.mjs";
-import { activeTrack, courseTracks, runWithTrack, stateDir, trackMatrix, trackStep } from "../core/tracks.mjs";
+import { activeTrack, appsIndex, courseTracks, runWithTrack, stateDir, trackMatrix, trackStep } from "../core/tracks.mjs";
 
 const publicTrack = (track) => ({ id: track.id, title: track.title, description: track.description, runtime: track.runtime, ...(track.language ? { language: track.language } : {}), ...(track.entitlement ? { entitlement: track.entitlement } : {}) });
 async function stepTitle(root, step) {
@@ -62,12 +62,14 @@ export async function courseConfig(root) {
     course = undefined;
   }
   if (!course && hostConfig(root).format === APPS_FORMAT) {
-    const steps = discoverSteps(root), groups = new Map();
+    // Modules are the module folders; with tracks, every step of the course is in the outline.
+    const steps = tracked ? appsIndex(root).entries : discoverSteps(root), groups = new Map();
     for (const step of steps) {
       if (!groups.has(step.module)) groups.set(step.module, { id: step.module, title: step.module.replace(/^\d+\./, "").replaceAll("-", " "), steps: [] });
       groups.get(step.module).steps.push(step.id);
     }
-    return {schemaVersion:1, title:title || hostConfig(root).title || "Workshop", modules:[...groups.values()], ids};
+    const outline = {schemaVersion:1, title:title || hostConfig(root).title || "Workshop", modules:[...groups.values()], ids};
+    return tracked ? withTrack(root, outline, universe) : outline;
   }
   if (!course)
     return withTrack(
