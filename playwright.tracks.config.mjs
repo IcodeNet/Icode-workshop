@@ -3,6 +3,8 @@
 import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "./tests/browser-tracks",
+  // Its own output folder: the main suite's test-results/ (traces, failure context) survives this second run.
+  outputDir: "test-results/tracks",
   workers: 1,
   use: {
     launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE

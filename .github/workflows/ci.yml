@@ -30,13 +30,19 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm --dir packages/web build
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:browser
+      - name: Browser tests
+        run: |
+          echo "CHECK_SCREENSHOTS_SINCE=$(node -e 'console.log(Date.now())')" >> "$GITHUB_ENV"
+          pnpm test:browser
+      # Both Playwright runs are done: every screenshot of this run is still there to upload.
+      - run: node tests/browser/check-screenshots.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: browser-evidence
-          # Screenshots of the run are in test-results/screenshots/; docs/screenshots/ changes only with pnpm screenshots:update.
+          # Screenshots of the run are in screenshot-results/; docs/screenshots/ changes only with pnpm screenshots:update.
           path: |
+            screenshot-results/
             test-results/
 
   process-portability:

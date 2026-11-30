@@ -1,5 +1,5 @@
 // Browser tests never write docs/screenshots/ on a normal run: they save
-// through tests/browser/screenshots.mjs, which uses test-results/screenshots/
+// through tests/browser/screenshots.mjs, which uses screenshot-results/
 // unless ICODE_UPDATE_SCREENSHOTS=1 (pnpm screenshots:update).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -23,7 +23,7 @@ test("screenshots go to test-results unless the update flag is set", async () =>
   const saved = process.env.ICODE_UPDATE_SCREENSHOTS;
   try {
     delete process.env.ICODE_UPDATE_SCREENSHOTS;
-    assert.equal((await import(url + "?run")).shot("a.png"), join("test-results", "screenshots", "a.png"));
+    assert.equal((await import(url + "?run")).shot("a.png"), join("screenshot-results", "a.png"));
     process.env.ICODE_UPDATE_SCREENSHOTS = "1";
     assert.equal((await import(url + "?update")).shot("a.png"), join("docs", "screenshots", "a.png"));
   } finally {
@@ -31,3 +31,11 @@ test("screenshots go to test-results unless the update flag is set", async () =>
     else process.env.ICODE_UPDATE_SCREENSHOTS = saved;
   }
 });
+
+test("the survival check knows every screenshot the browser tests take", async () => {
+  const { expectedScreenshots } = await import(new URL("../../tests/browser/check-screenshots.mjs", import.meta.url));
+  const names = expectedScreenshots(root);
+  assert.ok(names.length >= 20, names.length + " screenshots");
+  for (const name of ["workshop-diff.png", "tour-1366.png", "course-home-outline-1366.png"]) assert.ok(names.includes(name), name);
+});
+
