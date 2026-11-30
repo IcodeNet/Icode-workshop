@@ -328,3 +328,21 @@
 .skip-links a:focus {
   transform: none;
 }
+
+/* A paid step's notice in the step header: calm, the warning style (not the danger banner), full width under the title. */
+:where(.app) .cost-notice {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-md);
+  background: var(--warning-tint);
+  color: var(--ink);
+  font-size: var(--text-ui);
+}
+:where(.app) .cost-notice .icon { flex: none; align-self: center; color: var(--warning); }
+:where(.app) .cost-notice .link-button { margin: 0; }

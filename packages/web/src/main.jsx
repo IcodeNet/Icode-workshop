@@ -1721,7 +1721,21 @@ function App({ trackInfo = null }) {
           )}
           {page ? null : exercise ? (
             <>
-              <StepHeader course={course} ids={ids} selected={selected} exercise={exercise} busy={busy} bindings={bindings} onChoose={choose} labels={stepLabels} />
+              <StepHeader
+                course={course}
+                ids={ids}
+                selected={selected}
+                exercise={exercise}
+                busy={busy}
+                bindings={bindings}
+                onChoose={choose}
+                onActions={() => {
+                  runCommand("panel.actions");
+                  if (tabbed) showNarrowTab("output");
+                  revealOutput();
+                }}
+                labels={stepLabels}
+              />
               {tabbed && (
                 <NarrowTabs
                   current={narrowTab}

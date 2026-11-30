@@ -46,6 +46,18 @@ Each step contains `lab.json`, `README.md`, and complete `problem/` and `solutio
 
 `task` is optional: one line of text, at most 200 characters, shown in the workbench's "What to do" strip. Without it the strip names the functions the starter entry file marks with `throw new Error("Not implemented: <name>")` ("Implement parseVersion and atLeast in index.ts, then run the tests."), or asks for passing tests in the entry file. `workshop validate` rejects a `task` that is empty, longer than 200 characters or more than one line.
 
+`cost` is optional and marks a step that can cost money, before any cloud resource exists. It is shown as a calm notice in the step header: plain text in the warning style, not a live region, with a link to the Actions tab. The course's indicator banner, which appears while resources exist, is separate and unchanged.
+
+```json
+"cost": { "kind": "paid-optional", "note": "Paid Azure step: the live tests use Azure resources that cost money. The offline tests are free.", "link": "Azure set-up and shutdown" }
+```
+
+- `kind` is `paid-optional` (live tests cost money; the offline tests are free) or `paid` (the step itself uses paid resources).
+- `note` replaces the default notice for the kind. It is one line of at most 200 characters.
+- `link` labels the link to the Actions tab. It is one line of at most 60 characters.
+- No other keys are allowed. `workshop validate` rejects anything else.
+- In a track, a step's lesson `cost` applies to its track hands-on, and a track's own `lab.json` can set its own.
+
 Media is optional. The video element uses native playback controls; captions need an appropriate WebVTT asset and host CORS policy. Transcripts are supplied by the author, not generated automatically. No demonstration video is bundled.
 
 Use `runtime: "python"` with `entry: "main.py"` for pytest. Tests are part of the learning project and can be edited; this is practice feedback, not tamper-resistant grading. Third-party runtimes must be installed and explicitly loaded by the host; naming a runtime in a manifest does not install it.

@@ -148,6 +148,36 @@ test("the cost banner fails closed when indicators cannot be checked", async ({
   await expect(banner).toContainText("manifest unreadable");
 });
 
+test("a paid step shows a calm cost notice in its header, with a link to the Actions tab", async ({ page }) => {
+  // The step's lab.json `cost`, as the API returns it (validated and normalised by labConfig).
+  const note = "Paid Azure step: the live tests use Azure resources that cost money. The offline tests are free.";
+  await page.route("**/api/exercise?id=01", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, cost: { kind: "paid-optional", note, link: "Azure set-up and shutdown" } } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: /1\.1 Approved/ }).click();
+  await expect(page.locator(".heading h1")).toHaveText("Approved documents only");
+  const notice = page.locator(".step-heading .cost-notice");
+  await expect(notice).toHaveText(note + " Azure set-up and shutdown");
+  // Plain text in the header: no live region, and the warning style, not the danger banner.
+  expect(await notice.evaluate((el) => [el.tagName, el.getAttribute("role"), el.getAttribute("aria-live"), !!el.closest("[aria-live], [role=alert], [role=status]")])).toEqual(["P", null, null, false]);
+  expect(await notice.evaluate((el) => {
+    const probe = document.createElement("span");
+    probe.style.borderColor = "var(--warning)";
+    el.append(probe);
+    const warning = getComputedStyle(probe).borderColor;
+    probe.remove();
+    return getComputedStyle(el).borderTopColor === warning;
+  })).toBe(true);
+  await notice.getByRole("button", { name: "Azure set-up and shutdown" }).click();
+  await expect(page.getByRole("tab", { name: "Actions", exact: true })).toHaveAttribute("aria-selected", "true");
+  // A step without `cost` has no notice.
+  await page.getByRole("button", { name: /1\.2 Python approved/ }).click();
+  await expect(page.locator(".step-heading .cost-notice")).toHaveCount(0);
+});
+
 test("action endpoints reject unknown actions and unsolicited input", async ({
   request,
 }) => {

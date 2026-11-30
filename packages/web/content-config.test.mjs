@@ -3,7 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { contentConfig, appInfo, parseRepository, fillForm, validateApp, validateCloudEditor, imageRef, httpsUrl } from "./content-config.mjs";
-import { labConfig, validateTask } from "./runtime.mjs";
+import { COST_KINDS, labConfig, validateCost, validateTask } from "./runtime.mjs";
+import { runWithTrack } from "../core/tracks.mjs";
+import { tracksCourse } from "./test-support/tracks-course.mjs";
 import { taskLine, unimplemented } from "./src/ux/task.js";
 import { courseConfig } from "./course.mjs";
 import { nativeCourse, appsCourse } from "./test-support/workspace-course.mjs";
@@ -168,6 +170,45 @@ test("lab.json#task: an optional one-line task for the What to do strip", async 
   assert.equal((await labConfig(root, "02")).task, undefined);
   for (const bad of ["", "   ", "two\nlines", "x".repeat(201), 42, ["a"]])
     assert.throws(() => validateTask(bad), /task must be one line/);
+});
+
+test("lab.json#cost: a paid step's notice, validated and short, with defaults per kind", async () => {
+  const note = "Paid Azure step: the live tests use Azure resources that cost money. The offline tests are free.";
+  const root = await nativeCourse({
+    files: {
+      "exercises/01/lab.json": { schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "First", cost: { kind: "paid-optional", note: "  " + note + "  ", link: "Azure set-up and shutdown" } },
+      "exercises/02/lab.json": { schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "Second" },
+    },
+  });
+  assert.deepEqual((await labConfig(root, "01")).cost, { kind: "paid-optional", note, link: "Azure set-up and shutdown" });
+  assert.equal((await labConfig(root, "02")).cost, undefined);
+  assert.deepEqual(validateCost({ kind: "paid" }), { kind: "paid", note: COST_KINDS.paid, link: "Set-up and shutdown are in the Actions tab" });
+  assert.equal(validateCost({ kind: "paid-optional" }).note, "Paid step: the live tests use cloud resources that cost money. The offline tests are free.");
+  for (const [bad, why] of [
+    [null, /must be an object/],
+    ["paid", /must be an object/],
+    [["paid"], /must be an object/],
+    [{}, /kind must be one of: paid-optional, paid/],
+    [{ kind: "free" }, /kind must be one of/],
+    [{ kind: "toString" }, /kind must be one of/],
+    [{ kind: "paid", note: "" }, /note must be one line/],
+    [{ kind: "paid", note: "two\nlines" }, /note must be one line/],
+    [{ kind: "paid", note: "x".repeat(201) }, /note must be one line/],
+    [{ kind: "paid", link: "x".repeat(61) }, /link must be one line/],
+    [{ kind: "paid", html: "<b>x</b>" }, /unknown key 'html'/],
+  ])
+    assert.throws(() => validateCost(bad), why, JSON.stringify(bad));
+});
+
+test("lab.json#cost in a track: the lesson's cost applies to track hands-on, and a track lab.json can set its own", async () => {
+  const root = await tracksCourse({
+    files: {
+      "exercises/02/lab.json": { schemaVersion: 1, title: "Per-track step", cost: { kind: "paid-optional" } },
+      "exercises/02/tracks/beta/lab.json": { schemaVersion: 1, title: "Per-track step (Beta)", cost: { kind: "paid", note: "Beta deploys a paid resource." } },
+    },
+  });
+  assert.equal((await runWithTrack("alpha", () => labConfig(root, "02"))).cost.kind, "paid-optional");
+  assert.deepEqual(await runWithTrack("beta", () => labConfig(root, "02")).then((c) => [c.cost.kind, c.cost.note]), ["paid", "Beta deploys a paid resource."]);
 });
 
 test("the task line names the starter's unimplemented functions, or falls back to the entry file", () => {
