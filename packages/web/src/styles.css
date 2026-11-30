@@ -2040,19 +2040,14 @@ html, body { height: 100%; }
 .app .step-list-actions a.icon-button:hover { background: var(--control-hover-bg); }
 .app .task-step { flex: none; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--soft); font-variant-numeric: tabular-nums; }
 
-/* ---------- UI references in lessons: [Run tests](ui:run-tests) ---------- */
+/* ---------- UI references in lessons: [Run tests](ui:run-tests) ----------
+   A reference is a link: the link colour and an underline, in medium weight. */
 .app .lesson-html a.ui-ref {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--space-1);
   font-weight: var(--weight-medium);
-  color: var(--control-ink);
-  text-decoration: none;
-  background: var(--panel);
-  border: var(--border-width) solid var(--control-border);
-  border-radius: var(--radius-sm);
+  color: var(--link);
+  text-decoration: underline;
 }
-.app .lesson-html a.ui-ref:hover { background: var(--control-hover-bg); border-color: var(--control-ink); }
+.app .lesson-html a.ui-ref:hover { text-decoration-thickness: 2px; }
 .app .lesson-html a.ui-ref strong { font-weight: inherit; }
 /* The control a reference reveals: a ring that holds, and a pulse only when motion is allowed. */
 .app .ui-highlight { outline: var(--border-strong-width) solid var(--accent) !important; outline-offset: var(--space-0) !important; box-shadow: 0 0 0 var(--space-1) var(--accent-tint); animation: ui-pulse 600ms var(--ease-standard) 2; }

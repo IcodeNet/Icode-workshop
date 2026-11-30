@@ -267,7 +267,7 @@ test("theme: WCAG AA contrast for every theme's text, links, focus and borders",
   const themes = { dark, light: { ...dark, ...tokens(css, ".app.theme-light") }, hc: { ...dark, ...tokens(css, ".app.theme-hc") } };
   const textPairs = [
     ["ink", "bg"], ["soft", "bg"], ["muted", "bg"], ["ink", "panel"], ["soft", "panel"], ["control-ink", "panel"], ["control-ink", "panel-2"],
-    ["accent", "bg"], ["accent-ink", "panel-2"], ["link", "bg"], ["on-accent", "accent"], ["ink", "wall"], ["soft", "wall"],
+    ["accent", "bg"], ["accent-ink", "panel-2"], ["link", "bg"], ["link", "panel"], ["on-accent", "accent"], ["ink", "wall"], ["soft", "wall"],
     ["danger-ink", "bg"], ["success", "bg"], ["add-ink", "bg"], ["del-ink", "bg"], ["accent", "panel"], ["soft", "panel-2"],
     ["control-ink", "control-hover-bg"], ["control-ink", "control-active-bg"], ["on-accent", "accent-hover"], ["on-accent", "accent-pressed"], ["on-accent", "danger"], ["on-accent", "danger-pressed"],
   ];

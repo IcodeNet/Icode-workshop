@@ -38,7 +38,7 @@ async function expectRevealed(page, name, control) {
   await expect(control).toBeInViewport();
 }
 
-test("references render as button-like links; unknown targets and generic bold words stay plain bold", async ({ page }) => {
+test("references render as links; unknown targets and generic bold words stay plain bold", async ({ page }) => {
   await openUiStep(page);
   const html = lesson(page);
   await expect(html.locator("a.ui-ref")).toHaveCount(21);
@@ -47,9 +47,17 @@ test("references render as button-like links; unknown targets and generic bold w
   await expect(html.locator("strong", { hasText: "Tools" }).locator("xpath=ancestor::a")).toHaveCount(0);
   await expect(html.getByRole("link", { name: "Nowhere" })).toHaveCount(0);
   await expect(html.locator("strong", { hasText: "Nowhere" })).toHaveCount(1);
-  // Button-like: a border and no underline.
-  const style = await ref(page, "Run tests").evaluate((n) => [getComputedStyle(n).borderTopStyle, getComputedStyle(n).textDecorationLine]);
-  expect(style).toEqual(["solid", "none"]);
+  // A link, not a chip: the link colour and an underline, no border and no fill.
+  const style = await ref(page, "Run tests").evaluate((n) => {
+    const s = getComputedStyle(n);
+    const probe = document.createElement("span");
+    probe.style.color = getComputedStyle(n.closest(".app")).getPropertyValue("--link");
+    n.after(probe);
+    const link = getComputedStyle(probe).color;
+    probe.remove();
+    return { border: [s.borderTopStyle, s.borderRightStyle, s.borderBottomStyle, s.borderLeftStyle], fill: s.backgroundColor, underline: s.textDecorationLine, color: s.color === link };
+  });
+  expect(style).toEqual({ border: ["none", "none", "none", "none"], fill: "rgba(0, 0, 0, 0)", underline: "underline", color: true });
 });
 
 test("each kind of target is revealed, highlighted and focused: workbench controls, views, output panels, header and sidebar", async ({ page }) => {
