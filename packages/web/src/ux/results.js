@@ -62,11 +62,13 @@ export function scrollPaneOf(node) {
 
 /**
  * Scroll the pane that holds `node` by the least amount that shows all of
- * it, or its top when it is taller than the pane. Focus stays where it is.
- * Returns `{ pane, top }` (the pane and its scroll position before) when the
- * pane moved, so a "Back to …" link can return to it; otherwise null.
+ * it, or its top when it is taller than the pane. With `end`, the node's
+ * bottom meets the pane's bottom instead, so as much as fits above it shows
+ * too. Focus stays where it is. Returns `{ pane, top }` (the pane and its
+ * scroll position before) when the pane moved, so a "Back to …" link can
+ * return to it; otherwise null.
  */
-export function revealInPane(node, { margin = 12 } = {}) {
+export function revealInPane(node, { margin = 12, end = false } = {}) {
   if (!node || !node.isConnected) return null;
   const pane = scrollPaneOf(node);
   if (!pane) {
@@ -81,7 +83,7 @@ export function revealInPane(node, { margin = 12 } = {}) {
   const top = box.top + covered + margin;
   const bottom = box.bottom - margin;
   let delta = 0;
-  if (rect.bottom > bottom) delta = rect.bottom - bottom;
+  if (rect.bottom > bottom || end) delta = rect.bottom - bottom;
   if (rect.top - delta < top) delta = rect.top - top;
   if (Math.abs(delta) < 1) return null;
   const before = pane.scrollTop;
@@ -99,14 +101,14 @@ export function afterLayout(fn) {
  * (a header that grows with the result moves the pane). `onMoved` receives
  * the first scroll position, for a "Back to …" link.
  */
-export function revealWhenSettled(getNode, onMoved, settleMs = 1000) {
+export function revealWhenSettled(getNode, onMoved, settleMs = 1000, options = {}) {
   afterLayout(() => {
     const node = typeof getNode === "function" ? getNode() : getNode;
-    const moved = revealInPane(node);
+    const moved = revealInPane(node, options);
     if (moved) onMoved?.(moved);
     const pane = scrollPaneOf(node);
     if (!pane || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => revealInPane(node));
+    const observer = new ResizeObserver(() => revealInPane(node, options));
     observer.observe(pane);
     setTimeout(() => observer.disconnect(), settleMs);
   });

@@ -359,12 +359,19 @@ for (const theme of THEMES)
     await axe("Compare");
   });
 
-test("after a failing run, Run tests and the code views stay in view, the results grow and each failing test opens to expected and received", async ({ page }) => {
+test("after a failing run, Run tests and the code views stay in view, the results come into view and each failing test opens to expected and received", async ({ page }) => {
   test.setTimeout(60000);
   await page.goto("/");
   await openStep(page, /1\.1 Approved/);
   const notice = page.locator('[data-testid="test-output"]');
-  const before = (await page.locator("#pane-output").boundingBox()).height;
+  // The results in view: the part of the output drawer inside the workbench column.
+  const inView = () =>
+    page.evaluate(() => {
+      const column = document.querySelector('[data-scroll-pane="workbench"]').getBoundingClientRect();
+      const r = document.getElementById("pane-output").getBoundingClientRect();
+      return Math.max(0, Math.min(r.bottom, column.bottom) - Math.max(r.top, column.top));
+    });
+  const before = await inView();
   await strip(page).getByRole("button", { name: "Run tests", exact: true }).click();
   await expect(strip(page)).toContainText("✗ Tests fail");
   await expect(notice).toContainText("not ok 1");
@@ -377,7 +384,10 @@ test("after a failing run, Run tests and the code views stay in view, the result
   }
   const verdict = await page.locator(".test-verdict").boundingBox();
   expect(verdict.y + verdict.height).toBeLessThanOrEqual(column.y + column.height + 1);
-  expect((await page.locator("#pane-output").boundingBox()).height, "results grow after a failure").toBeGreaterThan(before + 60);
+  // The drawer comes wholly into view (it scrolls inside), and more of the results show than before the run.
+  const shown = await inView();
+  expect(shown, "the whole results drawer is in view").toBeGreaterThanOrEqual((await page.locator("#pane-output").boundingBox()).height - 1);
+  expect(shown, "results in view grow after a failure").toBeGreaterThan(before);
   const rows = page.getByRole("list", { name: "Failing tests" }).getByRole("listitem");
   await expect(rows).toHaveCount(2);
   await expect(rows.first().locator("summary")).toHaveText("returns only approved documents");

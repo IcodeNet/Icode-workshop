@@ -1489,12 +1489,17 @@ html, body { height: 100%; }
 .app .workbench-head .top-actions { flex: none; gap: var(--space-2); }
 .app .workbench-head h2 { font-size: var(--text-lg); }
 /* The editor and the output scroll inside the workbench pane. */
-.app .workbench textarea { height: var(--editor-h, clamp(220px, 46vh, 640px)); min-height: 160px; }
-.app .workbench .code { max-height: var(--editor-h, clamp(220px, 46vh, 640px)); min-height: 160px; }
+.app .workbench textarea { height: var(--editor-h, clamp(220px, 46vh, 640px)); min-height: min(160px, var(--editor-h, 160px)); }
+.app .workbench .code { max-height: var(--editor-h, clamp(220px, 46vh, 640px)); min-height: min(160px, var(--editor-h, 160px)); }
 .app .workbench .diff-view { max-height: clamp(260px, 60vh, 640px); }
 .app .output-panel { margin-top: var(--space-3); }
 .app .output-panel .notice { max-height: var(--output-h, clamp(160px, 32vh, 360px)); }
 .app .workspace-column .hint { margin-top: var(--space-3); }
+/* Changed files, the file tree and cloud links: their own box below the output. */
+.app .workbench-files { margin-top: var(--space-3); background: var(--raised); border: var(--border-width) solid var(--hairline); border-radius: var(--radius-md); overflow: hidden; }
+.app .workbench-files:empty { display: none; }
+.app .workbench-files .project-tree:last-child { border-bottom: 0; }
+.app .workbench-files .cloud-links { margin: var(--space-2) var(--space-4); }
 /* Wide lesson content scrolls inside its own block, never the pane. */
 .lesson-html { overflow-wrap: break-word; }
 .lesson-html { min-width: 0; max-width: 100%; }
@@ -1824,8 +1829,13 @@ html, body { height: 100%; }
 /* Output drawer: its header (tabs and controls) stays when collapsed. */
 .app .output-panel { margin-top: 0; }
 .output-head { display: flex; align-items: center; gap: var(--space-2); background: var(--pinned-bg); padding-right: var(--space-2); }
-.output-head > .tabs { flex: 1 1 auto; min-width: 0; }
+.output-head > .output-tabs { display: flex; flex: 1 1 auto; min-width: 0; }
+.output-tabs > .tabs { flex: 1 1 auto; min-width: 0; }
+/* Panel tabs that do not fit scroll sideways; the button at the row's end says how many and which. */
+.app .output-head .tab-overflow { flex: none; white-space: nowrap; }
 .output-collapsed > :not(.output-head) { display: none !important; }
+/* The results body stops short of the editor's kept lines and scrolls on its own (--output-body-max, set by the workbench). */
+.app .output-panel:not(.output-maximised) > .output-body { max-height: var(--output-body-max, none); overflow-y: auto; }
 .output-maximised .notice { height: var(--output-h); }
 /* Failing tests: one expandable row each (name, then expected and received), above the raw output. */
 .app .failing-tests { list-style: none; margin: 0; padding: 0 var(--space-3) var(--space-2); display: grid; gap: var(--space-1); }
@@ -1861,7 +1871,7 @@ html, body { height: 100%; }
 .app.dark .tok { color: var(--td, inherit); }
 .app .code-editor { padding: 0; }
 /* The editor keeps the Playground's height and scrolls inside it. */
-.app .workbench .code-editor { height: var(--editor-h, clamp(220px, 46vh, 640px)); min-height: 160px; max-height: none; overflow: hidden; }
+.app .workbench .code-editor { height: var(--editor-h, clamp(220px, 46vh, 640px)); min-height: min(160px, var(--editor-h, 160px)); max-height: none; overflow: hidden; }
 .app .code-editor .cm-editor { height: 100%; }
 .app .code-note { margin: 0; padding: var(--space-1) var(--space-4); font-size: var(--text-sm); color: var(--soft); background: var(--panel); }
 .app .tok-keyword { color: #cf222e; }
@@ -1917,8 +1927,13 @@ html, body { height: 100%; }
 }
 .app .task-line.expanded { display: block; -webkit-line-clamp: unset; line-clamp: none; overflow: visible; }
 .app .task-more { flex: none; padding: 0 var(--space-1); font: inherit; font-size: var(--text-sm); color: var(--link); background: none; border: 0; text-decoration: underline; cursor: pointer; }
-.app .task-status { flex: none; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--soft); }
+.app .task-status { flex: none; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--soft); white-space: nowrap; }
 .app .task-strip button { flex: none; white-space: nowrap; }
+/* One row: where (label over step), the task, then the status and actions. The actions never wrap away from the
+   first row; the task narrows instead, and "Show all" reads the rest. */
+.app .task-where { flex: none; display: flex; flex-direction: column; gap: var(--space-0); }
+.app .task-text { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-1) var(--space-2); }
+.app .task-actions { flex: none; display: flex; align-items: center; gap: var(--space-2) var(--space-3); }
 /* The strip and the toolbar form one bar pinned to the top of the workbench
    column; the code view and the output scroll under it. The workbench box
    below continues the bar's border. */
@@ -1935,10 +1950,15 @@ html, body { height: 100%; }
   box-shadow: var(--elevation-1);
   min-width: 0;
 }
-/* On a narrow or zoomed screen the bar wraps instead of overflowing: the task line takes its own row, and the
-   status and buttons wrap after it. */
-.app .workbench-bar .task-strip { flex-wrap: wrap; }
-.app .workbench-bar .task-line { flex-basis: 12em; }
+/* On a narrow or zoomed screen the bar wraps instead of overflowing: the step, the status and the actions keep
+   the first row, and the task takes its own row below them. */
+.app .workbench-bar { container-type: inline-size; }
+@container (max-width: 520px) {
+  .app .workbench-bar .task-strip { flex-wrap: wrap; }
+  .app .workbench-bar .task-where { flex-direction: row; align-items: baseline; gap: var(--space-2); }
+  .app .workbench-bar .task-actions { flex-wrap: wrap; margin-left: auto; }
+  .app .workbench-bar .task-text { order: 1; flex-basis: 100%; }
+}
 .app .workbench-bar .workbench-toolbar .tabs { flex-wrap: wrap; }
 .app .workbench-bar .toolbar-actions { flex-wrap: wrap; }
 /* A control scrolled into view (focus, find) stops below the pinned bar, never under it. */
