@@ -1,5 +1,6 @@
 // Nothing floats see-through over content. On the key screens (course home, a lesson with code blocks, the
-// workbench with its code scrolled, Compare, the output), in every theme and at 1366, 1360 and 390 wide,
+// workbench with its code scrolled, Compare, the output, the lesson search with its results, the narrow steps
+// overlay and the command palette), in every theme and at 1366, 1360 and 390 wide,
 // every scroll container is scrolled part way, and then every positioned element (sticky, fixed or
 // absolute) that is painted over content must:
 // - have an opaque background: its own, or one of its ancestors' that paints above that content;
@@ -104,6 +105,23 @@ for (const width of WIDTHS) {
           const collapse = page.getByRole("button", { name: "Collapse steps", exact: true }).first();
           if (await collapse.isVisible()) await collapse.click();
         }
+        // The lesson search and its results list in the steps pane (over the step list as it scrolls).
+        const expandForSearch = page.getByRole("button", { name: "Expand steps", exact: true });
+        if (await expandForSearch.isVisible()) await expandForSearch.click();
+        const search = page.getByRole("combobox", { name: "Search lesson text" });
+        await search.fill("approved");
+        const results = page.getByRole("listbox", { name: "Search results" });
+        await expect(results.getByRole("option").first()).toBeVisible();
+        await search.press("ArrowDown");
+        reports.push(await runAudit(page, "lesson search results"));
+        // The list and its selected row are opaque themselves: they open over the step list.
+        for (const part of [results, results.locator("[aria-selected='true']")])
+          expect(await part.evaluate((n) => { const m = getComputedStyle(n).backgroundColor.match(/rgba?\(([^)]+)\)/); const p = m ? m[1].split(/[,\s/]+/).filter(Boolean) : []; return p.length >= 4 ? Number(p[3]) : m ? 1 : 0; }), "search results background").toBe(1);
+        await search.press("Escape");
+        await search.press("Escape");
+        const collapseAfterSearch = page.getByRole("button", { name: "Collapse steps", exact: true }).first();
+        if (await page.getByRole("tablist", { name: "Panes" }).isVisible() && (await collapseAfterSearch.isVisible())) await collapseAfterSearch.click();
+        // The palette's "Search lesson text" row.
         await page.keyboard.press("ControlOrMeta+k");
         await page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox").fill("step");
         reports.push(await runAudit(page, "command palette"));
