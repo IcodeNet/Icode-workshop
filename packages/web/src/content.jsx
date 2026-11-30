@@ -183,7 +183,15 @@ function enhanceCodeBlocks(container, softWrap) {
         setTimeout(() => (button.textContent = "Copy"), 1500);
       });
       tools.append(wrap, button);
-      block.append(tools);
+      // The toolbar takes its own row above the code, so it never covers a line of code at any width. A
+      // block with a title gets one header row: the title, then the toolbar.
+      const title = block.querySelector(":scope > .code-title");
+      if (title) {
+        const head = document.createElement("div");
+        head.className = "code-head";
+        title.replaceWith(head);
+        head.append(title, tools);
+      } else block.prepend(tools);
     }
     tools.querySelector(".wrap-code").setAttribute("aria-pressed", String(block.classList.contains("code-wrapped")));
     pairs.push([pre, block]);
