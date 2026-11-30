@@ -120,8 +120,17 @@ export async function handleUx({ req, res, url, root, json }) {
   if (path === "/api/search" && req.method === "GET") {
     res.setHeader("cache-control", "no-store");
     const q = (url.searchParams.get("q") ?? "").slice(0, MAX_QUERY * 2);
-    const found = searchEntries(await searchIndex(root), q);
-    return json(res, 200, { query: q.slice(0, MAX_QUERY), ...found }), true;
+    let index;
+    try {
+      index = await searchIndex(root);
+    } catch (error) {
+      // Track errors carry their own codes and plain messages; anything else is answered without its message,
+      // which can name absolute paths.
+      if (/^(TRACK_REQUIRED|UNKNOWN_TRACK|TRACK_LOCKED)$/.test(error.code ?? "")) throw error;
+      console.error("Search index: " + error.message);
+      return json(res, 500, { error: "Search could not read the course lessons" + (/^[A-Z_]{2,20}$/.test(error.code ?? "") ? " (" + error.code + ")" : "") + "." }), true;
+    }
+    return json(res, 200, { query: q.slice(0, MAX_QUERY), ...searchEntries(index, q) }), true;
   }
   if (path === "/api/warnings" && req.method === "GET") {
     res.setHeader("cache-control", "no-store");

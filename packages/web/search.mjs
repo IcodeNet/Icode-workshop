@@ -5,6 +5,7 @@
 // (they are fetched only after an attempt); prompts and options are indexed.
 import { stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { stepLayout } from "../core/layout.mjs";
 import { activeTrackId } from "../core/tracks.mjs";
 import { courseConfig } from "./course.mjs";
 import { contentConfig } from "./content-config.mjs";
@@ -18,10 +19,32 @@ const SNIPPET = 180;
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", nbsp: " " };
 const decode = (s) => s.replace(/&(#\d+|#x[0-9a-f]+|[a-z]+);/gi, (m, e) => (ENTITIES[e.toLowerCase()] ?? (e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : m)));
+/**
+ * `html` without the elements whose class list marks them as not lesson text, nested elements included: a check
+ * question's boilerplate (its label and the static "Choose an answer" line) and author-warning or withheld
+ * callouts.
+ */
+const NOT_LESSON_TEXT = /(^|\s)(cq-head|cq-static|question-invalid|question-withheld)(\s|$)/;
+function withoutBoilerplate(html) {
+  const open = /<([a-z][a-z0-9]*)\b[^>]*\bclass="([^"]*)"[^>]*>/gi;
+  let out = "", at = 0;
+  for (let m; (m = open.exec(html)); ) {
+    if (!NOT_LESSON_TEXT.test(m[2])) continue;
+    const tags = new RegExp("<(/?)" + m[1] + "\\b[^>]*>", "gi");
+    tags.lastIndex = m.index + m[0].length;
+    let depth = 1, end = html.length;
+    for (let t; depth && (t = tags.exec(html)); ) if ((depth += t[1] ? -1 : 1) === 0) end = t.index + t[0].length;
+    out += html.slice(at, m.index) + " ";
+    at = end;
+    open.lastIndex = end;
+  }
+  return out + html.slice(at);
+}
+
 /** Visible text of rendered HTML: no tags, scripts or styles; entities decoded; whitespace collapsed. */
 export function htmlText(html) {
   return decode(
-    String(html ?? "")
+    withoutBoilerplate(String(html ?? ""))
       .replace(/<(script|style|template)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
       // Controls and decoration are not lesson text: heading links ("#"), buttons and aria-hidden marks.
       .replace(/<a\b[^>]*\bclass="heading-anchor"[^>]*>[\s\S]*?<\/a>/gi, " ")
@@ -49,11 +72,24 @@ export function sectionsOf(html) {
 /** Does `text` carry a check question's answer or explanation? (The lesson renderer refuses such a lesson already.) */
 function leaksAnswer(text, questions) {
   const lower = text.toLowerCase();
-  for (const q of questions) for (const secret of [q.explanation, q.kind === "free" ? q.answer : null]) {
+  for (const q of questions) for (const secret of [q.explanationHtml, q.kind === "free" ? q.answerHtml : null]) {
     const s = htmlText(secret ?? "").toLowerCase();
     if (s.length >= 24 && lower.includes(s)) return true;
   }
   return false;
+}
+
+/** The lab.json files a step's title can come from (they may not all exist). */
+function labSources(root, id) {
+  let layout;
+  try {
+    layout = stepLayout(root, id);
+  } catch {
+    return [];
+  }
+  if (layout.apps) return [];
+  if (!layout.track) return [join(root, "exercises", id, "lab.json")];
+  return [...new Set([join(layout.base, "lab.json"), ...(layout.handsOn ? [join(layout.handsOn, "lab.json")] : [])])];
 }
 
 async function mtimes(paths) {
@@ -66,7 +102,7 @@ const cache = new Map(); // root + track -> {stamp, entries}
 /**
  * Every step of the active track and the course pages, shaped
  * {id, title, url, module, step, kind, text, sections}. Cached until a lesson
- * file, course.json or workshop.json changes.
+ * file, a step's lab.json (its title), course.json or workshop.json changes.
  */
 export async function searchIndex(root) {
   root = resolve(root);
@@ -74,11 +110,11 @@ export async function searchIndex(root) {
   const course = await courseConfig(root);
   const config = await contentConfig(root);
   const pages = ["intro", "finished"].filter((name) => typeof config.pages?.[name] === "string").map((name) => [name, join(root, ...config.pages[name].split("/"))]);
-  const sources = course.ids.flatMap((id) => lessonSources(root, id).map((path) => path));
+  const sources = course.ids.flatMap((id) => [...lessonSources(root, id), ...labSources(root, id)]);
   const stamp = course.ids.join(",") + "|" + (await mtimes([join(root, "course.json"), join(root, "workshop.json"), ...sources, ...pages.map(([, p]) => p)]));
   const key = root + "|" + (track ?? "");
   const cached = cache.get(key);
-  // A build in progress is shared: the startup warm-up and the first search render each lesson once.
+  // A build in progress is shared: searches that arrive while the index is being built wait for the same build.
   if (cached?.stamp === stamp) return cached.entries;
   const building = buildIndex(root, track, course, pages);
   cache.set(key, { stamp, entries: building });
@@ -98,11 +134,12 @@ async function buildIndex(root, track, course, pages) {
   for (const module of course.modules ?? []) for (const id of [...(module.steps ?? []), ...(module.exercises ?? []).flatMap((e) => e.steps ?? [])]) moduleOf.set(id, module.title);
   const entries = [];
   for (const id of course.ids) {
-    const [docs, lab, questions] = await Promise.all([lessonDocuments(root, id, { highlight: false }), labConfig(root, id).catch(() => ({})), stepQuestions(root, id, { highlight: false }).catch(() => new Map())]);
+    const [docs, lab, questions] = await Promise.all([lessonDocuments(root, id, { highlight: false, skipSymlinks: true }), labConfig(root, id).catch(() => ({})), stepQuestions(root, id, { highlight: false, skipSymlinks: true }).catch(() => null)]);
     const sections = docs.flatMap((doc) => sectionsOf(doc.html ?? ""));
     const text = sections.map((s) => s.text).join(" ");
     // Fail closed: a step whose text would carry an answer is indexed by its title only.
-    const safe = !leaksAnswer(text + " " + sections.map((s) => s.heading).join(" "), [...questions.values()]);
+    // Questions that cannot be read cannot be checked against, so they count as a leak.
+    const safe = questions !== null && !leaksAnswer(text + " " + sections.map((s) => s.heading).join(" "), [...questions.values()]);
     entries.push({
       id,
       title: lab.title || "Step " + id,

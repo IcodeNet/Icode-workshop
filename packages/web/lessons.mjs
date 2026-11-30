@@ -106,21 +106,22 @@ export function lessonSources(root, id) {
   return lessonCandidates(root, stepLayout(root, id)).map(([, path]) => path);
 }
 /** Every document of a step that exists, rendered (cached), with its questions. */
-async function stepDocuments(root, id, { sandboxOrigin = "", highlight = true } = {}) {
+/** `skipSymlinks`: a lesson reached through a symlink is left out instead of failing the step (search uses it). */
+async function stepDocuments(root, id, { sandboxOrigin = "", highlight = true, skipSymlinks = false } = {}) {
   const layout = stepLayout(root, id);
   const out = [];
   for (const [title, path] of lessonCandidates(root, layout)) {
     try {
       out.push({ title, doc: await renderDocument(root, path, { stepId: id, sandboxOrigin, highlight, docPath: questionDocPath(root, layout, path) }) });
     } catch (e) {
-      if (e.code !== "ENOENT") throw e;
+      if (e.code !== "ENOENT" && !(skipSymlinks && e.code === "SYMLINK")) throw e;
     }
   }
   return out;
 }
-export async function lessonDocuments(root, id, { sandboxOrigin = "", highlight = true } = {}) {
+export async function lessonDocuments(root, id, { sandboxOrigin = "", highlight = true, skipSymlinks = false } = {}) {
   const documents = [];
-  for (const { title, doc } of await stepDocuments(root, id, { sandboxOrigin, highlight }))
+  for (const { title, doc } of await stepDocuments(root, id, { sandboxOrigin, highlight, skipSymlinks }))
     documents.push({
         title,
         path: doc.path,
@@ -138,9 +139,9 @@ export async function lessonDocuments(root, id, { sandboxOrigin = "", highlight 
  * the check/reveal routes, never sent with a lesson). The first document
  * wins when two documents of a step use the same explicit id.
  */
-export async function stepQuestions(root, id, { sandboxOrigin = "", highlight = true } = {}) {
+export async function stepQuestions(root, id, { sandboxOrigin = "", highlight = true, skipSymlinks = false } = {}) {
   const questions = new Map();
-  for (const { title, doc } of await stepDocuments(root, id, { sandboxOrigin, highlight }))
+  for (const { title, doc } of await stepDocuments(root, id, { sandboxOrigin, highlight, skipSymlinks }))
     for (const q of doc.questions) if (!questions.has(q.id)) questions.set(q.id, { ...q, document: title });
   return questions;
 }
