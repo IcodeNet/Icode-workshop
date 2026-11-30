@@ -5,7 +5,7 @@
 import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { defaultTrack } from "./tracks.mjs";
+import { defaultTrack, findTrack, trackStep } from "./tracks.mjs";
 
 /** The pre-tracks state entries, relative to .workshop/. */
 export const LEGACY_STATE = Object.freeze(["playgrounds", "saved-playgrounds", "runs", "progress.json"]);
@@ -62,7 +62,6 @@ export function plainError(error, root) {
 
 const isEmptyDir = (path) => readdirSync(path).length === 0;
 
-/** Move one entry with `rename`; across devices, copy and then remove the original once the copy is complete. */
 /** Same bytes, for regular files that are not symlinks. */
 function sameFile(a, b) {
   try {
@@ -79,6 +78,70 @@ function keepSharedAnswers(workshop) {
   writeAtomically(join(workshop, "progress.json"), JSON.stringify(questions ? { questions } : {}, null, 2));
 }
 
+/** A track's progress.json that records nothing: no completed step and no answer. */
+function emptyProgress(path) {
+  try {
+    const data = JSON.parse(readFileSync(path, "utf8"));
+    if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+    return Object.entries(data).every(([key, value]) =>
+      key === "completed" ? Array.isArray(value) && !value.length : key === "questions" && value && typeof value === "object" && !Object.keys(value).length,
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Bounds on what is compared: a seeded starter is small, and anything bigger counts as the learner's. */
+const SEEDED_MAX_FILES = 2000;
+const SEEDED_MAX_BYTES = 64 * 1024 * 1024;
+
+/**
+ * Does the default track's folder hold only what an engine seeds before the learner works in it? That is
+ * playgrounds/<step>/ folders in which every file has the same bytes as the same file of that step's starter in the
+ * track, and at most a progress.json that records nothing. Anything else (another entry, a symlink, an edited or extra
+ * file, a step the track does not have, an unreadable entry) is the learner's state.
+ */
+function seededOnly(root, trackId, target) {
+  const budget = { files: 0, bytes: 0 };
+  const sameAsStarter = (dir, starter) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      const entry = lstatSync(path);
+      if (entry.isDirectory()) {
+        if (!sameAsStarter(path, join(starter, name))) return false;
+        continue;
+      }
+      budget.files += 1;
+      budget.bytes += entry.size;
+      if (budget.files > SEEDED_MAX_FILES || budget.bytes > SEEDED_MAX_BYTES) return false;
+      if (!entry.isFile() || !sameFile(path, join(starter, name))) return false;
+    }
+    return true;
+  };
+  try {
+    const track = findTrack(root, trackId);
+    for (const name of readdirSync(target)) {
+      const path = join(target, name);
+      const entry = lstatSync(path);
+      if (name === "progress.json") {
+        if (!entry.isFile() || !emptyProgress(path)) return false;
+        continue;
+      }
+      if (name !== "playgrounds" || !entry.isDirectory()) return false;
+      for (const id of readdirSync(path)) {
+        const playground = join(path, id);
+        const step = trackStep(root, track, id);
+        if (!step || !lstatSync(playground).isDirectory() || !lstat(step.problem)?.isDirectory()) return false;
+        if (!sameAsStarter(playground, step.problem)) return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Move one entry with `rename`; across devices, copy and then remove the original once the copy is complete. */
 function moveEntry(from, to, rename) {
   try {
     rename(from, to);
@@ -297,8 +360,8 @@ function releaseLock(tracksDir, token, staleMs) {
 }
 
 /**
- * Move pre-tracks state into .workshop/tracks/<default>/ when the default track has no state yet (no folder, or an
- * empty one). Everything goes into a staging folder first, .workshop/tracks/.<track>.migrating-<uuid>, which is then
+ * Move pre-tracks state into .workshop/tracks/<default>/ when the default track has no state yet (no folder, an empty
+ * one, or one holding only untouched starters, which moves into the backup first). Everything goes into a staging folder first, .workshop/tracks/.<track>.migrating-<uuid>, which is then
  * renamed into place in one step; on any failure the entries go back. A staging folder left by an interrupted run is
  * put back on the next run before anything else. Never overwrites, refuses symlinks and stays inside .workshop.
  * progress.json is copied, not moved: at course level it keeps the answers to shared lessons' questions, and only
@@ -385,8 +448,12 @@ function migrateLocked(root, { now, rename }) {
   if (!found.length) return lines.join(" ") || null;
   const targetEntry = lstat(target);
   if (targetEntry?.isSymbolicLink()) return refuse([target]);
-  if (targetEntry && (!targetEntry.isDirectory() || !isEmptyDir(target)))
-    return [...lines, "Earlier workshop state (" + found.join(", ") + ") is still in .workshop/: the " + track + " track already has its own state in .workshop/tracks/" + track + "/, so nothing was moved or overwritten."].join(" ");
+  const kept = () =>
+    [...lines, "Earlier workshop state (" + found.join(", ") + ") is still in .workshop/: the " + track + " track already has its own state in .workshop/tracks/" + track + "/, so nothing was moved or overwritten."].join(" ");
+  // A track folder that holds only untouched starters (seeded by an engine that asked for a track before migrating)
+  // is no state of the learner's: it is moved into the backup, never deleted, and the move goes ahead.
+  const seeded = Boolean(targetEntry?.isDirectory()) && !isEmptyDir(target) && seededOnly(root, track, target);
+  if (targetEntry && (!targetEntry.isDirectory() || (!isEmptyDir(target) && !seeded))) return kept();
   const linked = [backups, ...found.map((name) => join(workshop, name))].filter((path) => lstat(path)?.isSymbolicLink());
   if (linked.length) return refuse(linked);
   if (lstat(backups) && !lstat(backups).isDirectory()) return "Earlier workshop state was not moved: .workshop/update-backups is not a folder. It is still in .workshop/.";
@@ -398,7 +465,31 @@ function migrateLocked(root, { now, rename }) {
   mkdirSync(backup); // throws if it exists: never overwrite a backup
   if (!lstat(backup).isDirectory() || lstat(backups).isSymbolicLink()) return refuse([backups]);
   for (const name of found) cpSync(join(workshop, name), join(backup, name), { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
-  const where = "a backup is in .workshop/update-backups/" + stamp + "/";
+  let where = "a backup is in .workshop/update-backups/" + stamp + "/";
+
+  // The seeded track folder goes into the backup in one rename, and is checked again there: a file written into it
+  // meanwhile makes it the learner's state, and it goes back (or stays in the backup when its place is taken).
+  if (seeded) {
+    const aside = join(backup, "tracks", track);
+    mkdirSync(join(backup, "tracks"));
+    try {
+      moveEntry(target, aside, rename);
+    } catch (error) {
+      return [...lines, "Earlier workshop state (" + found.join(", ") + ") is still in .workshop/: the starter copies in .workshop/tracks/" + track + "/ could not be set aside (" + plainError(error, root) + "), so nothing was moved or overwritten."].join(" ");
+    }
+    if (!seededOnly(root, track, aside)) {
+      let back = false;
+      if (!lstat(target))
+        try {
+          moveEntry(aside, target, rename);
+          back = true;
+        } catch {
+          // stays in the backup, named below
+        }
+      return back ? kept() : [...lines, "Earlier workshop state (" + found.join(", ") + ") is still in .workshop/: the " + track + " track gained state while it was checked, and that state is in .workshop/update-backups/" + stamp + "/tracks/" + track + "/. Nothing was overwritten."].join(" ");
+    }
+    where += " (with the untouched starter copies that were in the track, in tracks/" + track + "/)";
+  }
 
   // Stage, then rename the staging folder into place in one step.
   if (!lstat(tracksDir)) mkdirSync(tracksDir);

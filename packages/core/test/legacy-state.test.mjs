@@ -190,6 +190,143 @@ test("a default-track folder with content is never overwritten, and the line say
   assert.equal(migrateLegacyState(root, { now: NOW }), line, "said again on the next run while the old state is there");
 });
 
+// A track folder seeded by an engine that asked for a track before migrating: untouched copies of the starter.
+const STARTER = { "index.js": "export const answer = undefined;\n", "lib/util.js": "export const util = 1;\n" };
+function seeded(root) {
+  for (const [name, text] of Object.entries(STARTER)) {
+    write(root, "exercises/01/problem/" + name, text);
+    write(root, ".workshop/tracks/alpha/playgrounds/01/" + name, text);
+  }
+}
+
+test("a track folder holding only untouched starters is set aside in the backup, and the move happens", () => {
+  const root = course();
+  legacy(root);
+  seeded(root);
+  const line = migrateLegacyState(root, { now: NOW });
+  assert.equal(
+    line,
+    "Moved earlier workshop state (playgrounds, saved-playgrounds, runs, progress.json) into .workshop/tracks/alpha/; a backup is in .workshop/update-backups/" + STAMP + "/ (with the untouched starter copies that were in the track, in tracks/alpha/).",
+  );
+  assert.equal(read(root, ".workshop/tracks/alpha/playgrounds/01/index.js"), "my work\n");
+  assert.deepEqual(JSON.parse(read(root, ".workshop/tracks/alpha/progress.json")), PROGRESS);
+  assert.equal(existsSync(join(root, ".workshop/tracks/alpha/playgrounds/01/lib")), false, "the learner's playground, not a mix");
+  // The starter copies are kept, not deleted.
+  const aside = ".workshop/update-backups/" + STAMP + "/tracks/alpha/playgrounds/01/";
+  for (const [name, text] of Object.entries(STARTER)) assert.equal(read(root, aside + name), text);
+  assert.equal(read(root, ".workshop/update-backups/" + STAMP + "/playgrounds/01/index.js"), "my work\n");
+  assert.deepEqual(stagingFolders(root), []);
+  assert.deepEqual(readdirSync(join(root, ".workshop/tracks")), ["alpha"], "no lock or leftovers");
+  assert.equal(migrateLegacyState(root, { now: new Date("2026-12-01T00:00:00Z") }), null, "a second run does nothing");
+});
+
+test("untouched starters with a progress.json that records nothing count as no state too", () => {
+  const root = course();
+  legacy(root);
+  seeded(root);
+  write(root, ".workshop/tracks/alpha/progress.json", JSON.stringify({ completed: [], questions: {} }));
+  assert.match(migrateLegacyState(root, { now: NOW }), /^Moved earlier workshop state .* into \.workshop\/tracks\/alpha\/; .*untouched starter copies/);
+  assert.deepEqual(JSON.parse(read(root, ".workshop/tracks/alpha/progress.json")), PROGRESS);
+  assert.deepEqual(JSON.parse(read(root, ".workshop/update-backups/" + STAMP + "/tracks/alpha/progress.json")), { completed: [], questions: {} });
+});
+
+const refusesWith = (prepare, check) => () => {
+  const root = course();
+  legacy(root);
+  seeded(root);
+  prepare(root);
+  assert.match(migrateLegacyState(root, { now: NOW }), /^Earlier workshop state \(playgrounds, saved-playgrounds, runs, progress\.json\) is still in \.workshop\/: the alpha track already has its own state in \.workshop\/tracks\/alpha\/, so nothing was moved or overwritten\.$/);
+  legacyIntact(root);
+  assert.equal(existsSync(join(root, ".workshop/update-backups")), false, "nothing set aside");
+  check(root);
+};
+
+test(
+  "a track folder with an edit to a starter is the learner's state: nothing moves",
+  refusesWith(
+    (root) => write(root, ".workshop/tracks/alpha/playgrounds/01/index.js", "export const answer = 42;\n"),
+    (root) => assert.equal(read(root, ".workshop/tracks/alpha/playgrounds/01/index.js"), "export const answer = 42;\n"),
+  ),
+);
+
+test(
+  "a track folder with progress is the learner's state: nothing moves",
+  refusesWith(
+    (root) => write(root, ".workshop/tracks/alpha/progress.json", '{"completed":["01"]}'),
+    (root) => assert.equal(read(root, ".workshop/tracks/alpha/progress.json"), '{"completed":["01"]}'),
+  ),
+);
+
+test(
+  "a track folder with an answer recorded, an extra file, another entry or an unknown step is the learner's state",
+  () => {
+    const cases = [
+      [".workshop/tracks/alpha/progress.json", '{"completed":[],"questions":{"01":[{"id":"q1","answer":1}]}}'],
+      [".workshop/tracks/alpha/playgrounds/01/notes.md", "mine\n"],
+      [".workshop/tracks/alpha/saved-playgrounds/01/s1/meta.json", "{}"],
+      [".workshop/tracks/alpha/playgrounds/02/index.js", "export const answer = undefined;\n"],
+    ];
+    for (const [path, text] of cases)
+      refusesWith(
+        (root) => write(root, path, text),
+        (root) => assert.equal(read(root, path), text),
+      )();
+  },
+);
+
+test("a symlink in a seeded track folder is the learner's state: nothing moves", (t) => {
+  const probe = course();
+  try {
+    symlinkSync("index.js", join(probe, "link"));
+  } catch {
+    return t.skip("symlinks are not available here");
+  }
+  refusesWith(
+    (root) => symlinkSync("../../../../exercises/01/problem/index.js", join(root, ".workshop/tracks/alpha/playgrounds/01/linked.js")),
+    (root) => assert.ok(lstatSync(join(root, ".workshop/tracks/alpha/playgrounds/01/linked.js")).isSymbolicLink()),
+  )();
+});
+
+test("a file written into the seeded folder while it is set aside sends it back, and nothing else moves", () => {
+  const root = course();
+  legacy(root);
+  seeded(root);
+  let calls = 0;
+  // The first rename sets the seeded folder aside; a learner's save lands in it just before.
+  const rename = (from, to) => {
+    if (++calls === 1) writeFileSync(join(from, "playgrounds/01/index.js"), "saved meanwhile\n");
+    renameSync(from, to);
+  };
+  assert.match(migrateLegacyState(root, { now: NOW, rename }), /is still in \.workshop\/: the alpha track already has its own state .* nothing was moved or overwritten\.$/);
+  assert.equal(read(root, ".workshop/tracks/alpha/playgrounds/01/index.js"), "saved meanwhile\n");
+  assert.equal(read(root, ".workshop/tracks/alpha/playgrounds/01/lib/util.js"), STARTER["lib/util.js"]);
+  legacyIntact(root);
+  assert.equal(existsSync(join(root, ".workshop/update-backups/" + STAMP + "/tracks/alpha")), false, "put back, not left in the backup");
+});
+
+test("when setting the seeded folder aside fails, nothing moves", () => {
+  const root = course();
+  legacy(root);
+  seeded(root);
+  const line = migrateLegacyState(root, { now: NOW, rename: failingRename(1) });
+  assert.equal(line, "Earlier workshop state (playgrounds, saved-playgrounds, runs, progress.json) is still in .workshop/: the starter copies in .workshop/tracks/alpha/ could not be set aside (injected rename failure), so nothing was moved or overwritten.");
+  legacyIntact(root);
+  for (const [name, text] of Object.entries(STARTER)) assert.equal(read(root, ".workshop/tracks/alpha/playgrounds/01/" + name), text);
+});
+
+test("a later failure after the seeded folder is set aside keeps the starters in the backup and the old state in place; the next run moves", () => {
+  const root = course();
+  legacy(root);
+  seeded(root);
+  // Call 1 sets the seeded folder aside; calls 2–4 stage; call 5 renames the staging folder into place.
+  assert.match(migrateLegacyState(root, { now: NOW, rename: failingRename(5) }), /injected rename failure\. It is still in \.workshop\/; a backup is in .*untouched starter copies/);
+  legacyIntact(root);
+  for (const [name, text] of Object.entries(STARTER)) assert.equal(read(root, ".workshop/update-backups/" + STAMP + "/tracks/alpha/playgrounds/01/" + name), text);
+  assert.equal(existsSync(join(root, ".workshop/tracks/alpha")), false);
+  assert.match(migrateLegacyState(root, { now: new Date("2026-12-01T00:00:00Z") }), /^Moved earlier workshop state/);
+  assert.equal(read(root, ".workshop/tracks/alpha/playgrounds/01/index.js"), "my work\n");
+});
+
 test("a symlinked update-backups is refused, so the backup never lands outside .workshop", (t) => {
   const root = course();
   legacy(root);
