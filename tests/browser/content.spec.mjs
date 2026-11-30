@@ -3,6 +3,7 @@
 import { test, expect } from "@playwright/test";
 import { readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { shot } from "./screenshots.mjs";
 
 const SANDBOX = "http://127.0.0.1:4318";
 function guard(page) {
@@ -82,7 +83,7 @@ test("simple app in the in-workshop browser, LinkToApp, address bar and in-brows
   await page.getByRole("button", { name: "Reload app" }).click();
   await app.getByRole("button", { name: "Count: 0" }).click();
   await expect(app.getByRole("button", { name: "Count: 1" })).toBeVisible();
-  await page.screenshot({ path: "docs/screenshots/workshop-browser-tests.png", fullPage: true });
+  await page.screenshot({ path: shot("workshop-browser-tests.png"), fullPage: true });
   // Cloud editor links point at the published problem/solution.
   await page.getByText("Open in a cloud editor").click();
   await expect(page.getByRole("link", { name: "StackBlitz" }).first()).toHaveAttribute("href", /^https:\/\/stackblitz\.com\/github\/IcodeNet\/Icode-workshop\/tree\/main\/examples\/exercises\/04\/problem\?/);

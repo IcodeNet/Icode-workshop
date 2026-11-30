@@ -6,6 +6,7 @@ import { connect } from "node:net";
 import { readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { shot } from "./screenshots.mjs";
 
 const API = "http://127.0.0.1:4317/api";
 // The fixture gives lesson 03's preview a free port; read it, never assume 4403.
@@ -71,7 +72,7 @@ test("course action requires typed confirmation, renders ANSI and drives the cos
     "Demo resources are running and incur cost.",
   );
   await page.screenshot({
-    path: "docs/screenshots/workshop-actions.png",
+    path: shot("workshop-actions.png"),
     fullPage: true,
   });
 

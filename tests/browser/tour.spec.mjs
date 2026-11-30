@@ -4,6 +4,7 @@
 // dialog, respects reduced motion and passes axe in every theme.
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { shot } from "./screenshots.mjs";
 
 test.use({ viewport: { width: 1366, height: 768 }, storageState: { cookies: [], origins: [] } });
 
@@ -74,7 +75,7 @@ test("the tour starts on the first step, highlights each stop, and moves with th
       .toBe("beside");
     if (i === 1) await expect(page.getByRole("tab", { name: "Your code", exact: true })).toHaveAttribute("aria-selected", "true");
     if (i === 3) await expect(target).toHaveText("Run tests");
-    if (i === 2) await page.screenshot({ path: "docs/screenshots/tour-1366.png" });
+    if (i === 2) await page.screenshot({ path: shot("tour-1366.png") });
     // Shift+Enter goes back, Enter goes on.
     if (i === 2) {
       await page.keyboard.press("Shift+Enter");

@@ -6,6 +6,7 @@
 // explanations come into view without moving focus. axe runs in every theme.
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { shot } from "./screenshots.mjs";
 
 const CONFIGS = [
   { name: "1366×768", use: { viewport: { width: 1366, height: 768 } } },
@@ -55,7 +56,7 @@ for (const config of CONFIGS) {
       await expect(pre).toHaveAttribute("tabindex", "0");
       if (config.name === "1366×768") {
         await block.scrollIntoViewIfNeeded();
-        await page.screenshot({ path: "docs/screenshots/lesson-code-scroll.png" });
+        await page.screenshot({ path: shot("lesson-code-scroll.png") });
       }
       expect(await noSideScroll(lessonPane(page))).toBeLessThanOrEqual(0);
       expect(await noSideScroll(lessonPane(page).locator(".lesson-html").first())).toBeLessThanOrEqual(0);
@@ -80,7 +81,7 @@ for (const config of CONFIGS) {
       await expect(wrap).toHaveAttribute("aria-pressed", "true");
       await expect.poll(() => overflow(pre)).toBeLessThanOrEqual(0);
       await expect(block).not.toHaveAttribute("data-more-end", "");
-      if (config.name === "1366×768") await page.screenshot({ path: "docs/screenshots/lesson-code-wrapped.png" });
+      if (config.name === "1366×768") await page.screenshot({ path: shot("lesson-code-wrapped.png") });
       // Other blocks keep their own setting.
       await expect(lessonPane(page).locator(".code-block").filter({ hasText: "index design" }).getByRole("button", { name: "Wrap long lines" })).toHaveAttribute("aria-pressed", "false");
       await wrap.click();
@@ -111,7 +112,7 @@ for (const config of CONFIGS) {
       expect(Math.abs(headerTop - boxTop)).toBeLessThanOrEqual(2);
       if (config.name === "1366×768") {
         await box.scrollIntoViewIfNeeded();
-        await page.screenshot({ path: "docs/screenshots/lesson-wide-table.png" });
+        await page.screenshot({ path: shot("lesson-wide-table.png") });
       }
     });
 
@@ -150,7 +151,7 @@ for (const config of CONFIGS) {
       await expect(verdict).toBeInViewport({ ratio: 1 });
       await expect(editor).toBeFocused();
       expect(await page.evaluate(() => [window.scrollX, window.scrollY])).toEqual([0, 0]);
-      if (config.name === "1366×768") await page.screenshot({ path: "docs/screenshots/results-tests-in-view.png" });
+      if (config.name === "1366×768") await page.screenshot({ path: shot("results-tests-in-view.png") });
       await page.keyboard.press("ControlOrMeta+Enter");
       await expect.poll(() => page.evaluate(() => window.__announced), { timeout: 30000 }).toEqual(["3 of 8 tests failing", "3 of 8 tests failing"]);
       await page.waitForTimeout(500);
@@ -196,7 +197,7 @@ for (const config of CONFIGS) {
         return box.top >= pane.top && (box.bottom <= pane.bottom + 1 || box.height > pane.height - 24);
       })).toBe(true);
       await expect(q.getByRole("button", { name: "Try again" })).toBeFocused();
-      if (config.name === "1366×768") await page.screenshot({ path: "docs/screenshots/results-actions-question-in-view.png" });
+      if (config.name === "1366×768") await page.screenshot({ path: shot("results-actions-question-in-view.png") });
     });
   });
 }

@@ -4,6 +4,7 @@
 // current step is marked and kept in view; the arrow keys move through it.
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { shot } from "./screenshots.mjs";
 
 const THEMES = ["dark", "light", "high-contrast"];
 test.use({ viewport: { width: 1366, height: 768 } });
@@ -355,7 +356,7 @@ test("Expand all and Collapse all sit in the sidebar header and on the course ho
   await expect(row).toBeFocused();
   expect(await row.evaluate((n) => getComputedStyle(n).outlineStyle)).not.toBe("none");
   await expect(row.locator(".step-mark")).toHaveCount(1);
-  await page.screenshot({ path: "docs/screenshots/course-home-outline-1366.png" });
+  await page.screenshot({ path: shot("course-home-outline-1366.png") });
   // Keyboard: Left closes the outline module, Right opens it again.
   await row.focus();
   await page.keyboard.press("ArrowLeft");
