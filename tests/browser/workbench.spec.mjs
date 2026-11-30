@@ -204,6 +204,38 @@ test("the header chip and the What to do strip show one Your code state, after a
   await page.screenshot({ path: shot("workbench-one-test-state-1366.png") });
 });
 
+test("a run that does not finish never changes the saved Your code result and says why in the chip and the strip", async ({ page }) => {
+  test.setTimeout(90000);
+  await page.goto("/");
+  await openStep(page, /1\.1 Approved/);
+  const chip = page.locator(".step-heading .step-tests");
+  const status = strip(page).locator(".task-status");
+  const run = strip(page).getByRole("button", { name: "Run tests", exact: true });
+  await run.click();
+  await expect(chip).toHaveText("Your code: failing", { timeout: 30000 });
+  // The toolchain is missing for the next run.
+  const message = ".NET SDK unavailable. Install/configure its toolchain before running this lab.";
+  await page.route("**/api/test-stream", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/x-ndjson",
+      body:
+        JSON.stringify({ type: "started", variant: "playground" }) + "\n" +
+        JSON.stringify({ type: "result", passed: false, status: "unavailable", runtime: "dotnet", output: message, summary: { status: "unavailable", runtime: "dotnet", durationMs: 4, exitCode: null, diagnostics: [{ level: "error", message }] } }) + "\n",
+    }),
+  );
+  await run.click();
+  await expect(status).toHaveText("✗ Tests fail · Tests did not finish: .NET SDK not found");
+  await expect(chip).toHaveText("Your code: failing · last run did not finish");
+  await expect(run).toHaveClass(/primary/);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("icode:step-state"))["01"].tests)).toBe("failing");
+  await page.unroute("**/api/test-stream");
+  await page.reload();
+  await openStep(page, /1\.1 Approved/);
+  await expect(chip).toHaveText("Your code: failing");
+  await expect(status).toHaveText("✗ Tests fail");
+});
+
 test("a step without tests shows its task, offers no Run tests and no Tests chip, and never ends in a failing run", async ({ page }) => {
   test.setTimeout(60000);
   await page.goto("/");

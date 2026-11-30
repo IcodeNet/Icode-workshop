@@ -288,6 +288,42 @@ test("hooks, diffs, touched files and tests work inside the track", async ({ pag
   expect(problems).toEqual([]);
 });
 
+test("the Your code result is kept per track; results saved earlier show in the default track only and stay as saved", async ({ page }) => {
+  const problems = guard(page);
+  const chip = page.locator(".step-heading .step-tests");
+  const strip = page.getByRole("region", { name: "What to do" }).locator(".task-status");
+  // A result saved before results were kept per track.
+  const legacy = JSON.stringify({ "02": { visited: true, questions: 0, tests: "failing" } });
+  await page.goto("/?track=node&step=02");
+  await expect(page.locator(".heading h1")).toHaveText("Newest first");
+  await page.evaluate((value) => {
+    localStorage.setItem("icode:step-state", value);
+    for (const key of Object.keys(localStorage)) if (key.startsWith("icode:step-tests:")) localStorage.removeItem(key);
+  }, legacy);
+  await page.reload();
+  await expect(page.locator(".heading h1")).toHaveText("Newest first");
+  // Node.js is the default track: it shows the earlier result.
+  await expect(chip).toHaveText("Your code: failing");
+  await expect(strip).toHaveText("✗ Tests fail");
+  // Python has never run this step.
+  await page.goto("/?track=python&step=02");
+  await expect(trackButton(page)).toContainText("Python");
+  await expect(chip).toHaveText("Your code: not run");
+  await expect(strip).toHaveText("No run yet");
+  // A Python run is saved for Python only; the earlier entry is not rewritten.
+  await page.getByRole("button", { name: "Run tests", exact: true }).click();
+  await expect(chip).toHaveText(/^Your code: (failing|passing)$/, { timeout: 30000 });
+  const python = (await chip.textContent()).replace("Your code: ", "");
+  const stored = await page.evaluate(() => ({ steps: localStorage.getItem("icode:step-state"), python: localStorage.getItem("icode:step-tests:python") }));
+  expect(JSON.parse(stored.python)).toEqual({ "02": python });
+  expect(JSON.parse(stored.steps)["02"].tests, "the earlier result is kept as saved").toBe("failing");
+  // Back in Node.js the earlier result is still there.
+  await page.goto("/?track=node&step=02");
+  await expect(trackButton(page)).toContainText("Node.js");
+  await expect(chip).toHaveText("Your code: failing");
+  expect(problems).toEqual([]);
+});
+
 test("check questions are shared: answered in one track, answered in every track", async ({ page, request }) => {
   const problems = guard(page);
   await page.goto("/?track=node&step=01");

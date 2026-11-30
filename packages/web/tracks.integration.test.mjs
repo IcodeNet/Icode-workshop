@@ -75,6 +75,7 @@ test("a request runs in the track it names; without one, a track must be selecte
     ],
     selected: null,
     active: null,
+    default: "alpha",
   });
   // Nothing is selected: track-dependent routes say so, with a code.
   for (const path of ["/exercises", "/exercise?id=01", "/progress", "/files?id=01&variant=problem", "/doctor", "/operations", "/content/app?id=01"]) {
@@ -371,7 +372,7 @@ test("a course without tracks: the track routes say so and every other response 
   const root = await nativeCourse();
   const api = await start(root);
   t.after(api.stop);
-  assert.deepEqual((await api.call("/tracks")).body, { tracks: [], selected: null, active: null });
+  assert.deepEqual((await api.call("/tracks")).body, { tracks: [], selected: null, active: null, default: null });
   for (const response of [await api.call("/exercises", { track: "alpha" }), await api.call("/exercises?track=alpha"), await api.call("/track", { method: "PUT", body: { track: "alpha" } })])
     assert.deepEqual([response.status, response.body.code], [400, "UNKNOWN_TRACK"]);
   const exercises = await api.call("/exercises");

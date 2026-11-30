@@ -8,10 +8,13 @@ import { Badge, Icon, PageHeader, TipButton, shortBinding } from "./controls.jsx
 import { isChecked, useQuestionProgress } from "./questions.jsx";
 import { stepNumber } from "./ux/step-numbers.js";
 import { chipText, codeTestState } from "./ux/run-state.js";
+import { STEP_STATE_KEY, recordTests, savedTests, trackTestsKey } from "./ux/step-tests.js";
 import { allModules, isModuleOpen } from "./ux/modules.js";
 
 // ---------- per-step state, kept in this browser ----------
-const STATE_KEY = "icode:step-state";
+// Visits and question counts are per step; the Your code result is per step
+// and, in a course with tracks, per track (ux/step-tests.js).
+const STATE_KEY = STEP_STATE_KEY;
 const listeners = new Set();
 const read = (key, fallback) => {
   try {
@@ -21,7 +24,15 @@ const read = (key, fallback) => {
   }
 };
 let stepState = read(STATE_KEY, {});
-const emit = () => listeners.forEach((listener) => listener());
+// The active track, the course's default track and the active track's saved results.
+let trackContext = { track: null, defaultTrack: null };
+let trackTests = {};
+// What components read: replaced on every change, so React sees each one.
+let snapshot = { steps: stepState, tests: trackTests, ...trackContext };
+const emit = () => {
+  snapshot = { steps: stepState, tests: trackTests, ...trackContext };
+  listeners.forEach((listener) => listener());
+};
 const write = (key, value) => {
   try {
     localStorage.setItem(key, JSON.stringify(value));
@@ -30,9 +41,27 @@ const write = (key, value) => {
 };
 
 export const stepStore = {
+  /** Uses the saved results of `track` (null in a course without tracks). */
+  setTrack(track = null, defaultTrack = null) {
+    if (trackContext.track === track && trackContext.defaultTrack === defaultTrack) return;
+    trackContext = { track, defaultTrack };
+    trackTests = track ? read(trackTestsKey(track), {}) : {};
+    emit();
+  },
   /** Records what is known about a step: { visited, tests, questions }. */
   note(id, patch) {
     if (!id) return;
+    if (trackContext.track && "tests" in patch) {
+      // A track's result goes to its own map; the step's shared entry keeps its `tests` field as it is.
+      const { tests, ...rest } = patch;
+      const next = recordTests({ id, tests, steps: stepState, trackTests, track: trackContext.track });
+      if (next.trackTests !== trackTests) {
+        trackTests = next.trackTests;
+        write(trackTestsKey(trackContext.track), trackTests);
+      }
+      patch = rest;
+      if (!Object.keys(patch).length) return;
+    }
     const before = stepState[id] || {};
     if (Object.entries(patch).every(([k, v]) => before[k] === v)) return;
     stepState = { ...stepState, [id]: { ...before, ...patch } };
@@ -40,9 +69,10 @@ export const stepStore = {
   },
 };
 const subscribe = (listener) => (listeners.add(listener), () => listeners.delete(listener));
-const useStepState = () => useSyncExternalStore(subscribe, () => stepState);
-/** The saved result of a step's last Your code run: "passing", "failing" or undefined. */
-export const useStepTests = (id) => useSyncExternalStore(subscribe, () => (id ? stepState[id]?.tests : undefined));
+const useStepSnapshot = () => useSyncExternalStore(subscribe, () => snapshot);
+const testsIn = (snap, id) => savedTests({ id, steps: snap.steps, trackTests: snap.tests, track: snap.track, defaultTrack: snap.defaultTrack });
+/** The saved result of a step's last Your code run in the active track: "passing", "failing" or undefined. */
+export const useStepTests = (id) => useSyncExternalStore(subscribe, () => testsIn(snapshot, id));
 
 /** Groups of a module: `exercises` when the course declares them, else one group. */
 export const moduleGroups = (module) => module.exercises || [{ id: module.id, title: "", steps: module.steps || [], ...(module.allSteps ? { allSteps: module.allSteps } : {}) }];
@@ -56,16 +86,16 @@ const STATUS = {
   complete: "Complete",
 };
 /** One state per step, from what this browser knows about it. */
-function statusOf(id, { completed, state, progress }) {
+function statusOf(id, { completed, state, progress, tests }) {
   const s = state[id] || {};
   const saved = progress[id] || {};
   const answered = Object.values(saved).filter(isChecked).length;
   const questionsDone = s.questions > 0 && answered >= s.questions;
-  const testsPassing = s.tests === "passing";
+  const testsPassing = tests === "passing";
   if (completed.includes(id) || (testsPassing && (questionsDone || s.questions === 0))) return "complete";
   if (testsPassing) return "tests-passing";
   if (questionsDone) return "questions-done";
-  if (s.visited || s.tests || answered) return "in-progress";
+  if (s.visited || tests || answered) return "in-progress";
   return "not-started";
 }
 
@@ -79,9 +109,9 @@ function StatusMark({ status }) {
  * module, its title (the page's one h1), the Your code test state (on steps
  * that have tests) and question state, and previous and next.
  */
-export function StepHeader({ course, ids, selected, exercise, testState, busy, bindings, onChoose, onActions, onReport, labels }) {
+export function StepHeader({ course, ids, selected, exercise, testState, testRun = null, busy, bindings, onChoose, onActions, onReport, labels }) {
   const progress = useQuestionProgress();
-  const state = useStepState();
+  const stored = useStepTests(selected);
   const questions = exercise.documents?.flatMap((doc) => doc.questions || []) || [];
   useEffect(() => {
     stepStore.note(selected, { visited: true, questions: questions.length });
@@ -90,7 +120,7 @@ export function StepHeader({ course, ids, selected, exercise, testState, busy, b
   const steps = module ? moduleSteps(module) : ids;
   const index = ids.indexOf(selected);
   // The workbench passes the one Your code test state its strip shows too.
-  const tests = testState ?? codeTestState({ stored: state[selected]?.tests });
+  const tests = testState ?? codeTestState({ stored });
   const checked = questions.filter((q) => isChecked(progress[selected]?.[q.id])).length;
   const prev = index > 0 ? ids[index - 1] : null;
   const next = index >= 0 && index < ids.length - 1 ? ids[index + 1] : null;
@@ -110,7 +140,7 @@ export function StepHeader({ course, ids, selected, exercise, testState, busy, b
         <>
           {exercise.hasTests !== false && (
             <Badge className={"step-tests step-tests-" + tests} tone={tests === "passing" ? "success" : tests === "failing" ? "danger" : "neutral"}>
-              {chipText(tests)}
+              {chipText(tests, testRun)}
             </Badge>
           )}
           {questions.length > 0 && (
@@ -164,9 +194,9 @@ const visibleItems = (nav) => [...nav.querySelectorAll(".module-toggle, .exercis
  * course summary all read it.
  */
 export function useStepStatuses(ids, completed) {
-  const state = useStepState();
+  const snap = useStepSnapshot();
   const progress = useQuestionProgress();
-  return Object.fromEntries(ids.map((id) => [id, statusOf(id, { completed, state, progress })]));
+  return Object.fromEntries(ids.map((id) => [id, statusOf(id, { completed, state: snap.steps, progress, tests: testsIn(snap, id) })]));
 }
 
 /** "N of M steps complete", counted from the same states as the rows. */

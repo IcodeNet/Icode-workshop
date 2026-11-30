@@ -7,7 +7,7 @@ import { chipText, codeTestState, nextAction, stripStatus } from "./src/ux/run-s
 const label = (v) => ({ playground: "Your code", problem: "Starter", solution: "Solution" })[v];
 const both = (stored, run, edited = false) => {
   const state = codeTestState({ stored, run });
-  return [chipText(state), stripStatus({ state, run, edited, label })];
+  return [chipText(state, run), stripStatus({ state, run, edited, label })];
 };
 
 test("after a reload the chip and the strip both show the saved Your code result", () => {
@@ -20,7 +20,6 @@ test("after a reload the chip and the strip both show the saved Your code result
 test("a solution or starter run is named beside the Your code state and never changes it", () => {
   assert.deepEqual(both("failing", { variant: "solution", passed: true, status: "passed" }), ["Your code: failing", "✗ Tests fail · Solution: tests pass"]);
   assert.deepEqual(both(undefined, { variant: "problem", passed: false, status: "failed" }), ["Your code: not run", "No run yet · Starter: tests fail"]);
-  assert.equal(both("passing", { variant: "solution", passed: false, status: "timeout" })[1], "✓ Tests pass · Solution: tests timed out");
 });
 
 test("a running Your code run shows as running in both; another view's run keeps the chip", () => {
@@ -28,10 +27,18 @@ test("a running Your code run shows as running in both; another view's run keeps
   assert.deepEqual(both("failing", { running: true, variant: "solution" }), ["Your code: failing", "Running Solution tests…"]);
 });
 
-test("a Your code run that does not finish says how it ended beside the saved result", () => {
-  assert.equal(both("failing", { variant: "playground", passed: false, status: "timeout" })[1], "✗ Tests fail · last run: tests timed out");
-  assert.equal(both("passing", { variant: "playground", passed: false, status: "cancelled" })[1], "✓ Tests pass · last run: run cancelled");
-  assert.equal(both(undefined, { variant: "playground", passed: false, status: "no-tests" })[1], "No run yet · last run: no tests found");
+test("a Your code run that does not finish says so in both, beside the saved result", () => {
+  const dotnet = { variant: "playground", passed: false, status: "unavailable", diagnostics: [{ level: "error", message: ".NET SDK unavailable. Install/configure its toolchain before running this lab." }] };
+  assert.deepEqual(both(undefined, dotnet), ["Your code: not run · last run did not finish", "No run yet · Tests did not finish: .NET SDK not found"]);
+  assert.deepEqual(both("passing", dotnet), ["Your code: passing · last run did not finish", "✓ Tests pass · Tests did not finish: .NET SDK not found"]);
+  assert.equal(both(undefined, { variant: "playground", status: "unavailable", diagnostics: [] })[1], "No run yet · Tests did not finish: toolchain not installed");
+  assert.equal(both(undefined, { variant: "playground", status: "unavailable", diagnostics: [{ level: "error", message: "Rust is not ready" }] })[1], "No run yet · Tests did not finish: Rust is not ready");
+  assert.deepEqual(both("failing", { variant: "playground", passed: false, status: "timeout" }), ["Your code: failing · last run did not finish", "✗ Tests fail · Tests did not finish: timed out"]);
+  assert.deepEqual(both("passing", { variant: "playground", passed: false, status: "cancelled" }), ["Your code: passing · last run did not finish", "✓ Tests pass · Tests did not finish: cancelled"]);
+  assert.equal(both("passing", { variant: "playground", passed: false, status: "error" })[1], "✓ Tests pass · Tests did not finish: could not run");
+  assert.equal(both(undefined, { variant: "playground", passed: false, status: "no-tests" })[1], "No run yet · Tests did not finish: no tests found");
+  // A Solution run that does not finish leaves the chip alone.
+  assert.deepEqual(both("failing", { variant: "solution", passed: false, status: "timeout" }), ["Your code: failing", "✗ Tests fail · Solution: tests did not finish: timed out"]);
 });
 
 test("edits since the last run are named, also after a reload", () => {
@@ -48,6 +55,8 @@ test("the next action follows the same state", () => {
   assert.equal(next("failing", { variant: "playground", passed: false, status: "failed" }), "failures");
   assert.equal(next("passing", { variant: "playground", passed: true, status: "passed" }, { edited: true }), "run");
   assert.equal(next("failing", { running: true, variant: "playground" }), "run");
+  for (const status of ["unavailable", "timeout", "cancelled", "error", "no-tests"])
+    assert.equal(next("failing", { variant: "playground", passed: false, status }), "run", status + " has no failing checks to open");
   assert.equal(next("failing", { variant: "solution", passed: true, status: "passed" }), "run", "Your code is in view, the solution ran");
   assert.equal(next("failing", { variant: "solution", passed: true, status: "passed" }, { view: "solution" }), "next");
 });

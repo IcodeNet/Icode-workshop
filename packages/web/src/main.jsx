@@ -64,6 +64,7 @@ import { UiNotice, useUiReveal } from "./ui-reveal.jsx";
 import { Badge, Button, ExternalLink, Icon, PageHeader, Prose, Select, Tab, TabList, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
 import { taskLine } from "./ux/task.js";
 import { codeTestState, nextAction, stripStatus as stripLine } from "./ux/run-state.js";
+import { savesResult } from "./ux/step-tests.js";
 import { COMMANDS, formatBinding, resolveBindings } from "./ux/shortcuts.js";
 import { THEMES } from "./ux/preferences.js";
 import { DEFAULT_LAYOUTS } from "./ux/layout.js";
@@ -198,6 +199,10 @@ const tourSeen = () => {
 function App({ trackInfo = null }) {
   const [missingStep, setMissingStep] = useState(null);
   const trackTitle = (id) => trackInfo?.tracks.find((t) => t.id === id)?.title ?? id;
+  // Saved Your code results are per track: read the active track's.
+  useLayoutEffect(() => {
+    stepStore.setTrack(trackInfo?.active ?? null, trackInfo?.default ?? null);
+  }, [trackInfo?.active, trackInfo?.default]);
   const leaving = useRef(false);
   const [preview, setPreview] = useState(null);
   const [integrations, setIntegrations] = useState([]);
@@ -1158,10 +1163,11 @@ function App({ trackInfo = null }) {
             setVerdict({ text: line, passed: Boolean(event.passed), failures: event.passed ? [] : failingTests(event.output) });
             announce(line);
             revealOutput();
-            setRun({ passed: event.passed, status: event.summary?.status, variant });
-            // A run that finds no test files says nothing about the code: the step's test state stays as it was.
-            if (variant === "playground" && event.summary?.status !== "no-tests")
-              stepStore.note(selected, { tests: event.passed ? "passing" : "failing" });
+            setRun({ passed: event.passed, status: event.summary?.status, diagnostics: event.summary?.diagnostics, variant });
+            // Only a finished run measured the code. A run that did not finish (no tests, toolchain
+            // missing, cancelled, timed out, error) leaves the saved result as it was.
+            if (variant === "playground" && savesResult(event.summary?.status))
+              stepStore.note(selected, { tests: event.summary.status === "passed" ? "passing" : "failing" });
             setResult(
               (event.passed ? "PASS" : event.summary?.status === "no-tests" ? "NO TESTS" : "FAIL") +
                 " · " +
@@ -1776,6 +1782,7 @@ function App({ trackInfo = null }) {
                 selected={selected}
                 exercise={exercise}
                 testState={testState}
+                testRun={run}
                 busy={busy}
                 bindings={bindings}
                 onChoose={choose}
