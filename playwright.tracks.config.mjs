@@ -3,6 +3,8 @@
 import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "./tests/browser-tracks",
+  // The toolchain spec runs on its own fixture (playwright.toolchain.config.mjs).
+  testIgnore: "toolchain.spec.mjs",
   // Its own output folder: the main suite's test-results/ (traces, failure context) survives this second run.
   outputDir: "test-results/tracks",
   workers: 1,

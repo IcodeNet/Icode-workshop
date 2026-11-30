@@ -50,6 +50,7 @@ Long-lived things that outlive a request capture their track when they start: pr
 | `modules`, `steps` | no | Limit the track to these module ids or step ids. Without them, the track has every step. |
 | `exclude` | no | Step ids the track leaves out. |
 | `entitlement` | no | An opaque label (`[A-Za-z0-9._:-]{1,64}`) for access policies. |
+| `requires` | no | The toolchain the track needs: `{"tool": ".NET SDK", "minVersion": "10", "installUrl": "https://dotnet.microsoft.com/download"}`. `tool` (at most 40 characters) is required; `minVersion` (a version such as `10` or `3.12`) and `installUrl` (an `https` link without credentials, at most 300 characters) are optional. The track chooser and the message of a run that finds no toolchain name them (see below). |
 
 Any other key is refused, so a typo fails validation instead of being ignored.
 
@@ -156,7 +157,14 @@ A step the active track does not provide is never served from another track: `GE
 
 ## In the workbench
 
-- **First open.** When a course has tracks and none is selected, the workbench shows the track chooser before anything else: one card per track with its title, language, description and number of steps. Nothing is created until the learner chooses. The keyboard works throughout: the heading has focus, Tab reaches the first card, Enter chooses it.
+- **First open.** When a course has tracks and none is selected, the workbench shows the track chooser before anything else: one card per track with its title, language, description and number of steps. Nothing is created until the learner chooses.
+- **Toolchain on the card.** Each card shows the result of its track's toolchain check (`GET /api/tracks/checks`), in one of four states:
+  - **Ready**: the tool is found and its version is `requires.minVersion` or later, or the track declares no `minVersion`. The card names the tool and the version found ("Uses Node.js 22 or later · Found 22.23.5").
+  - **Needs .NET SDK 10 or later** with the version found: the version is lower than `minVersion`.
+  - **Needs .NET SDK 10 or later** with no version: the tool is missing.
+  - **Found .NET SDK**, "Version not checked; this track needs 10 or later": the tool is found but its adapter reports no version, so it is never shown as Ready.
+
+  With `requires.installUrl` (https only), a missing or too-old tool also shows an install link. The check runs the track's runtime adapter's `detect()`. A diagnostic can carry the `version` found: the Node.js adapter reports `process.versions.node` and the .NET adapter reports what `dotnet --version` prints. The Python, Rust, Jupyter and Docker adapters report none. Versions compare by their numeric parts (`10.0.100` is `10` or later, `22.1` is lower than `22.10`). A missing toolchain never blocks the choice: the learner can read the lessons and install the tool later. The sidebar's track checks use the same words for the track's runtime.
 - **Which track.** The top bar names the tab's track. Its tooltip says what the track decides: the lessons and check questions are the same in every track; your code, its tests and **Run tests** use the track's language and tools; each track keeps its own code and progress. In a course with tracks the guided tour has a stop for it, right after the lesson ("Your track").
 - **Changing it.** Preferences has a **Course track** setting, one choice per track; the top-bar button opens it, and the command palette has one "Switch to track" command per track. Unsaved editor text is confirmed first. The workbench then loads the same step in the other track (when that track does not have it, a short page offers the nearest step), with that track's playgrounds, saved versions and progress exactly as they were left. The choice is stored for the course in `.workshop/track.json`.
 - **Deep links.** `?track=<id>` opens the course in that track and combines with the other link parameters (`?track=python&step=03`). Opening a link makes its track the selected track, through the same authenticated request as the setting. An unknown or malformed value shows the chooser with a notice; it is never used as a path.
@@ -174,6 +182,8 @@ All of it uses the design tokens (`src/tokens.css`), like the rest of the workbe
 - the track's `runtime` adapter and the adapters of the runtimes its steps use (`detect()`), so a TypeScript learner is never told to install .NET;
 - package roots that belong to the track: folders under another track (`exercises/NN/tracks/<other>/`, `tracks/<other>/`) are skipped;
 - the track's `doctor` script, when the caller asks for it (`workshop doctor`, `POST /api/doctor`, the **Run track checks** button). It runs as a process tree with a 120 s limit; its last 20,000 characters of output are reported. `GET /api/doctor` never runs a script.
+
+When a run finds no toolchain and the track declares `requires`, the message names the tool, the minimum version and the install link, for example `.NET SDK unavailable. This track needs .NET SDK 10 or later. Install it from https://dotnet.microsoft.com/download, then run the tests again.` The diagnostic also carries `tool`, `minVersion`, `installUrl` and the adapter's own message as `detail`; the workbench shows the link as a link. Without `requires`, the adapter's message stands.
 
 `workshop doctor --all-tracks` checks every track and is meant for authors and CI. `workshop setup` installs the course dependencies and then runs the active track's `setup` script. With no track selected and none named, `workshop setup` and `workshop doctor` run in the course default, the first declared track without an `entitlement` that the learner may use, and print one line saying so and how to choose. They do not select it: the workbench still shows the track chooser on first open.
 
@@ -224,6 +234,7 @@ Every route keeps its Host, Origin, `Sec-Fetch-Site` and session-token checks. A
 | Route | Method | Notes |
 |---|---|---|
 | `/api/tracks` | GET | `{tracks: [{id, title, description, runtime, steps, entitlement?}], selected, active, default}`; `default` is the course's default track (null without tracks); `tracks` is empty for a course without tracks |
+| `/api/tracks/checks` | GET | `{checks: {<id>: {ready, state, tool, version?, minVersion?, installUrl?, message}}}`: the toolchain check of every track, for the chooser. `state` is `ready`, `too-old`, `unchecked` or `missing`, and `ready` is true only for `ready`. `tool` comes from the track's `requires`, otherwise from the runtime adapter's diagnostics, otherwise from the runtime id (`.NET SDK` for `dotnet`). Read-only; it answers before a track is chosen |
 | `/api/track` | PUT | `{track}` selects a track. A mutation: it needs the session token like every other one. It only writes `.workshop/track.json` and adjusts scoped sidecars, so it is allowed while a test or an action runs |
 | `/api/exercises` | GET | The active track's steps. `course.track`, `course.notInTrack` (`[{id, title, tracks}]`) and, per module and exercise, `allSteps` (the outline including steps not in the track) are added for a course with tracks |
 | `/api/exercise` | GET | `track` and `handsOn` (`shared`, `track` or `own`) are added |
@@ -297,5 +308,6 @@ Progress is already shaped for per-track sync: `GET /api/progress?all=1` returns
 
 - `examples/tracks-course/`: a Node.js track and a Python track. Step 01 is shared, step 02 has hands-on per track, step 03 is in the Node.js track only, and step 04 is a Python-own step.
 - Unit: `packages/core/test/tracks.test.mjs`, `packages/web/tracks.test.mjs`, `packages/web/tracks.runtime.test.mjs`; HTTP: `packages/web/tracks.integration.test.mjs`; CLI and MCP: `packages/web/tracks.cli.test.mjs`, `packages/mcp/tracks.test.mjs`.
-- Browser: `tests/browser-tracks/tracks.spec.mjs` with `playwright.tracks.config.mjs`; `pnpm test:browser` runs it after the main suite.
+- Unit, toolchain check: `packages/web/track-check.test.mjs` (the card status and the install link of a run diagnostic).
+- Browser: `tests/browser-tracks/tracks.spec.mjs` with `playwright.tracks.config.mjs`, and `tests/browser-tracks/toolchain.spec.mjs` with `playwright.toolchain.config.mjs` (the same fixture with a missing toolchain); `pnpm test:browser` runs both after the main suite.
 

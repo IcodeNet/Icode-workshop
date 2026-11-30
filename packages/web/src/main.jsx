@@ -1,7 +1,7 @@
 import "./session.js";
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef, useId } from "react";
 import { trackParameter, withTrack } from "./track-client.js";
-import { NotInTrack, TrackButton, TrackGate, switchTrack } from "./tracks.jsx";
+import { DiagnosticMessage, NotInTrack, TrackButton, TrackGate, switchTrack } from "./tracks.jsx";
 import { createRoot } from "react-dom/client";
 import "./tokens.css";
 import "./styles.css";
@@ -2515,7 +2515,7 @@ function App({ trackInfo = null }) {
                             {(testSummary.durationMs / 1000).toFixed(2)}s
                             {testSummary.diagnostics.map((item, index) => (
                               <p key={index}>
-                                {item.level}: {item.message}
+                                {item.level}: <DiagnosticMessage item={item} />
                               </p>
                             ))}
                           </div>
