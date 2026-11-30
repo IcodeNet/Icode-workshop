@@ -203,6 +203,21 @@ export function selectTrack(root, id) {
   return track.id;
 }
 
+/**
+ * The course's default track: the first declared track the learner may use, or null. setup and doctor
+ * run in it when nothing is selected; the selection itself stays the learner's choice.
+ */
+export function defaultTrack(root) {
+  for (const track of courseTracks(root)) {
+    try {
+      return assertAccess(root, track).id;
+    } catch {
+      // A locked track is never the default; try the next one.
+    }
+  }
+  return null;
+}
+
 // ---------- the track of an operation ----------
 const storage = new AsyncLocalStorage();
 /**

@@ -135,7 +135,7 @@ All of it uses the design tokens (`src/tokens.css`), like the rest of the workbe
 - package roots that belong to the track: folders under another track (`exercises/NN/tracks/<other>/`, `tracks/<other>/`) are skipped;
 - the track's `doctor` script, when the caller asks for it (`workshop doctor`, `POST /api/doctor`, the **Run track checks** button). It runs as a process tree with a 120 s limit; its last 20,000 characters of output are reported. `GET /api/doctor` never runs a script.
 
-`workshop doctor --all-tracks` checks every track and is meant for authors and CI. `workshop setup` installs the course dependencies and then runs the active track's `setup` script.
+`workshop doctor --all-tracks` checks every track and is meant for authors and CI. `workshop setup` installs the course dependencies and then runs the active track's `setup` script. With no track selected and none named, `workshop setup` and `workshop doctor` run in the course default, the first declared track the learner may use, and print one line saying so and how to choose. They do not select it: the workbench still shows the track chooser on first open.
 
 ## Actions, sidecars and the cost banner
 
