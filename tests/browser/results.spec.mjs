@@ -7,6 +7,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { shot } from "./screenshots.mjs";
+import { putFreshPreferences } from "./fresh-state.mjs";
 
 const CONFIGS = [
   { name: "1366×768", use: { viewport: { width: 1366, height: 768 } } },
@@ -26,13 +27,12 @@ async function putPreferences(page, ui) {
     throw new Error("could not store preferences");
   }, ui);
 }
+// Every preference key, including the guided tour as done: clearing this
+// browser's storage drops the tour flag the specs start with.
 async function start(page, ui = {}) {
   await page.goto("/");
-  await page.evaluate(() => {
-    localStorage.clear();
-    sessionStorage.clear();
-  });
-  await putPreferences(page, { ...DEFAULT_UI, ...ui });
+  await page.evaluate(() => localStorage.clear());
+  await putFreshPreferences(page, { ...DEFAULT_UI, ...ui });
   await page.reload();
   await page.getByRole("button", { name: /W1\.1 Wide content/ }).first().click();
   await expect(page.locator(".step-heading h1")).toHaveText("Wide content");
