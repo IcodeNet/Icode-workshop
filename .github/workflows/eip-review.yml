@@ -27,9 +27,9 @@ jobs:
       issues: write
       security-events: write
     # Pinned to an EIP master commit; eip-ref uses the same SHA.
-    uses: IcodeNet/icode-engineering-intelligence-platform/.github/workflows/eip-pr-review.yml@68148e781df3e8fa3989c45d08d648469cea625b
+    uses: IcodeNet/icode-engineering-intelligence-platform/.github/workflows/eip-pr-review.yml@b2b9e553e3dbe72edb1f9c35aae9887daed59c94
     with:
-      eip-ref: 68148e781df3e8fa3989c45d08d648469cea625b
+      eip-ref: b2b9e553e3dbe72edb1f9c35aae9887daed59c94
       policy-path: .github/eip/policy.yml
       advisory-only: true
       artifact-prefix: eip
