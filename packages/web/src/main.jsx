@@ -24,9 +24,10 @@ import { HighlightedCode } from "./highlighted.jsx";
 // The editor and its languages load on demand, outside the first bundle.
 const CodeEditor = lazy(() => import("./code-editor.jsx"));
 // How keyboard users leave the editor, where Tab indents. Screen readers hear
-// it through aria-describedby; the editor footer shows it while the editor
-// has focus.
+// it once, as the editor's description (a hidden element); the editor footer
+// shows it while the editor has focus, in the short form on narrow screens.
 const EDITOR_KEYS = "Tab indents. Press Escape, then Tab, to leave the editor.";
+const EDITOR_KEYS_SHORT = "Esc, then Tab: leave the editor";
 import { QuestionSummary, ReviewList, questionStore, focusQuestion, useQuestionProgress, useReviewItems } from "./questions.jsx";
 import { NarrowTabs } from "./narrow-tabs.jsx";
 import { SavedPanel, TouchedFiles, UpdateBanner, UpdatePanel, operationSummary } from "./workspace.jsx";
@@ -2201,7 +2202,7 @@ function App({ trackInfo = null }) {
                     )}
                     </div>
                     {tab === "playground" && (
-                      <p id="editor-keys-description" className="visually-hidden">
+                      <p id="editor-keys-description" hidden>
                         {EDITOR_KEYS}
                       </p>
                     )}
@@ -2211,7 +2212,8 @@ function App({ trackInfo = null }) {
                       </span>
                       {tab === "playground" && (
                         <span className="editor-keys" aria-hidden="true">
-                          {EDITOR_KEYS}
+                          <span className="editor-keys-long">{EDITOR_KEYS}</span>
+                          <span className="editor-keys-short">{EDITOR_KEYS_SHORT}</span>
                         </span>
                       )}
                       <span>{runtimeName(exercise.runtime)}</span>
