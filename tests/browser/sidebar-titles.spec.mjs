@@ -9,7 +9,7 @@ import { shot } from "./screenshots.mjs";
 // A module title that is cut off on one line in a 1366 sidebar, and one far longer than any course should use.
 const LONG = "Module 3 · Provision and load (live)";
 const LONGER = "02 · Application workbench with live previews, browser applications, embedded tools and a hosted model behind a gateway (live)";
-const PAID = "Uses paid Azure resources";
+const PAID = "Uses paid cloud resources";
 
 async function putPreferences(page, ui) {
   await page.evaluate(async (ui) => {

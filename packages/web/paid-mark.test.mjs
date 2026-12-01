@@ -13,8 +13,8 @@ test("a step is paid when its lab.json declares cost, of either kind", () => {
   assert.equal(isPaid(undefined), false);
 });
 
-test("the paid mark has a plain accessible label", () => {
-  assert.equal(PAID_LABEL, "Uses paid Azure resources");
+test("the paid mark has a plain accessible label that names no provider", () => {
+  assert.equal(PAID_LABEL, "Uses paid cloud resources");
 });
 
 const css = readFileSync(new URL("./src/styles.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
