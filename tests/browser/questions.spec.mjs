@@ -258,17 +258,27 @@ test("hostile question blocks: no script runs before or after checking; a YAML b
   // check covers it too: the only report allowed is the sandbox CSP blocking
   // the label's handler, and nothing from the label is left in the frame.
   await expect(lesson.locator("figure.mermaid-diagram")).toHaveClass(/mermaid-(rendered|failed)/, { timeout: 20000 });
-  const diagram = page.frames().find((f) => f.url() === SANDBOX + "/__icode/mermaid.html");
+  const diagram = await diagramFrame(page, lesson.locator("figure.mermaid-diagram iframe"));
   expect(await diagram.evaluate(frameLeftovers)).toEqual([]);
   expect(problems).toEqual([]);
 });
 
+// The frame of this one iframe element (never another diagram's frame).
+async function diagramFrame(page, iframe) {
+  await expect(iframe).toHaveCount(1);
+  const frame = await (await iframe.elementHandle()).contentFrame();
+  expect(frame).not.toBeNull();
+  expect(frame.parentFrame()).toBe(page.mainFrame());
+  expect(frame.url()).toBe(SANDBOX + "/__icode/mermaid.html");
+  return frame;
+}
+
 // Everything in the diagram frame that could run script: on* attributes,
-// img, script, iframe and object elements, javascript: links.
+// img, script, iframe and object elements, javascript: links, in the diagram
+// and in the error text.
 function frameLeftovers() {
-  const box = document.getElementById("d");
   const found = [];
-  for (const el of box.querySelectorAll("*")) {
+  for (const el of document.querySelectorAll("#d *, #e *")) {
     if (/^(img|image|script|iframe|object|embed|foreignobject)$/i.test(el.localName)) found.push(el.localName);
     for (const a of el.attributes) if (/^on/i.test(a.name) || /javascript:/i.test(a.value)) found.push(el.localName + "[" + a.name + "]");
   }
@@ -299,6 +309,7 @@ for (const [name, source] of Object.entries(HOSTILE_DIAGRAMS))
       ({ origin, source }) =>
         new Promise((resolve, reject) => {
           const iframe = document.createElement("iframe");
+          iframe.id = "hostile-diagram";
           iframe.setAttribute("sandbox", "allow-scripts");
           iframe.setAttribute("referrerpolicy", "no-referrer");
           iframe.src = origin + "/__icode/mermaid.html";
@@ -314,12 +325,14 @@ for (const [name, source] of Object.entries(HOSTILE_DIAGRAMS))
       { origin: SANDBOX, source },
     );
     expect(rendered).toBe(true);
-    const diagram = page.frames().find((f) => f.url() === SANDBOX + "/__icode/mermaid.html");
+    const diagram = await diagramFrame(page, page.locator("iframe#hostile-diagram"));
     expect(await diagram.evaluate(frameLeftovers)).toEqual([]);
     await page.waitForTimeout(300);
     expect(await diagram.evaluate(() => document.body.dataset.xss)).toBeUndefined();
     expect(await page.evaluate(() => window.__xss)).toBeUndefined();
-    // No other console error, no page error, no dialog.
+    // The payload reached Mermaid's sanitiser: the sandbox CSP reported the
+    // blocked handler. No other console error, no page error, no dialog.
+    expect(sandboxReports.length).toBeGreaterThan(0);
     expect(problems).toEqual([]);
   });
 
