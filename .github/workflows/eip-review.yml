@@ -27,13 +27,10 @@ jobs:
       issues: write
       security-events: write
     # Pinned to an EIP master commit; eip-ref uses the same SHA.
-    uses: IcodeNet/icode-engineering-intelligence-platform/.github/workflows/eip-pr-review.yml@b23b94f51b76b57bda361dc708b1fa8d89f1117a
+    uses: IcodeNet/icode-engineering-intelligence-platform/.github/workflows/eip-pr-review.yml@68148e781df3e8fa3989c45d08d648469cea625b
     with:
-      eip-ref: b23b94f51b76b57bda361dc708b1fa8d89f1117a
+      eip-ref: 68148e781df3e8fa3989c45d08d648469cea625b
       policy-path: .github/eip/policy.yml
       advisory-only: true
       artifact-prefix: eip
       # The Review Host reads its rules from the policy file above.
-    secrets:
-      # EIP is public: the workflow's own token is enough to check it out.
-      eip-repo-token: ${{ secrets.GITHUB_TOKEN }}
