@@ -64,6 +64,12 @@ export function publicOrigins(
     };
   const uiHost = `${name}-${uiPort}.${domain}`;
   const sandboxHost = `${name}-${sandboxPort}.${domain}`;
+  // DNS limits apply to the whole name: the added label must not push either host past 253 characters.
+  if (!validDomain(uiHost) || !validDomain(sandboxHost))
+    return {
+      ...local,
+      refused: "the forwarded hostnames would be longer than 253 characters",
+    };
   return {
     codespace: true,
     ui: `https://${uiHost}`,

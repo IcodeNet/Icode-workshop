@@ -114,6 +114,25 @@ test("malformed names and domains are refused: no paths, empty labels, upper cas
   );
 });
 
+test("a forwarded hostname longer than 253 characters is refused, even when the domain alone is valid", () => {
+  const domain = [
+    "a".repeat(63),
+    "b".repeat(63),
+    "c".repeat(63),
+    "d".repeat(61),
+  ].join(".");
+  assert.equal(domain.length, 253);
+  assert.equal(validDomain(domain), true);
+  const o = publicOrigins({
+    CODESPACES: "true",
+    CODESPACE_NAME: "a",
+    GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN: domain,
+  });
+  assert.equal(o.codespace, false);
+  assert.equal(o.ui, "http://127.0.0.1:5173");
+  assert.match(o.refused, /253/);
+});
+
 const viteConfig = (env) => {
   const script = `const m = await import(${JSON.stringify(new URL("./vite.config.mjs", import.meta.url).href)}); const c = m.default; console.log(JSON.stringify({ server: { allowedHosts: c.server.allowedHosts, hmr: c.server.hmr, cors: c.server.cors, csp: c.server.headers["content-security-policy"] }, preview: { allowedHosts: c.preview.allowedHosts, cors: c.preview.cors, csp: c.preview.headers["content-security-policy"] }, ui: m.UI_ORIGIN }));`;
   const run = spawnSync(

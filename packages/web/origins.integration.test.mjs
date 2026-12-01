@@ -81,6 +81,7 @@ async function start(extraEnv) {
         WORKSHOP_SANDBOX_PORT: String(sandboxPort),
         ICODE_SIDECARS: "0",
         ICODE_UPDATE_CHECK: "0",
+        ICODE_SANDBOX: "",
         ...extraEnv,
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -90,20 +91,26 @@ async function start(extraEnv) {
   server.stdout.on("data", (d) => (log += d));
   server.stderr.on("data", (d) => (log += d));
   const closed = once(server, "close");
-  await until(() =>
-    fetch(`http://127.0.0.1:${port}/api/exercises`)
-      .then((r) => r.ok)
-      .catch(() => false),
-  );
-  await until(() =>
-    raw(sandboxPort, "/__icode/mermaid.html")
-      .then((r) => r.status === 200)
-      .catch(() => false),
-  );
   const stop = async () => {
     server.kill();
     await closed;
   };
+  try {
+    await until(() =>
+      fetch(`http://127.0.0.1:${port}/api/exercises`)
+        .then((r) => r.ok)
+        .catch(() => false),
+    );
+    await until(() =>
+      raw(sandboxPort, "/__icode/mermaid.html")
+        .then((r) => r.status === 200)
+        .catch(() => false),
+    );
+  } catch (error) {
+    // Startup failed: stop the child so its pipes don't keep the test process alive.
+    await stop();
+    throw new Error(error.message + "\n" + log);
+  }
   return { port, sandboxPort, stop, log: () => log };
 }
 
