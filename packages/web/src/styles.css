@@ -2009,7 +2009,8 @@ html, body { height: 100%; }
   font-size: var(--text-ui); font-weight: var(--weight-medium); text-align: left;
   color: var(--soft); background: transparent; border: 0; border-radius: var(--radius-md);
 }
-.module-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Module titles wrap to two lines at most, as step titles do; a longer one is clipped and gets a tooltip. */
+.module-title { flex: 1 1 auto; min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .module-progress { flex: none; font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; }
 .app .exercise-group .group-head { margin: var(--space-1) 0 var(--space-0) var(--space-6); font-size: var(--text-sm); font-weight: var(--weight-regular); color: var(--soft); }
 .app :is(.sidebar, .course-outline) .exercise {
@@ -2021,6 +2022,8 @@ html, body { height: 100%; }
 .step-title { flex: 1 1 auto; min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .app :is(.sidebar, .course-outline) .exercise[aria-current="step"] { font-weight: var(--weight-medium); }
 .app .module-toggle:hover, .app :is(.sidebar, .course-outline) .exercise:hover:not(:disabled):not([aria-current]) { background: var(--raised); }
+/* A paid step (lab.json `cost`): the cost notice's warning icon, in the warning colour. */
+.step-paid { flex: none; display: inline-flex; color: var(--warning); }
 /* Step state: shape and colour both carry it. */
 .step-mark { flex: none; width: var(--space-3); height: var(--space-3); border-radius: var(--radius-pill); border: var(--border-strong-width) solid var(--muted); }
 .step-mark-in-progress { background: linear-gradient(90deg, var(--muted) 50%, transparent 50%); }

@@ -48,7 +48,7 @@ Each step contains `lab.json`, `README.md`, and complete `problem/` and `solutio
 
 `isRecap` is optional: `true` marks a step with no hands-on, such as a module recap. A recap step, and any step whose starter holds no test files (for the Node.js and Python runtimes, which find tests by file name), has no tests: the workbench shows no Run tests button and no tests chip, and the "What to do" strip shows the step's `task`, or "Read the recap, then go on." ("Read the lesson, then go on." for a step that is not a recap). In a track, the lesson's `isRecap` applies to every track.
 
-`cost` is optional and marks a step that can cost money, before any cloud resource exists. It is shown as a calm notice in the step header: plain text in the warning style, not a live region, with a link to the Actions tab. The course's indicator banner, which appears while resources exist, is separate and unchanged.
+`cost` is optional and marks a step that can cost money, before any cloud resource exists. It is shown as a calm notice in the step header: plain text in the warning style, not a live region, with a link to the Actions tab. The step's row in the sidebar and on the course outline carries the same warning icon, named "Uses paid cloud resources" for screen readers and in its tooltip. The course's indicator banner, which appears while resources exist, is separate and unchanged.
 
 ```json
 "cost": { "kind": "paid-optional", "note": "Paid Azure step: the live tests use Azure resources that cost money. The offline tests are free.", "link": "Azure set-up and shutdown" }

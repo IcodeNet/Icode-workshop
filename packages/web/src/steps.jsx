@@ -10,6 +10,7 @@ import { stepNumber } from "./ux/step-numbers.js";
 import { chipText, codeTestState } from "./ux/run-state.js";
 import { STEP_STATE_KEY, recordTests, savedTests, trackTestsKey } from "./ux/step-tests.js";
 import { allModules, isModuleOpen } from "./ux/modules.js";
+import { PAID_LABEL, isPaid } from "./ux/paid.js";
 
 // ---------- per-step state, kept in this browser ----------
 // Visits and question counts are per step; the Your code result is per step
@@ -179,10 +180,10 @@ export function CostNotice({ cost, onActions }) {
 }
 
 // ---------- sidebar step list ----------
-/** Shows the full title as a tooltip only when the row cuts it short. */
-function titleIfTruncated(event, title) {
+/** Shows the full title as a tooltip only when the row (or module toggle) cuts it short. */
+function titleIfTruncated(event, title, selector = ".step-title") {
   const row = event.currentTarget;
-  const text = row.querySelector(".step-title");
+  const text = row.querySelector(selector);
   if (text) row.title = text.scrollHeight > text.clientHeight + 1 || text.scrollWidth > text.clientWidth + 1 ? title : "";
 }
 
@@ -299,6 +300,8 @@ export function StepList({ course, ids, catalog, completed, selected, busy, onCh
                 tabIndex={!stopRow && module === stopModule ? 0 : -1}
                 aria-expanded={open}
                 aria-controls={idPrefix + module.id}
+                onPointerEnter={(event) => titleIfTruncated(event, module.title, ".module-title")}
+                onFocus={(event) => titleIfTruncated(event, module.title, ".module-title")}
                 onClick={() => setCollapsed(module.id, open)}
               >
                 <Icon name={open ? "expand" : "chevron-right"} />
@@ -334,6 +337,11 @@ export function StepList({ course, ids, catalog, completed, selected, busy, onCh
                           <span className="number">{stepNumber(labels, id)}</span>
                           {separator && <span className="number-sep"> · </span>}
                           <span className="step-title">{title(id)}</span>
+                          {isPaid(catalog.find((item) => item.id === id)) && (
+                            <span className="step-paid" role="img" aria-label={PAID_LABEL} title={PAID_LABEL} data-ui="step-paid">
+                              <Icon name="warning" />
+                            </span>
+                          )}
                           <StatusMark status={status} />
                           <span className="visually-hidden">, {STATUS[status]}</span>
                         </button>
