@@ -1006,7 +1006,8 @@ textarea {
 /* The section link sits beside its heading, in the gutter: the heading's
    accessible name is its own text. */
 .lesson-html .heading-row { position: relative; }
-.lesson-html .heading-anchor { position: absolute; right: 100%; top: 0; width: 20px; text-align: center; opacity: 0; text-decoration: none; font-size: var(--text-ui); line-height: 1.6; }
+/* A 24 × 24 target (WCAG 2.2 target size) beside the heading's first line. */
+.lesson-html .heading-anchor { position: absolute; right: 100%; top: 0; display: inline-flex; align-items: center; justify-content: center; width: var(--control-h-small); height: var(--control-h-small); opacity: 0; text-decoration: none; font-size: var(--text-ui); line-height: 1; }
 .lesson-html .heading-row:hover .heading-anchor, .lesson-html .heading-anchor:focus { opacity: 0.8; }
 .lesson-html [data-blocked-url] { text-decoration: line-through dotted; cursor: not-allowed; color: var(--soft); }
 .lesson-html .diff-link-inactive { border-bottom: 1px dotted var(--soft); cursor: help; }
@@ -1473,6 +1474,11 @@ html, body { height: 100%; }
 .app .hippo-logo { width: 40px; height: 40px; }
 .app .brand strong { font-size: var(--text-lg); }
 .app .activity-bar { min-height: 32px; padding: var(--space-1) var(--space-4); }
+/* On narrow screens the header actions wrap below the brand: the top bar grows
+   with them, so the activity bar ("Ready") stays below it, never under it. */
+@media (max-width: 800px) {
+  .app .topbar { height: auto; min-height: 56px; padding: var(--space-2) var(--space-4); }
+}
 .header-banners {
   display: grid;
   gap: var(--space-2);
