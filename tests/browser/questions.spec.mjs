@@ -31,8 +31,8 @@ const API = "http://127.0.0.1:4317/api";
 const SECRETS = /fail closed|Failing closed|server-side filter is|authoritative status source|HOSTILE-EXPLANATION/i;
 // The Mermaid sandbox frame (script-src 'self') blocks inline handlers in
 // hostile diagram labels. Mermaid's sanitiser parses every label as HTML at
-// every supported securityLevel, so Chrome reports the blocked handler while
-// parsing; nothing runs. With `sandboxReports`, exactly that report from the
+// every supported securityLevel, and some Chromium builds report the blocked
+// handler while it parses; nothing runs. With `sandboxReports`, exactly that report from the
 // sandbox frame is collected there instead of counting as a problem.
 const SANDBOX = "http://127.0.0.1:4318";
 const BLOCKED_HANDLER = /^Executing inline event handler violates the following Content Security Policy directive 'script-src 'self''\..*The action has been blocked\.$/;
@@ -257,11 +257,22 @@ test("hostile question blocks: no script runs before or after checking; a YAML b
   // The hostile diagram has rendered in its sandbox frame, so the console
   // check covers it too: the only report allowed is the sandbox CSP blocking
   // the label's handler, and nothing from the label is left in the frame.
-  await expect(lesson.locator("figure.mermaid-diagram")).toHaveClass(/mermaid-(rendered|failed)/, { timeout: 20000 });
+  await expect(lesson.locator("figure.mermaid-diagram")).toHaveClass(/mermaid-rendered/, { timeout: 20000 });
   const diagram = await diagramFrame(page, lesson.locator("figure.mermaid-diagram iframe"));
   expect(await diagram.evaluate(frameLeftovers)).toEqual([]);
+  expect(await diagram.evaluate(sanitisedLabels)).toEqual({ sanitised: true, handlerText: false });
   expect(problems).toEqual([]);
 });
+
+// The payload reached Mermaid's sanitiser: the author wrote <img src=x
+// onerror=...>, and the diagram draws the sanitiser's output <img src="x">
+// as label text, with no trace of the handler. This holds whether or not the
+// browser reports the blocked handler while the sanitiser parses it (some
+// Chromium builds do, newer ones do not).
+function sanitisedLabels() {
+  const text = document.getElementById("d").textContent;
+  return { sanitised: text.includes('<img src="x">'), handlerText: /onerror|dataset/.test(text) };
+}
 
 // The frame of this one iframe element (never another diagram's frame).
 async function diagramFrame(page, iframe) {
@@ -330,9 +341,8 @@ for (const [name, source] of Object.entries(HOSTILE_DIAGRAMS))
     await page.waitForTimeout(300);
     expect(await diagram.evaluate(() => document.body.dataset.xss)).toBeUndefined();
     expect(await page.evaluate(() => window.__xss)).toBeUndefined();
-    // The payload reached Mermaid's sanitiser: the sandbox CSP reported the
-    // blocked handler. No other console error, no page error, no dialog.
-    expect(sandboxReports.length).toBeGreaterThan(0);
+    expect(await diagram.evaluate(sanitisedLabels)).toEqual({ sanitised: true, handlerText: false });
+    // No console error other than the sandbox report, no page error, no dialog.
     expect(problems).toEqual([]);
   });
 
