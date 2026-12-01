@@ -55,6 +55,8 @@ pnpm test:browser
 
 CI installs the required language runtimes, requires real Rust/.NET/Jupyter/Docker failing/passing/no-assessment checks without skips, runs unit/integration tests and typecheck, builds React, runs Chromium acceptance tests and uploads screenshot evidence (`screenshot-results/`; the images in `docs/screenshots/` change only with `pnpm screenshots:update`). A separate Linux/macOS/Windows matrix checks process-tree cancellation. Browser tests use disposable content directories. An optional `PLAYWRIGHT_CHROMIUM_EXECUTABLE` selects an already installed browser for restricted environments.
 
+Each pull request also gets an advisory review from EIP (`.github/workflows/eip-review.yml`, policy in `.github/eip/policy.yml`). It runs rule-based checks only: secret patterns, browser code that pulls in Node.js built-ins or the adapter package, source changes under `packages/` without a test change, and PR size and risk. It posts one sticky comment, sets an `eip-risk-*` label and uploads `findings.json` and `report.md` as run artefacts. It is advisory: findings never fail the job or block a merge, and it uses no AI service or keys.
+
 The CLI uses the same per-step playgrounds as the UI. Its start command owns API and Vite process trees and stops both on interruption or when either service exits. Run `pnpm workshop validate --content ./examples`, `pnpm workshop start --content ./examples`, or `pnpm workshop test 01 --content ./examples`. See [course authoring](docs/course-authoring.md) for the complete workflow.
 
 ## Scope and roadmap

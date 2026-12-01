@@ -1,0 +1,43 @@
+# EIP advisory PR review: rule-based checks (secrets, architecture boundaries,
+# test expectation, PR risk). Findings never fail the job; see the policy in
+# .github/eip/policy.yml. No AI or storage secrets are passed.
+name: EIP Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eip:
+    name: EIP advisory review
+    if: ${{ !github.event.pull_request.draft }}
+    # The reusable workflow requests these scopes, so the caller grants them:
+    # pull-requests and issues for the sticky comment and risk label,
+    # security-events for the SARIF upload to Code Scanning.
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      security-events: write
+    # Pinned to an EIP master commit; eip-ref uses the same SHA.
+    uses: IcodeNet/icode-engineering-intelligence-platform/.github/workflows/eip-pr-review.yml@1f246169c5a10312e3e91e1a2c9bf2538590f238
+    with:
+      eip-ref: 1f246169c5a10312e3e91e1a2c9bf2538590f238
+      policy-path: .github/eip/policy.yml
+      advisory-only: true
+      artifact-prefix: eip
+      # Kept in line with .github/eip/policy.yml.
+      test-watch-paths: "packages/"
+      test-file-regex: "\\.(test|spec)\\.(mjs|js|jsx|ts|tsx)$"
+      architecture-scan-prefixes: "packages/web/src/,packages/web/sandbox-client/"
+      architecture-forbidden-text: "from \"node:"
+    secrets:
+      # EIP is public: the workflow's own token is enough to check it out.
+      eip-repo-token: ${{ secrets.GITHUB_TOKEN }}
