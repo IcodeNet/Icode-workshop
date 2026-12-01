@@ -8,6 +8,16 @@ import { shot } from "./screenshots.mjs";
 const problem01 = await readFile("examples/exercises/01/problem/index.mjs", "utf8");
 const solution01 = await readFile("examples/exercises/01/solution/index.mjs", "utf8");
 
+// Choosing a Compare layout ("u") is kept in the shared fixture course's preferences: put it back.
+test.afterEach(async ({ page }) => {
+  if (!page.url().startsWith("http://127.0.0.1:5173")) return;
+  await page
+    .evaluate(async () => {
+      const { token } = await (await fetch("/api/session")).json();
+      await fetch("/api/preferences", { method: "PUT", headers: { "content-type": "application/json", "x-icode-session": token }, body: JSON.stringify({ ui: { diffLayout: "auto" } }) });
+    })
+    .catch(() => {});
+});
 async function openLesson(page, name) {
   await page.getByRole("button", { name }).click();
   await expect(page.locator(".heading h1")).toBeVisible();

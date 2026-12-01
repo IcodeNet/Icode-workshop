@@ -2178,6 +2178,8 @@ function App({ trackInfo = null }) {
                         labels={stepLabels}
                         selected={selected}
                         initial={diffInitial}
+                        layout={prefs.ui.diffLayout}
+                        onLayout={(diffLayout) => prefs.update({ diffLayout })}
                         dirty={dirty}
                         busy={busy}
                         onOpenFile={(name, line) => openAtLine(name, line).catch((e) => setResult(e.message))}

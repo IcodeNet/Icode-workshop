@@ -20,6 +20,7 @@ import {
   resolveBindings,
 } from "./src/ux/shortcuts.js";
 import { DEFAULT_LAYOUTS, resolveLayout, toggleCollapsed, validateLayout, viewportClass } from "./src/ux/layout.js";
+import { NARROW_DIFF_WIDTH, diffLayout } from "./src/ux/diff-layout.js";
 import { fuzzyMatch, highlightParts, parseQuery, search } from "./src/ux/fuzzy.js";
 import { contrast, parseColor } from "./src/ux/contrast.js";
 import { ogSvg, xmlText } from "./ux-routes.mjs";
@@ -46,6 +47,30 @@ test("preferences: defaults, valid partial updates and full validation", () => {
   assert.equal(DEFAULT_UI.density, "comfortable");
   assert.deepEqual(full.dismissedWarnings, ["exercises-changed"]);
   assert.equal(full.shortcuts["nav.next"], "j j");
+});
+
+test("Compare layout: unified in a narrow pane, side by side in a wide one, the learner's choice kept", () => {
+  assert.equal(NARROW_DIFF_WIDTH, 700);
+  assert.equal(DEFAULT_UI.diffLayout, "auto");
+  // No choice: the pane width decides; an unmeasured pane counts as wide.
+  assert.deepEqual([300, 620, 699, 700, 1200, 0].map((w) => diffLayout("auto", w)), ["unified", "unified", "unified", "split", "split", "split"]);
+  assert.equal(diffLayout(null, 620), "unified");
+  assert.equal(diffLayout(undefined, 1200), "split");
+  // A choice holds at any width.
+  assert.equal(diffLayout("split", 300), "split");
+  assert.equal(diffLayout("unified", 1200), "unified");
+  assert.equal(diffLayout("sideways", 300), "unified", "an unknown value is no choice");
+  // Stored as a preference: known values only; files without it keep every other preference and follow the width.
+  for (const value of ["auto", "split", "unified"]) assert.deepEqual(validatePreferences({ diffLayout: value }, { partial: true }), { diffLayout: value });
+  for (const value of ["", "SPLIT", 1, null, ["split"]]) assert.throws(() => validatePreferences({ diffLayout: value }, { partial: true }));
+  const older = safePreferences({ theme: "light", softWrap: true, modules: { m1: false } });
+  assert.equal(older.diffLayout, "auto");
+  assert.equal(older.theme, "light");
+  assert.equal(older.softWrap, true);
+  assert.deepEqual(older.modules, { m1: false });
+  const mixed = safePreferences({ theme: "light", diffLayout: "wide" });
+  assert.equal(mixed.diffLayout, "auto");
+  assert.equal(mixed.theme, "light");
 });
 
 test("preferences: hostile input is refused (injection, prototype keys, types, size)", () => {

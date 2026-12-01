@@ -3,9 +3,11 @@
 // deep links, keyboard shortcuts and per-file sync into a playground.
 import { stepNumber } from "./ux/step-numbers.js";
 import { withTrack } from "./track-client.js";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TokenLine, lineTokens, useTokens } from "./highlighted.jsx";
 import { Button, Select, Tip } from "./controls.jsx";
+import { useSize } from "./panes.jsx";
+import { diffLayout, layoutChoice } from "./ux/diff-layout.js";
 
 const request = async (path, options) => {
   const response = await fetch("/api" + path, {
@@ -178,17 +180,26 @@ function StepSelect({ side, step, version, catalog, labels, onChange, disabled }
 const SHORTCUTS = [
   ["j / k", "next / previous file"],
   ["n / p", "next / previous change"],
-  ["u", "unified or side-by-side"],
+  ["u", "unified or side by side (side by side marks changed characters)"],
   ["w", "ignore whitespace"],
   ["o", "expand or collapse all files"],
   ["c", "copy a link to this diff"],
   ["?", "show or hide shortcuts"],
 ];
 
-export function DiffView({ catalog, labels, selected, initial, dirty, busy, onOpenFile, onSynced, onMessage }) {
+export function DiffView({ catalog, labels, selected, initial, layout = "auto", onLayout, dirty, busy, onOpenFile, onSynced, onMessage }) {
   const [a, setA] = useState(() => splitSide(initial?.a ?? selected + ".playground"));
   const [b, setB] = useState(() => splitSide(initial?.b ?? selected + ".solution"));
-  const [view, setView] = useState(initial?.view === "unified" ? "unified" : "split");
+  // A diff link's view applies to this view only; a choice made here is kept in the preferences.
+  const [linkView, setLinkView] = useState(() => layoutChoice(initial?.view));
+  const [observeRoot, rootSize] = useSize();
+  const choice = linkView ?? layoutChoice(layout);
+  const view = diffLayout(choice, rootSize.width);
+  const setView = (next) => {
+    const value = typeof next === "function" ? next(view) : next;
+    setLinkView(value);
+    onLayout?.(value);
+  };
   const [whitespace, setWhitespace] = useState(initial?.ws === true);
   const [context, setContext] = useState("3");
   const [data, setData] = useState(null);
@@ -200,19 +211,24 @@ export function DiffView({ catalog, labels, selected, initial, dirty, busy, onOp
   const [help, setHelp] = useState(false);
   const [focus, setFocus] = useState(initial?.file ?? null);
   const root = useRef(null);
+  const rootRef = useCallback((node) => {
+    root.current = node;
+    observeRoot(node);
+  }, [observeRoot]);
   const sideA = joinSide(a.step, a.version),
     sideB = joinSide(b.step, b.version);
   const params = "a=" + q(sideA) + "&b=" + q(sideB) + (whitespace ? "&ws=ignore" : "") + "&context=" + context;
   const link = useMemo(() => {
-    const search = "?diff=" + sideA + ".." + sideB + (focus ? "&file=" + q(focus) : "") + (view === "unified" ? "&view=unified" : "") + (whitespace ? "&ws=ignore" : "");
+    const search = "?diff=" + sideA + ".." + sideB + (focus ? "&file=" + q(focus) : "") + (choice ? "&view=" + choice : "") + (whitespace ? "&ws=ignore" : "");
     return search;
-  }, [sideA, sideB, focus, view, whitespace]);
+  }, [sideA, sideB, focus, choice, whitespace]);
 
   useEffect(() => {
     if (!initial) return;
     setA(splitSide(initial.a));
     setB(splitSide(initial.b));
-    if (initial.view) setView(initial.view === "unified" ? "unified" : "split");
+    // Each comparison brings its own view: one without a view follows the saved choice or the pane width.
+    setLinkView(initial.view ? layoutChoice(initial.view) : null);
     if (initial.ws !== undefined) setWhitespace(initial.ws === true);
     setFocus(initial.file ?? null);
   }, [initial?.key]);
@@ -345,7 +361,7 @@ export function DiffView({ catalog, labels, selected, initial, dirty, busy, onOp
   const sourceName = playgroundSide === a ? rightName : leftName;
   const statusLabel = (f) => (f.status === "renamed" ? "renamed from " + f.from : f.status);
   return (
-    <div className="diff-view" ref={root}>
+    <div className="diff-view" ref={rootRef}>
       <div className="file-tools diff-controls diff-pick" role="group" aria-label="What to compare">
         <span>Compare</span>
         <VersionSelect side="left" step={a.step} version={a.version} saved={saved[a.step] ?? []} disabled={loading} onChange={(step, version) => setA({ step, version })} />
@@ -369,10 +385,10 @@ export function DiffView({ catalog, labels, selected, initial, dirty, busy, onOp
       </p>
       <div className="file-tools diff-controls">
         <div role="group" aria-label="Diff layout">
-          <Tip text="Show the two versions next to each other. Shortcut: u.">
+          <Tip text="Show the two versions next to each other, with the changed characters marked. Shortcut: u.">
             <button aria-pressed={view === "split"} onClick={() => setView("split")}>Side by side</button>
           </Tip>
-          <Tip text="Show the changes as one list, left side first. Shortcut: u.">
+          <Tip text="Show the changes as one list, left side first, without character marks. Shortcut: u.">
             <button aria-pressed={view === "unified"} onClick={() => setView("unified")}>Unified</button>
           </Tip>
         </div>

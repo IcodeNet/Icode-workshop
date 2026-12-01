@@ -25,10 +25,10 @@ async function putPreferences(page, ui) {
     throw new Error("could not store preferences");
   }, ui);
 }
-// Preferences are stored on the shared fixture course: put back the theme and the pane layout (a test may
-// collapse panes), so later specs start from the default workbench.
+// Preferences are stored on the shared fixture course: put back the theme, the pane layout (a test may
+// collapse panes) and the Compare layout, so later specs start from the default workbench.
 test.afterEach(async ({ page }) => {
-  if (page.url().startsWith("http://127.0.0.1:5173")) await putPreferences(page, { theme: "dark", layout: {} }).catch(() => {});
+  if (page.url().startsWith("http://127.0.0.1:5173")) await putPreferences(page, { theme: "dark", layout: {}, diffLayout: "auto" }).catch(() => {});
 });
 const workbench = (page) => page.locator("#pane-workbench");
 const strip = (page) => page.getByRole("region", { name: "What to do" });
@@ -132,9 +132,12 @@ test("Compare names both sides by source and file, and the picker chooses the tw
   await expect(page.locator(".diff-explain")).toHaveText("Red lines are only in Your code. Green lines are only in Solution. Unchanged lines are in both.");
   await left.selectOption("problem");
   const head = page.getByRole("region", { name: "Diff of index.mjs" }).locator(".diff-side-head");
-  await expect(head.locator("th")).toHaveText(["Starter · index.mjs", "Solution · index.mjs"]);
+  // The workbench at 1366 is too narrow for two columns of code: Compare opens unified.
+  await expect(head.locator("th")).toHaveText("− Starter · index.mjs + Solution · index.mjs");
   await expect(page.locator(".diff-explain")).toContainText("only in Starter");
   await page.screenshot({ path: shot("workbench-compare-1366.png") });
+  await page.getByRole("button", { name: "Side by side", exact: true }).click();
+  await expect(head.locator("th")).toHaveText(["Starter · index.mjs", "Solution · index.mjs"]);
   await page.getByRole("button", { name: "Swap sides", exact: true }).click();
   await expect(head.locator("th")).toHaveText(["Solution · index.mjs", "Starter · index.mjs"]);
   await right.selectOption("playground");
@@ -146,6 +149,69 @@ test("Compare names both sides by source and file, and the picker chooses the tw
   await page.getByText("Other steps", { exact: true }).click();
   await page.getByLabel("Compare right step").selectOption("02");
   await expect(page.locator(".diff-explain")).toContainText("Step 1.2 · Your code");
+});
+
+test("Compare opens unified in a narrow pane and side by side in a wide one; a chosen layout is kept across reloads", async ({ page }) => {
+  await page.goto("/");
+  await openStep(page, /1\.1 Approved/);
+  await page.getByRole("tab", { name: "Compare", exact: true }).click();
+  const file = page.getByRole("region", { name: "Diff of index.mjs" });
+  const sideBySide = page.getByRole("button", { name: "Side by side", exact: true });
+  const unified = page.getByRole("button", { name: "Unified", exact: true });
+  const width = () => page.locator(".diff-view").evaluate((n) => n.clientWidth);
+  // Narrow pane (1366 wide window): unified, with every code line in one column.
+  expect(await width()).toBeLessThan(700);
+  await expect(file.locator("table.diff-table.unified")).toBeVisible();
+  await expect(unified).toHaveAttribute("aria-pressed", "true");
+  await expect(sideBySide).toHaveAttribute("aria-pressed", "false");
+  // A wide pane (the workbench maximised) shows the two sides next to each other, and narrow again is unified.
+  await page.getByRole("button", { name: "Maximise workbench", exact: true }).click();
+  await expect.poll(width).toBeGreaterThanOrEqual(700);
+  await expect(file.locator("table.diff-table.split")).toBeVisible();
+  await expect(sideBySide).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: shot("workbench-compare-wide.png") });
+  await page.getByRole("button", { name: "Restore layout", exact: true }).click();
+  await expect.poll(width).toBeLessThan(700);
+  await expect(file.locator("table.diff-table.unified")).toBeVisible();
+  // No choice yet: links and the address carry no layout.
+  await expect(page).not.toHaveURL(/view=/);
+
+  // The learner's choice holds at any width and is kept in the preferences across a reload.
+  await sideBySide.click();
+  await expect(file.locator("table.diff-table.split")).toBeVisible();
+  await expect(page).toHaveURL(/view=split/);
+  await expect.poll(() => page.evaluate(async () => (await (await fetch("/api/preferences")).json()).ui.diffLayout)).toBe("split");
+  await page.goto("/");
+  await openStep(page, /1\.1 Approved/);
+  await page.getByRole("tab", { name: "Compare", exact: true }).click();
+  await expect(file.locator("table.diff-table.split")).toBeVisible();
+  await expect(sideBySide).toHaveAttribute("aria-pressed", "true");
+  // Unified, chosen with the shortcut, holds in a wide pane too.
+  await page.locator(".diff-summary").click();
+  await page.keyboard.press("u");
+  await expect(file.locator("table.diff-table.unified")).toBeVisible();
+  await expect.poll(() => page.evaluate(async () => (await (await fetch("/api/preferences")).json()).ui.diffLayout)).toBe("unified");
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "Compare", exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Maximise workbench", exact: true }).click();
+  await expect.poll(width).toBeGreaterThanOrEqual(700);
+  await expect(file.locator("table.diff-table.unified")).toBeVisible();
+});
+
+test("a link's view applies to its own comparison only: a later link without one follows the pane width", async ({ page }) => {
+  await page.setViewportSize({ width: 2400, height: 1100 });
+  await page.goto("/?diff=01.problem..01.solution&view=unified&file=index.mjs");
+  const file = page.getByRole("region", { name: "Diff of index.mjs" });
+  expect(await page.locator(".diff-view").evaluate((n) => n.clientWidth)).toBeGreaterThanOrEqual(700);
+  await expect(file.locator("table.diff-table.unified")).toBeVisible();
+  // The lesson's own diff link carries no view: Compare stays open and shows the wide pane's side by side.
+  await page.getByRole("article").getByRole("link", { name: "the step diff" }).click();
+  await expect(page).not.toHaveURL(/view=/);
+  await expect(file.locator("table.diff-table.split")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Side by side", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(file.locator("mark.word-change").first()).toBeVisible();
+  // The link changed nothing in the preferences.
+  expect(await page.evaluate(async () => (await (await fetch("/api/preferences")).json()).ui.diffLayout)).toBe("auto");
 });
 
 test("the What to do strip names the task, shows the test state and makes Run tests the primary action", async ({ page }) => {
