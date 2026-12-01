@@ -1,7 +1,7 @@
 // Units: test counts and the verdict line read from each runner's output.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { failingTests, testCounts, testVerdict } from "./src/ux/results.js";
+import { consoleLabel, failingTests, testCounts, testVerdict, verdictTone } from "./src/ux/results.js";
 
 test("test counts come from the summary lines of each runner", () => {
   assert.deepEqual(testCounts("ok 1\n# tests 8\n# suites 0\n# pass 5\n# fail 3\n"), { total: 8, failed: 3 });
@@ -21,10 +21,34 @@ test("the verdict names failing tests out of the total, or the run's status", ()
   assert.equal(testVerdict({ passed: true, status: "passed", output: "# tests 1\n# pass 1\n# fail 0\n" }), "All 1 test passing");
   assert.equal(testVerdict({ passed: false, status: "failed", output: "boom" }), "Tests failing");
   assert.equal(testVerdict({ passed: true, status: "passed", output: "" }), "Tests passing");
-  assert.equal(testVerdict({ passed: false, status: "timeout" }), "Tests timed out");
-  assert.equal(testVerdict({ passed: false, status: "cancelled" }), "Test run cancelled");
-  assert.equal(testVerdict({ passed: false, status: "error" }), "Tests could not run");
   assert.equal(testVerdict({ passed: false, status: "no-tests", output: "No test files found" }), "No tests found");
+});
+
+// A run that did not finish measured nothing: the banner and the console never call it failing.
+const missing = [{ level: "error", message: ".NET SDK unavailable. This track needs .NET SDK 10 or later." }];
+const outcomes = [
+  { run: { passed: true, status: "passed" }, verdict: "Tests passing", tone: "pass", label: "PASS" },
+  { run: { passed: false, status: "failed" }, verdict: "Tests failing", tone: "fail", label: "FAIL" },
+  { run: { passed: false, status: "no-tests" }, verdict: "No tests found", tone: "unfinished", label: "NO TESTS" },
+  { run: { passed: false, status: "unavailable", diagnostics: missing }, verdict: "Tests did not finish: .NET SDK not found", tone: "unfinished", label: "DID NOT FINISH · .NET SDK not found" },
+  { run: { passed: false, status: "unavailable" }, verdict: "Tests did not finish: toolchain not installed", tone: "unfinished", label: "DID NOT FINISH · toolchain not installed" },
+  { run: { passed: false, status: "cancelled" }, verdict: "Tests did not finish: cancelled", tone: "unfinished", label: "DID NOT FINISH · cancelled" },
+  { run: { passed: false, status: "timeout" }, verdict: "Tests did not finish: timed out", tone: "unfinished", label: "DID NOT FINISH · timed out" },
+  { run: { passed: false, status: "error" }, verdict: "Tests did not finish: could not run", tone: "unfinished", label: "DID NOT FINISH · could not run" },
+];
+for (const { run, verdict, tone, label } of outcomes)
+  test("a " + run.status + " run" + (run.diagnostics ? " that names its tool" : "") + " reads " + JSON.stringify(verdict) + " and " + JSON.stringify(label), () => {
+    // Output from a runner that stopped part way never turns an unfinished run into a failing one.
+    const output = "# tests 4\n# pass 1\n# fail 3\n";
+    assert.equal(testVerdict({ ...run, output: run.status === "failed" || run.status === "passed" ? "" : output }), verdict);
+    assert.equal(verdictTone(run), tone);
+    assert.equal(consoleLabel(run), label);
+    if (tone === "unfinished") assert.doesNotMatch(testVerdict({ ...run, output }) + " " + consoleLabel(run), /fail/i);
+  });
+test("the verdict and the console label read an empty outcome as a failing run", () => {
+  assert.equal(testVerdict(), "Tests failing");
+  assert.equal(verdictTone(), "fail");
+  assert.equal(consoleLabel(), "FAIL");
 });
 
 test("failing tests come from Node.js TAP blocks, with expected and received values", () => {

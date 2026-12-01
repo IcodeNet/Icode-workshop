@@ -2051,6 +2051,7 @@ html, body { height: 100%; }
    to the code. */
 .app .test-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; padding: var(--space-1) var(--space-2); border-left: 4px solid var(--danger); background: var(--danger-tint); border-radius: var(--radius-sm); font-size: var(--text-ui); }
 .app .test-verdict-pass { border-color: var(--success); background: var(--success-tint); }
+.app .test-verdict-unfinished { border-color: var(--warning); background: var(--warning-tint); }
 .app .back-link { background: none; border: 0; padding: var(--space-1) var(--space-1); min-height: 24px; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; font-size: var(--text-sm); }
 .app .back-link:hover { text-decoration-thickness: 2px; }
 /* The step's place in the course wraps on narrow panes instead of widening them. */
@@ -2155,11 +2156,20 @@ html, body { height: 100%; }
 .track-chooser h1:focus { outline: none; }
 .track-chooser p { font-size: var(--text-body); line-height: var(--leading-body); max-width: 68ch; }
 .track-cards { list-style: none; padding: 0; margin: var(--space-5) 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--track-card-min), 1fr)); gap: var(--space-3); }
-.track-card { width: 100%; height: 100%; text-align: left; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-md); border: var(--border-width) solid var(--control-border); background: var(--panel); color: var(--ink); cursor: pointer; font: inherit; font-size: var(--text-ui); }
+/* A track card: the choice (a button) and, under it, the result of the
+   track's toolchain check with its install link. The cards of a row share
+   two grid rows (subgrid), their text starts at the top and the step count
+   sits at the bottom of the first, so the cards line up. */
+.track-option { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; border-radius: var(--radius-md); border: var(--border-width) solid var(--control-border); background: var(--panel); }
+.track-option:has(.track-card:hover:not(:disabled)) { border-color: var(--accent); background: var(--control-hover-bg); }
+.track-option:has(.track-card:focus-visible) { border-color: var(--accent); }
+.track-card { --btn-hover-bg: transparent; --btn-hover-border: transparent; --btn-active-bg: transparent; width: 100%; height: 100%; text-align: left; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-md); border: 0; background: transparent; color: var(--ink); cursor: pointer; font: inherit; font-size: var(--text-ui); }
 .track-card strong { font-size: var(--text-lg); line-height: var(--leading-lg); }
 .track-card small { font-size: var(--text-sm); color: var(--control-ink); }
-.track-card:hover:not(:disabled) { border-color: var(--accent); }
-.track-card:focus-visible { border-color: var(--accent); outline: var(--ring); outline-offset: var(--ring-offset); }
+.track-card .track-steps { margin-top: auto; }
+.track-card:focus-visible { outline: var(--ring); outline-offset: var(--ring-offset); }
+.track-chooser .track-check { display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; gap: var(--space-2); margin: 0; padding: 0 var(--space-4) var(--space-4); font-size: var(--text-sm); }
+.track-check small { color: var(--control-ink); }
 .app .top-actions .track-button { --btn-ink: var(--soft); gap: var(--space-2); padding: 0 var(--space-2); font-size: var(--text-sm); max-width: var(--track-button-max); }
 .app .top-actions .track-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prefs .track-setting label { display: flex; align-items: baseline; gap: var(--space-2); }

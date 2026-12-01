@@ -21,7 +21,7 @@ import {
 } from "../core/tracks.mjs";
 import { discoverSteps, stepLayout } from "../core/layout.mjs";
 import { allProgress, courseConfig, readProgress, updateProgress, updateQuestionProgress } from "./course.mjs";
-import { labConfig, testLab } from "./runtime.mjs";
+import { labConfig, registry, testLab } from "./runtime.mjs";
 import { lessonDocuments } from "./lessons.mjs";
 import { selectWorkspace, workspacePath, resetWorkspace, listBackups } from "./workspaces.mjs";
 import { readProjectFile, writeProjectFile, listFiles } from "./files.mjs";
@@ -30,7 +30,7 @@ import { diffSides, touchedFiles } from "./diff.mjs";
 import { executionWorkspace } from "./variants.mjs";
 import { withPlaygroundHooks } from "./playground-ops.mjs";
 import { courseOperations, indicatorStatus, startAction, trackOperations, validateOperations, actionRun } from "./operations.mjs";
-import { doctor, doctorAllTracks, packageRoots, setupCourse } from "./setup.mjs";
+import { doctor, doctorAllTracks, packageRoots, setupCourse, trackToolchains } from "./setup.mjs";
 import { acceptanceRun, validateTrackCourse } from "./track-validate.mjs";
 
 const exists = (path) => access(path).then(() => true, () => false);
@@ -457,4 +457,65 @@ test("a course without tracks behaves as before", async () => {
   // A broken course.json declares no tracks; other code reports the manifest.
   await writeFile(join(root, "course.json"), "{ not json");
   assert.deepEqual(courseTracks(root), []);
+});
+
+test("the toolchain check of every track, and a run without the toolchain, name what the track declares", async () => {
+  if (!registry.get("fixture-sdk"))
+    registry.register({
+      id: "fixture-sdk",
+      apiVersion: 1,
+      detect: async () => [{ level: "error", message: "Fixture SDK unavailable. Install/configure its toolchain before running this lab." }],
+      prepare: async () => {},
+      run: async () => {
+        throw new Error("never runs");
+      },
+    });
+  if (!registry.get("fixture-found"))
+    registry.register({ id: "fixture-found", apiVersion: 1, detect: async () => [{ level: "info", message: "Fixture tool available" }], prepare: async () => {}, run: async () => ({ exitCode: 0 }) });
+  const need = { tool: "Fixture SDK", minVersion: "9", installUrl: "https://example.com/fixture-sdk" };
+  const root = await tracksCourse({
+    course: {
+      tracks: [
+        { id: "alpha", title: "Alpha", runtime: "node", requires: { tool: "Node.js", minVersion: "22" } },
+        { id: "beta", title: "Beta", runtime: "fixture-sdk", steps: ["02"], requires: need },
+        { id: "gamma", title: "Gamma", runtime: "fixture-sdk", steps: ["02"] },
+        { id: "old", title: "Old", runtime: "node", steps: ["01"], requires: { tool: "Node.js", minVersion: "99", installUrl: "https://nodejs.org/en/download" } },
+        { id: "unknown", title: "Unknown", runtime: "fixture-found", steps: ["01"], requires: { tool: "Fixture tool", minVersion: "3" } },
+        { id: "plain", title: "Plain", runtime: "node", steps: ["01"] },
+      ],
+    },
+    files: {
+      "exercises/02/tracks/beta/lab.json": { schemaVersion: 1, entry: "index.mjs" },
+      "exercises/02/tracks/gamma/lab.json": { schemaVersion: 1, entry: "index.mjs" },
+      "exercises/02/tracks/gamma/problem/index.mjs": "",
+      "exercises/02/tracks/gamma/solution/index.mjs": "",
+    },
+  });
+  const checks = await trackToolchains(root);
+  assert.deepEqual(Object.keys(checks), ["alpha", "beta", "gamma", "old", "unknown", "plain"]);
+  const pick = (check) => [check.state, check.ready, check.tool, check.version, check.minVersion, check.installUrl];
+  // Node.js reports its version: compared with minVersion.
+  assert.deepEqual(pick(checks.alpha), ["ready", true, "Node.js", process.versions.node, "22", undefined]);
+  assert.deepEqual(pick(checks.old), ["too-old", false, "Node.js", process.versions.node, "99", "https://nodejs.org/en/download"]);
+  assert.deepEqual(pick(checks.beta), ["missing", false, "Fixture SDK", undefined, "9", need.installUrl]);
+  // Found, but no version to compare: never ready.
+  assert.deepEqual(pick(checks.unknown), ["unchecked", false, "Fixture tool", undefined, "3", undefined]);
+  // Without requires, the tool is the one the adapter names, or the runtime's display name.
+  assert.deepEqual(pick(checks.gamma).slice(0, 3), ["missing", false, "Fixture SDK"]);
+  assert.deepEqual(pick(checks.plain).slice(0, 3), ["ready", true, "Node.js"]);
+  // The sidebar's track checks use the card's words for the track's runtime.
+  const runtimeCheck = async (id) => (await inTrack(id, () => doctor(root))).checks.find((c) => c.name.startsWith("Runtime: "));
+  assert.deepEqual(await runtimeCheck("beta"), { name: "Runtime: fixture-sdk", ok: false, message: "Needs Fixture SDK 9 or later. Install it from https://example.com/fixture-sdk." });
+  assert.deepEqual(await runtimeCheck("old"), { name: "Runtime: node", ok: false, message: "Needs Node.js 99 or later: Found " + process.versions.node + ". Install it from https://nodejs.org/en/download." });
+  assert.deepEqual(await runtimeCheck("unknown"), { name: "Runtime: fixture-found", ok: true, message: "Found Fixture tool: Version not checked; this track needs 3 or later." });
+  // The check selects nothing and creates nothing.
+  assert.equal(selectedTrack(root), null);
+  assert.equal(await exists(join(root, ".workshop", "tracks")), false);
+
+  const run = await inTrack("beta", () => testLab(root, "02"));
+  assert.equal(run.status, "unavailable");
+  assert.equal(run.output, "Fixture SDK unavailable. This track needs Fixture SDK 9 or later. Install it from https://example.com/fixture-sdk, then run the tests again.");
+  assert.deepEqual(run.summary.diagnostics.map((item) => [item.tool, item.minVersion, item.installUrl]), [["Fixture SDK", "9", need.installUrl]]);
+  const plain = await inTrack("gamma", () => testLab(root, "02"));
+  assert.equal(plain.output, "Fixture SDK unavailable. Install/configure its toolchain before running this lab.");
 });

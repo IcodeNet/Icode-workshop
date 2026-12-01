@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { defaultTrack, isTrackId, setTrackAccessPolicy, validateTracks } from "../tracks.mjs";
+import { defaultTrack, isTrackId, requirementText, setTrackAccessPolicy, validateTracks, withInstallAdvice } from "../tracks.mjs";
 
 const track = (extra = {}) => ({ id: "node", title: "Node.js", runtime: "node", ...extra });
 
@@ -82,4 +82,53 @@ test("an entitlement-gated track is never the default, even when the policy allo
   setTrackAccessPolicy(() => true);
   assert.equal(defaultTrack(gatedFirst), "free", "a policy that allows the gated track does not make it the default");
   assert.equal(defaultTrack(courseWith([track({ id: "pro", entitlement: "pro.plan" })])), null, "only gated tracks: no default");
+});
+
+test("requires names the toolchain a track needs; it is optional and checked strictly", () => {
+  assert.equal(Object.hasOwn(validateTracks([track()])[0], "requires"), false);
+  const [dotnet] = validateTracks([track({ requires: { tool: " .NET SDK ", minVersion: "10", installUrl: "https://dotnet.microsoft.com/download" } })]);
+  assert.deepEqual({ ...dotnet.requires }, { tool: ".NET SDK", minVersion: "10", installUrl: "https://dotnet.microsoft.com/download" });
+  assert.ok(Object.isFrozen(dotnet.requires));
+  assert.deepEqual({ ...validateTracks([track({ requires: { tool: "Python" } })])[0].requires }, { tool: "Python" });
+  for (const requires of [
+    null,
+    "dotnet",
+    [],
+    {},
+    { tool: "" },
+    { tool: "x".repeat(41) },
+    { tool: "a\u202eb" },
+    { tool: ".NET SDK", version: "10" },
+    { tool: ".NET SDK", minVersion: "" },
+    { tool: ".NET SDK", minVersion: "10 or later" },
+    { tool: ".NET SDK", minVersion: 10 },
+    { tool: ".NET SDK", installUrl: "http://dotnet.microsoft.com/download" },
+    { tool: ".NET SDK", installUrl: "javascript:alert(1)" },
+    { tool: ".NET SDK", installUrl: "https://user:secret@example.com/" },
+    { tool: ".NET SDK", installUrl: "not a url" },
+    { tool: ".NET SDK", installUrl: "https://example.com/" + "x".repeat(300) },
+  ])
+    assert.throws(() => validateTracks([track({ requires })]), /Invalid requires in track node/, JSON.stringify(requires));
+});
+test("a run without the toolchain names the tool, the minimum version and the install link", () => {
+  const need = { tool: ".NET SDK", minVersion: "10", installUrl: "https://dotnet.microsoft.com/download" };
+  assert.equal(requirementText(need), ".NET SDK 10 or later");
+  assert.equal(requirementText({ tool: "Rust" }), "Rust");
+  const missing = [{ level: "error", message: ".NET SDK unavailable. Install/configure its toolchain before running this lab." }];
+  assert.deepEqual(withInstallAdvice(missing, need), [
+    {
+      level: "error",
+      message: ".NET SDK unavailable. This track needs .NET SDK 10 or later. Install it from https://dotnet.microsoft.com/download, then run the tests again.",
+      tool: ".NET SDK",
+      minVersion: "10",
+      installUrl: "https://dotnet.microsoft.com/download",
+      detail: missing[0].message,
+    },
+  ]);
+  const notReady = withInstallAdvice([{ level: "info", message: "probe" }, { level: "error", message: ".NET SDK is not ready" }], { tool: ".NET SDK" });
+  assert.deepEqual(notReady.map((item) => item.message), ["probe", ".NET SDK is not ready. This track needs .NET SDK. Install it, then run the tests again."]);
+  // Without a declaration, or without an error, the adapter's diagnostics stand.
+  assert.equal(withInstallAdvice(missing, undefined), missing);
+  const fine = [{ level: "info", message: ".NET SDK available" }];
+  assert.equal(withInstallAdvice(fine, need), fine);
 });

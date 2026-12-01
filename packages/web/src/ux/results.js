@@ -2,6 +2,8 @@
 // scroll helper that brings a result into view inside the pane that holds
 // it, without moving focus or the page.
 
+import { unfinished } from "./run-state.js";
+
 const ANSI = /\x1b\[[0-9;]*[A-Za-z]/g;
 const last = (text, pattern) => [...text.matchAll(pattern)].at(-1) || null;
 const count = (text, word) => Number(new RegExp("(\\d+) " + word + "\\b").exec(text)?.[1] || 0);
@@ -36,18 +38,35 @@ export function testCounts(output) {
 
 const tests = (n) => n + (n === 1 ? " test" : " tests");
 
-/** The verdict line for a finished run: "3 of 8 tests failing". */
-export function testVerdict({ passed, status, output } = {}) {
-  if (status === "cancelled") return "Test run cancelled";
-  if (status === "timeout") return "Tests timed out";
-  if (status === "error") return "Tests could not run";
+/**
+ * The verdict line for a finished run: "3 of 8 tests failing". A run that did
+ * not finish (toolchain missing, cancelled, timed out, error) measured
+ * nothing, so it is never failing: "Tests did not finish: timed out".
+ */
+export function testVerdict({ passed, status, output, diagnostics } = {}) {
   if (status === "no-tests") return "No tests found";
+  const why = unfinished({ status, diagnostics });
+  if (why) return "Tests did not finish: " + why;
   const counts = testCounts(output);
   if (counts && counts.total > 0) {
     if (counts.failed > 0) return counts.failed + " of " + tests(counts.total) + " failing";
     if (passed) return "All " + tests(counts.total) + " passing";
   }
   return passed ? "Tests passing" : "Tests failing";
+}
+
+/** The verdict's tone: "pass", "unfinished" (no tests, or the run did not finish) or "fail". */
+export function verdictTone({ passed, status, diagnostics } = {}) {
+  if (passed) return "pass";
+  return status === "no-tests" || unfinished({ status, diagnostics }) ? "unfinished" : "fail";
+}
+
+/** The console's first word for a run: "PASS", "NO TESTS", "DID NOT FINISH · timed out" or "FAIL". */
+export function consoleLabel({ passed, status, diagnostics } = {}) {
+  if (passed) return "PASS";
+  if (status === "no-tests") return "NO TESTS";
+  const why = unfinished({ status, diagnostics });
+  return why ? "DID NOT FINISH · " + why : "FAIL";
 }
 
 /** The pane (`data-scroll-pane`) that scrolls `node`, or null. */

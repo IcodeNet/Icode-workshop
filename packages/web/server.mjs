@@ -43,7 +43,7 @@ import {
 } from "./sidecars.mjs";
 import { watchPlayground, closeAllWatchers } from "./watch.mjs";
 import { detectEditors, publicEditors, launchEditor } from "./editors.mjs";
-import { doctor } from "./setup.mjs";
+import { doctor, trackToolchains } from "./setup.mjs";
 import { lstat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -265,6 +265,7 @@ function tracksInfo(active) {
       runtime: track.runtime,
       steps: trackSteps(root, track).length,
       ...(track.entitlement ? { entitlement: track.entitlement } : {}),
+      ...(track.requires ? { requires: track.requires } : {}),
     })),
     selected: tracks.length ? selectedTrack(root) : null,
     active: active ?? null,
@@ -338,9 +339,11 @@ async function handle(req, res, track, trackFailure) {
   try {
     const url = new URL(req.url, "http://localhost");
     // Selecting a track names it in the body; a stale header must not block it.
-    const selecting = url.pathname === "/api/track" || url.pathname === "/api/tracks";
+    const selecting = url.pathname === "/api/track" || url.pathname === "/api/tracks" || url.pathname === "/api/tracks/checks";
     if (trackFailure && !selecting) throw trackFailure;
     if (url.pathname === "/api/tracks" && req.method === "GET") return json(res, 200, tracksInfo(track));
+    // The toolchain check of every track, for the chooser: read-only, and it never selects a track.
+    if (url.pathname === "/api/tracks/checks" && req.method === "GET") return json(res, 200, { checks: await trackToolchains(root) });
     const gate = await gateDecision(req, url.pathname);
     if (url.pathname === "/api/track" && req.method === "PUT") {
       const body = await readBody(req);

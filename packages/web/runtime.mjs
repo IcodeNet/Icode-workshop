@@ -18,7 +18,7 @@ import { createAdapterRegistry, loadAdapters } from "../adapter-api/index.mjs";
 import { nodeAdapter } from "../adapter-api/node-adapter.mjs";
 import { createPythonAdapter } from "../adapter-api/python-adapter.mjs";
 import { validateId } from "../core/index.mjs";
-import { activeTrack, stateDir, trackLabManifest } from "../core/tracks.mjs";
+import { activeTrack, stateDir, trackLabManifest, withInstallAdvice } from "../core/tracks.mjs";
 
 export const registry = createAdapterRegistry();
 registry.register(nodeAdapter);
@@ -243,8 +243,17 @@ async function runLab(
         status: "no-tests",
         output: "This step has no tests. Read the lesson, then go on.",
       };
-    const diagnostics = await adapter.detect(context);
-    if (diagnostics.some((item) => item.level === "error"))
+    let diagnostics = await adapter.detect(context);
+    if (diagnostics.some((item) => item.level === "error")) {
+      // The track's declared toolchain (course.json#tracks[].requires) names
+      // the tool, its minimum version and where to install it.
+      let track = null;
+      try {
+        track = activeTrack(root);
+      } catch {
+        // No track context: the adapter's own diagnostics stand.
+      }
+      if (track?.requires && track.runtime === config.runtime) diagnostics = withInstallAdvice(diagnostics, track.requires);
       return {
         passed: false,
         status: "unavailable",
@@ -252,6 +261,7 @@ async function runLab(
         runtime: config.runtime,
         output: diagnostics.map((item) => item.message).join("\n"),
       };
+    }
     if (!(await holdsTests(context.workspaceRoot, config.runtime)))
       return {
         passed: false,
