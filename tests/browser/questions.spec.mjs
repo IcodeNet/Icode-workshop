@@ -260,7 +260,8 @@ test("hostile question blocks: no script runs before or after checking; a YAML b
   await expect(lesson.locator("figure.mermaid-diagram")).toHaveClass(/mermaid-rendered/, { timeout: 20000 });
   const diagram = await diagramFrame(page, lesson.locator("figure.mermaid-diagram iframe"));
   expect(await diagram.evaluate(frameLeftovers)).toEqual([]);
-  expect(await diagram.evaluate(sanitisedLabels)).toEqual({ sanitised: true, handlerText: false });
+  // The fixture diagram has one hostile label.
+  expect(await diagram.evaluate(sanitisedLabels)).toEqual({ sanitised: 1, handlerText: false });
   expect(problems).toEqual([]);
 });
 
@@ -268,10 +269,12 @@ test("hostile question blocks: no script runs before or after checking; a YAML b
 // onerror=...>, and the diagram draws the sanitiser's output <img src="x">
 // as label text, with no trace of the handler. This holds whether or not the
 // browser reports the blocked handler while the sanitiser parses it (some
-// Chromium builds do, newer ones do not).
+// Chromium builds do, newer ones do not). Each sanitised label leaves exactly
+// one <img src="x">, so the count, not just its presence, proves that every
+// hostile label in a diagram went through the sanitiser.
 function sanitisedLabels() {
   const text = document.getElementById("d").textContent;
-  return { sanitised: text.includes('<img src="x">'), handlerText: /onerror|dataset/.test(text) };
+  return { sanitised: text.split('<img src="x">').length - 1, handlerText: /onerror|dataset/.test(text) };
 }
 
 // The frame of this one iframe element (never another diagram's frame).
@@ -341,7 +344,8 @@ for (const [name, source] of Object.entries(HOSTILE_DIAGRAMS))
     await page.waitForTimeout(300);
     expect(await diagram.evaluate(() => document.body.dataset.xss)).toBeUndefined();
     expect(await page.evaluate(() => window.__xss)).toBeUndefined();
-    expect(await diagram.evaluate(sanitisedLabels)).toEqual({ sanitised: true, handlerText: false });
+    // Every hostile label in the source, not just one of them, went through the sanitiser.
+    expect(await diagram.evaluate(sanitisedLabels)).toEqual({ sanitised: source.split(IMG).length - 1, handlerText: false });
     // No console error other than the sandbox report, no page error, no dialog.
     expect(problems).toEqual([]);
   });

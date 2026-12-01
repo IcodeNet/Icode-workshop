@@ -28,6 +28,22 @@ async function portReleased(port, ms = 15000) {
   throw new Error("Port " + port + " still in use");
 }
 
+// Start app returns when the preview answers: the server polls the app's port for up to 100 attempts of at most
+// 400 ms each, so under load it can take far longer than an assertion's default 5 s. Wait for the state the server
+// reports (the button turns into Stop app), within that same bound, and only then for the frame.
+const PREVIEW_READY_MS = 45000;
+async function startPreview(page) {
+  await page.getByRole("button", { name: "Start app", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Stop app", exact: true })).toBeVisible({ timeout: PREVIEW_READY_MS });
+  await expect(page.getByTitle("Live preview")).toBeVisible();
+}
+// Stop app returns when the preview has stopped; wait for that state and for the port, so the next test starts clean.
+async function stopPreview(page, port) {
+  await page.getByRole("button", { name: "Stop app", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Start app", exact: true })).toBeVisible({ timeout: PREVIEW_READY_MS });
+  await portReleased(port);
+}
+
 test("course action requires typed confirmation, renders ANSI and drives the cost banner", async ({
   page,
 }) => {
@@ -210,8 +226,7 @@ test("processes view lists previews and sidecars, shows sidecar logs and stops p
     .getByRole("button", { name: /2\.1 Your first live preview/ })
     .click();
   await page.getByRole("tab", { name: "Preview", exact: true }).click();
-  await page.getByRole("button", { name: "Start app", exact: true }).click();
-  await expect(page.getByTitle("Live preview")).toBeVisible();
+  await startPreview(page);
   await page.getByRole("tab", { name: "Processes", exact: true }).click();
   const table = page.getByRole("table", { name: "Running processes" });
   await expect(table).toContainText("Sidecar: mock-api");
@@ -269,9 +284,8 @@ test("a foreign process on the preview port can be freed after confirmation", as
       .click();
     await closed;
     await expect(conflict).toHaveCount(0);
-    await page.getByRole("button", { name: "Start app", exact: true }).click();
-    await expect(page.getByTitle("Live preview")).toBeVisible();
-    await page.getByRole("button", { name: "Stop app", exact: true }).click();
+    await startPreview(page);
+    await stopPreview(page, port);
   } finally {
     if (squatter.exitCode === null && squatter.signalCode === null)
       squatter.kill("SIGKILL");

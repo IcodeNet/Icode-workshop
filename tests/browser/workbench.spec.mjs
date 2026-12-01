@@ -153,7 +153,9 @@ test("Compare names both sides by source and file, and the picker chooses the tw
 });
 
 test("Compare opens unified in a narrow pane and side by side in a wide one; a chosen layout is kept across reloads", async ({ page }) => {
-  await page.goto("/");
+  // Start with no layout chosen: an earlier test's choice (or a late write of it) would otherwise hold in the wide pane.
+  await startFresh(page);
+  await expect.poll(() => page.evaluate(async () => (await (await fetch("/api/preferences")).json()).ui.diffLayout)).toBe("auto");
   await openStep(page, /1\.1 Approved/);
   await page.getByRole("tab", { name: "Compare", exact: true }).click();
   const file = page.getByRole("region", { name: "Diff of index.mjs" });
