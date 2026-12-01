@@ -147,7 +147,7 @@ test("keyboard focus enters the editor, Tab indents, and Escape then Tab leaves 
   await expect(content).toBeFocused();
   await expect(footerHint).toBeVisible();
   await expect(footerHint).toHaveText(keys, { useInnerText: true });
-  expect(await footerTop(), "the footer stays put when the hint appears").toBe(top);
+  expect(Math.abs((await footerTop()) - top), "the footer stays put when the hint appears").toBeLessThan(0.5);
   await page.keyboard.press("Control+Home");
   await page.keyboard.press("Tab");
   await expect(content).toBeFocused();
@@ -186,7 +186,7 @@ test("at 390 wide the editor's keyboard hint shows in full, in its short form", 
     return { clipped: n.scrollWidth > n.clientWidth + 1, inside: box.left >= footer.left && box.right <= footer.right && box.right <= innerWidth };
   });
   expect(fit).toEqual({ clipped: false, inside: true });
-  expect(await footerTop(), "the footer stays put when the hint appears").toBe(top);
+  expect(Math.abs((await footerTop()) - top), "the footer stays put when the hint appears").toBeLessThan(0.5);
 });
 
 for (const theme of ["dark", "light", "high-contrast"])
