@@ -1962,7 +1962,7 @@ html, body { height: 100%; }
 .app .workbench-bar .workbench-toolbar .tabs { flex-wrap: wrap; }
 .app .workbench-bar .toolbar-actions { flex-wrap: wrap; }
 /* A control scrolled into view (focus, find) stops below the pinned bar, never under it. */
-.app .workspace-column :is(.workbench, .output-panel) summary { scroll-margin-top: calc(var(--workbench-bar-h, 0px) + var(--space-2)); }
+.app .workspace-column :is(.workbench, .output-panel, .workbench-files) summary, .app .workspace-column .splitter-horizontal { scroll-margin-top: calc(var(--workbench-bar-h, 0px) + var(--space-2)); }
 .app .workbench-bar + .workbench { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
 .app .workbench-toolbar {
   display: flex;
