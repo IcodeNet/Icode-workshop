@@ -266,6 +266,8 @@ export function TabOverflow({ row, noun = "tabs" }) {
       const before = tabs.filter((tab) => tab.getBoundingClientRect().left < box.left - 1).map(name);
       const next = after.length ? { side: "after", names: after } : before.length ? { side: "before", names: before } : { side: "", names: [] };
       setOut((prev) => (prev.side === next.side && prev.names.join("|") === next.names.join("|") ? prev : next));
+      // The row fades out at the side where tabs continue, so a cut tab reads as "more this way".
+      row.current.dataset.overflow = [after.length ? "after" : "", before.length ? "before" : ""].join(" ").trim();
     };
     measure();
     const observer = new ResizeObserver(measure);

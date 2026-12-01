@@ -1833,6 +1833,9 @@ html, body { height: 100%; }
 .output-tabs > .tabs { flex: 1 1 auto; min-width: 0; }
 /* Panel tabs that do not fit scroll sideways; the button at the row's end says how many and which. */
 .app .output-head .tab-overflow { flex: none; white-space: nowrap; }
+.output-tabs[data-overflow~="after"] > .tabs { mask-image: linear-gradient(to right, black calc(100% - var(--space-6)), transparent); }
+.output-tabs[data-overflow~="before"] > .tabs { mask-image: linear-gradient(to left, black calc(100% - var(--space-6)), transparent); }
+.output-tabs[data-overflow~="after"][data-overflow~="before"] > .tabs { mask-image: linear-gradient(to right, transparent, black var(--space-6), black calc(100% - var(--space-6)), transparent); }
 .output-collapsed > :not(.output-head) { display: none !important; }
 /* The results body stops short of the editor's kept lines and scrolls on its own (--output-body-max, set by the workbench). */
 .app .output-panel:not(.output-maximised) > .output-body { max-height: var(--output-body-max, none); overflow-y: auto; }

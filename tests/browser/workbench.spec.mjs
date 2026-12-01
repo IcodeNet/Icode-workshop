@@ -361,8 +361,11 @@ for (const theme of THEMES)
 
 test("after a failing run, Run tests and the code views stay in view, the results come into view and each failing test opens to expected and received", async ({ page }) => {
   test.setTimeout(60000);
+  // A large window: the results have room to grow (workbench-fit covers 1366×768 and 1280×720).
+  await page.setViewportSize({ width: 1440, height: 1100 });
   await page.goto("/");
   await openStep(page, /1\.1 Approved/);
+  const drawerBefore = (await page.locator("#pane-output").boundingBox()).height;
   const notice = page.locator('[data-testid="test-output"]');
   // The results in view: the part of the output drawer inside the workbench column.
   const inView = () =>
@@ -388,6 +391,7 @@ test("after a failing run, Run tests and the code views stay in view, the result
   const shown = await inView();
   expect(shown, "the whole results drawer is in view").toBeGreaterThanOrEqual((await page.locator("#pane-output").boundingBox()).height - 1);
   expect(shown, "no less of the results is in view than before the run").toBeGreaterThanOrEqual(before - 1);
+  expect((await page.locator("#pane-output").boundingBox()).height, "the results grow after a failure where there is room").toBeGreaterThan(drawerBefore + 60);
   const rows = page.getByRole("list", { name: "Failing tests" }).getByRole("listitem");
   await expect(rows).toHaveCount(2);
   await expect(rows.first().locator("summary")).toHaveText("returns only approved documents");
