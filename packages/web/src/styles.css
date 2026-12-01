@@ -2031,6 +2031,7 @@ html, body { height: 100%; }
    to the code. */
 .app .test-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; padding: var(--space-1) var(--space-2); border-left: 4px solid var(--danger); background: var(--danger-tint); border-radius: var(--radius-sm); font-size: var(--text-ui); }
 .app .test-verdict-pass { border-color: var(--success); background: var(--success-tint); }
+.app .test-verdict-unfinished { border-color: var(--warning); background: var(--warning-tint); }
 .app .back-link { background: none; border: 0; padding: var(--space-1) var(--space-1); min-height: 24px; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; font-size: var(--text-sm); }
 .app .back-link:hover { text-decoration-thickness: 2px; }
 /* The step's place in the course wraps on narrow panes instead of widening them. */

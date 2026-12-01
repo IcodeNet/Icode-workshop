@@ -6,7 +6,9 @@ import { randomUUID } from "node:crypto";
 const diagnostic = (context, message) =>
   context.emit?.({ type: "diagnostic", text: message + "\n" });
 // With `reportsVersion`, the probe prints the tool's version (`dotnet
-// --version`), and a ready diagnostic carries it as `version`.
+// --version`), and a ready diagnostic carries it as `version`, at most
+// VERSION_LENGTH characters.
+const VERSION_LENGTH = 40;
 async function detect(executable, args, context, label, { reportsVersion = false } = {}) {
   try {
     let output = "";
@@ -17,7 +19,7 @@ async function detect(executable, args, context, label, { reportsVersion = false
         context.emit?.(event);
       },
     });
-    const version = reportsVersion && result.exitCode === 0 ? /^\s*v?(\d+(?:\.\d+)*[^\s]*)/.exec(output)?.[1] : undefined;
+    const version = reportsVersion && result.exitCode === 0 ? /^\s*v?(\d+(?:\.\d+)*[^\s]*)/.exec(output)?.[1]?.slice(0, VERSION_LENGTH) : undefined;
     return [
       {
         level: result.exitCode === 0 ? "info" : "error",
