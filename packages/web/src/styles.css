@@ -204,6 +204,28 @@ textarea {
 .editor-footer {
   border-top: 1px solid var(--line);
 }
+/* The editor's keyboard hint shows while the editor has focus. It keeps its
+   place while hidden, so the footer does not move when it appears, and it
+   wraps rather than being cut off. Narrow screens get the short form. */
+.editor-keys {
+  visibility: hidden;
+  min-width: 0;
+  text-align: center;
+}
+.workbench:has(.cm-editor.cm-focused) .editor-keys {
+  visibility: visible;
+}
+.editor-keys-short {
+  display: none;
+}
+@media (max-width: 640px) {
+  .editor-keys-long {
+    display: none;
+  }
+  .editor-keys-short {
+    display: inline;
+  }
+}
 .hint {
   display: flex;
   gap: var(--space-4);

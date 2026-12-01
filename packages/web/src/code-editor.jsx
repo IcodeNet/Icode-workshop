@@ -2,7 +2,8 @@
 // search, undo/redo and optional soft wrap. This module is loaded on demand
 // (React.lazy), and each language loads on demand through
 // @codemirror/language-data, so the first page load carries neither.
-// Escape then Tab moves focus out of the editor (CodeMirror's tab focus mode).
+// Escape then Tab moves focus out of the editor (CodeMirror's tab focus mode);
+// `describedBy` names the element that tells keyboard users so.
 import React, { useEffect, useRef } from "react";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, drawSelection, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from "@codemirror/view";
@@ -63,7 +64,7 @@ export function languageFor(name) {
   return LanguageDescription.matchFilename(languages, String(name ?? "").split("/").pop() || "") ?? null;
 }
 
-export default function CodeEditor({ value, onChange, fileName, disabled, softWrap, dark, label, viewRef }) {
+export default function CodeEditor({ value, onChange, fileName, disabled, softWrap, dark, label, describedBy, viewRef }) {
   const host = useRef(null);
   const view = useRef(null);
   const change = useRef(onChange);
@@ -87,7 +88,7 @@ export default function CodeEditor({ value, onChange, fileName, disabled, softWr
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
       theme,
       // Focusable even while read-only, so a long file can be scrolled by keyboard.
-      EditorView.contentAttributes.of({ "aria-label": label, tabindex: "0" }),
+      EditorView.contentAttributes.of({ "aria-label": label, tabindex: "0", ...(describedBy ? { "aria-describedby": describedBy } : {}) }),
       replaceSelectionOnInput,
       EditorView.updateListener.of((u) => {
         if (u.docChanged) change.current?.(u.state.doc.toString());

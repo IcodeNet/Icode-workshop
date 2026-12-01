@@ -131,8 +131,23 @@ test("keyboard focus enters the editor, Tab indents, and Escape then Tab leaves 
   await openStep09(page);
   await openPlaygroundFile(page, "sample.ts");
   const content = page.locator(".code-editor .cm-content");
+  const keys = "Tab indents. Press Escape, then Tab, to leave the editor.";
+  // The editor tells keyboard users how to leave it, and the footer shows the
+  // same line while the editor has focus.
+  await expect(editor(page)).toHaveAccessibleDescription(keys);
+  // The description is heard once, with the editor: it is not also a paragraph of the page.
+  await expect(page.getByRole("paragraph").filter({ hasText: keys })).toHaveCount(0);
+  await expect(page.locator("#editor-keys-description")).toHaveAttribute("hidden", "");
+  const footerHint = page.locator(".editor-footer .editor-keys");
+  // The footer's place within the workbench (focus may scroll the pane itself).
+  const footerTop = () => page.locator(".editor-footer").evaluate((n) => n.getBoundingClientRect().top - n.closest(".workbench").getBoundingClientRect().top);
+  const top = await footerTop();
+  await expect(footerHint).toBeHidden();
   await editor(page).focus();
   await expect(content).toBeFocused();
+  await expect(footerHint).toBeVisible();
+  await expect(footerHint).toHaveText(keys, { useInnerText: true });
+  expect(Math.abs((await footerTop()) - top), "the footer stays put when the hint appears").toBeLessThan(0.5);
   await page.keyboard.press("Control+Home");
   await page.keyboard.press("Tab");
   await expect(content).toBeFocused();
@@ -141,10 +156,37 @@ test("keyboard focus enters the editor, Tab indents, and Escape then Tab leaves 
   await page.keyboard.press("Tab");
   await expect(content).not.toBeFocused();
   expect(await page.evaluate(() => document.activeElement && document.activeElement !== document.body)).toBe(true);
+  await expect(footerHint).toBeHidden();
   await page.keyboard.press("Shift+Tab");
   await expect(content).toBeFocused();
   await page.keyboard.press("Control+z");
   await expectEditor(page).toMatch(/^export function/);
+});
+
+test("at 390 wide the editor's keyboard hint shows in full, in its short form", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Expand steps", exact: true }).click();
+  await page.getByRole("button", { name: /^5\.1 Code samples/ }).first().click();
+  await expect(page.locator(".heading h1")).toHaveText("Code samples 1");
+  await page.getByRole("tablist", { name: "Panes" }).getByRole("tab", { name: /^Your code/ }).click();
+  await page.getByLabel("Project file").selectOption("sample.ts");
+  await expect(editor(page)).toBeVisible();
+  const footerHint = page.locator(".editor-footer .editor-keys");
+  // The footer's place within the workbench (focus may scroll the pane itself).
+  const footerTop = () => page.locator(".editor-footer").evaluate((n) => n.getBoundingClientRect().top - n.closest(".workbench").getBoundingClientRect().top);
+  const top = await footerTop();
+  await editor(page).focus();
+  await expect(footerHint).toBeVisible();
+  await expect(footerHint).toHaveText("Esc, then Tab: leave the editor", { useInnerText: true });
+  // Nothing is clipped: the hint fits its box and lies inside the footer and the viewport.
+  const fit = await footerHint.evaluate((n) => {
+    const box = n.getBoundingClientRect();
+    const footer = n.closest(".editor-footer").getBoundingClientRect();
+    return { clipped: n.scrollWidth > n.clientWidth + 1, inside: box.left >= footer.left && box.right <= footer.right && box.right <= innerWidth };
+  });
+  expect(fit).toEqual({ clipped: false, inside: true });
+  expect(Math.abs((await footerTop()) - top), "the footer stays put when the hint appears").toBeLessThan(0.5);
 });
 
 for (const theme of ["dark", "light", "high-contrast"])
