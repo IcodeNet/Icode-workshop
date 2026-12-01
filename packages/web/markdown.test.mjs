@@ -100,8 +100,27 @@ test("the Mermaid render source carries no event handler attribute; the rest of 
     assert.doesNotMatch(out, /[\s/"']on[a-z]+\s*=/i);
   }
   // No markup: nothing changes, including words that start with "on".
-  for (const plain of ['graph TD\n  A["online = yes"] --> B', 'graph TD\n  A["line one<br/>line two"] --> B', "graph TD\n  click A call alert(1)"])
+  // Text outside tags and attribute values stay as written.
+  for (const plain of [
+    'graph TD\n  A["online = yes"] --> B',
+    'graph TD\n  A["line one<br/>line two"] --> B',
+    'graph TD\n  A["line one<br/> online = yes"] --> B',
+    'graph TD\n  A["<b title=\'x onclick=y\'>turn on = x</b>"] --> B',
+    'graph TD\n  A["a < b, on = c"] --> B',
+    "graph TD\n  click A call alert(1)",
+  ])
     assert.equal(mermaidRenderSource(plain), plain);
+});
+
+test("the Mermaid size limit applies to the source the renderer receives", async () => {
+  const label = 'A["<b onclick=x>y</b>"]\n';
+  const body = "A-->B\n".repeat(Math.floor((LIMITS.mermaidBytes - Buffer.byteLength(label) - 1) / 6));
+  const source = label + body;
+  assert.ok(Buffer.byteLength(source) <= LIMITS.mermaidBytes);
+  assert.ok(Buffer.byteLength(mermaidRenderSource(source)) > LIMITS.mermaidBytes);
+  const { html } = await render("```mermaid\n" + source + "```");
+  assert.match(html, /mermaid-too-large/);
+  assert.doesNotMatch(html, /data-source/);
 });
 
 test("Mermaid fences become sandbox placeholders with escaped source; oversized diagrams are not rendered", async () => {
