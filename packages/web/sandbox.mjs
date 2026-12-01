@@ -245,8 +245,9 @@ export function trackPrefix(root) {
   return track ? "/t/" + track : "";
 }
 /** @returns {import('node:http').Server} */
-export function createSandboxServer({ root, port, uiOrigin = "http://127.0.0.1:5173" }) {
-  const hosts = ["127.0.0.1:" + port, "localhost:" + port];
+export function createSandboxServer({ root, port, uiOrigin = "http://127.0.0.1:5173", publicHost }) {
+  // Loopback, plus the one exact forwarded host when the workshop runs in GitHub Codespaces (see origins.mjs).
+  const hosts = ["127.0.0.1:" + port, "localhost:" + port, ...(publicHost ? [publicHost] : [])];
   const clientFile = async (name) => (await readFile(join(here, "sandbox-client", name), "utf8")).replaceAll("%ICODE_UI_ORIGIN%", JSON.stringify(uiOrigin).slice(1, -1));
   const base = (res, status, type, body, extra = {}) => {
     res.writeHead(status, {

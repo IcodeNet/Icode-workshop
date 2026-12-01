@@ -1,0 +1,75 @@
+// The browser-facing origins of the workshop: one source of truth for the origin checks, Host allow-lists and CSPs.
+//
+// Locally (the default) everything is on 127.0.0.1, exactly as before. Inside GitHub Codespaces, when CODESPACES is
+// "true" and CODESPACE_NAME and GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN are well-formed, the UI and the sandbox are
+// reached through their forwarded https URLs. The servers still bind 127.0.0.1; only the origins they accept change.
+// There is no generic override and no wildcard: each value is one exact https origin built from the two variables.
+
+/** One lower-case DNS label: letters, digits and inner hyphens, 1 to 63 characters. */
+const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** A forwarding domain: at least two lower-case labels, no trailing dot, at most 253 characters. */
+export function validDomain(value) {
+  return (
+    typeof value === "string" &&
+    value.length <= 253 &&
+    value.split(".").length >= 2 &&
+    value.split(".").every((label) => LABEL.test(label))
+  );
+}
+
+/** A codespace name that, with its "-<port>" suffix, is still one valid label. */
+export function validCodespaceName(value, port) {
+  return (
+    typeof value === "string" &&
+    LABEL.test(value) &&
+    LABEL.test(`${value}-${port}`)
+  );
+}
+
+/**
+ * The origins for this process. Local: { codespace: false, ui: "http://127.0.0.1:5173", sandbox:
+ * "http://127.0.0.1:<sandboxPort>" }. In a codespace: { codespace: true, ui: "https://<name>-5173.<domain>", sandbox:
+ * "https://<name>-<sandboxPort>.<domain>", uiHost, sandboxHost, hmrOrigin: "wss://<name>-5173.<domain>" }. When
+ * CODESPACES is "true" but a variable is missing or malformed, the result is local, with `refused` saying why.
+ */
+export function publicOrigins(
+  env = process.env,
+  {
+    uiPort = 5173,
+    sandboxPort = Number(env.WORKSHOP_SANDBOX_PORT ?? 4318),
+  } = {},
+) {
+  const local = {
+    codespace: false,
+    ui: `http://127.0.0.1:${uiPort}`,
+    sandbox: `http://127.0.0.1:${sandboxPort}`,
+  };
+  if (env.CODESPACES !== "true") return local;
+  const name = env.CODESPACE_NAME;
+  const domain = env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN;
+  if (
+    !validCodespaceName(name, uiPort) ||
+    !validCodespaceName(name, sandboxPort)
+  )
+    return {
+      ...local,
+      refused: "CODESPACE_NAME is missing or not a lower-case DNS label",
+    };
+  if (!validDomain(domain))
+    return {
+      ...local,
+      refused:
+        "GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN is missing or not a lower-case hostname",
+    };
+  const uiHost = `${name}-${uiPort}.${domain}`;
+  const sandboxHost = `${name}-${sandboxPort}.${domain}`;
+  return {
+    codespace: true,
+    ui: `https://${uiHost}`,
+    sandbox: `https://${sandboxHost}`,
+    uiHost,
+    sandboxHost,
+    hmrOrigin: `wss://${uiHost}`,
+  };
+}

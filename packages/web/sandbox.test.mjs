@@ -32,7 +32,7 @@ function get(port, path, { method = "GET", headers = {} } = {}) {
     req.end();
   });
 }
-async function setup() {
+async function setup({ uiOrigin = "http://127.0.0.1:5173", publicHost } = {}) {
   const root = await nativeCourse({
     files: {
       "exercises/01/lab.json": { schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "Simple", app: { type: "simple", browserTests: ["page.browser.js"] } },
@@ -55,7 +55,7 @@ async function setup() {
   const rel = "../../../../" + basename(secret);
   await writeFile(join(root, "exercises/02/problem/index.mjs"), `import secret from ${JSON.stringify(rel)};\nexport const leaked = secret;\n`);
   const port = await freePort();
-  const server = createSandboxServer({ root, port, uiOrigin: "http://127.0.0.1:5173" });
+  const server = createSandboxServer({ root, port, uiOrigin, publicHost });
   await once(server, "listening");
   return { root, port, server, secret };
 }
@@ -284,3 +284,19 @@ test("a bundle whose input changed while it was built is not cached: the next re
   assert.equal(await bundle(root, { entry: file, resolveDir: dirname(file) }), cached, "an unchanged mtime keeps the cached bundle");
 });
 
+test("in a codespace: the exact forwarded host is accepted, frame-ancestors is the forwarded UI origin, and other forwarded hosts are refused", async (t) => {
+  const uiOrigin = "https://fluffy-space-5173.app.github.dev";
+  const { port, server, secret } = await setup({ uiOrigin, publicHost: "fluffy-space-4318.app.github.dev" });
+  t.after(() => (server.close(), rm(secret, { force: true })));
+  const page = await get(port, "/app/01/problem/", { headers: { host: "fluffy-space-4318.app.github.dev" } });
+  assert.equal(page.status, 200);
+  assert.match(page.headers["content-security-policy"], /frame-ancestors https:\/\/fluffy-space-5173\.app\.github\.dev$/);
+  assert.doesNotMatch(page.headers["content-security-policy"], /127\.0\.0\.1/);
+  const reset = await get(port, "/__icode/reset?generation=abc", { headers: { host: "fluffy-space-4318.app.github.dev" } });
+  assert.match(reset.headers["content-security-policy"], /^default-src 'none'; frame-ancestors https:\/\/fluffy-space-5173\.app\.github\.dev$/);
+  const mermaid = await get(port, "/__icode/mermaid.html");
+  assert.match(mermaid.headers["content-security-policy"], /frame-ancestors https:\/\/fluffy-space-5173\.app\.github\.dev$/);
+  for (const host of ["other-space-4318.app.github.dev", "fluffy-space-4319.app.github.dev", "fluffy-space-4318.app.github.dev.evil.test", "evil.test"])
+    assert.equal((await get(port, "/app/01/problem/", { headers: { host } })).status, 403, host);
+  assert.equal((await get(port, "/app/01/problem/")).status, 200, "loopback still works for the local hop");
+});

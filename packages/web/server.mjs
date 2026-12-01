@@ -4,6 +4,7 @@ import { handleQuestions, QUESTION_ROUTES } from "./question-routes.mjs";
 import { handleUx } from "./ux-routes.mjs";
 import { createSandboxServer } from "./sandbox.mjs";
 import { SANDBOX_PORT } from "./content-config.mjs";
+import { publicOrigins } from "./origins.mjs";
 import { integrationStatus, readIntegration } from "./integrations.mjs";
 import { planMigration, migrateWorkspace } from "./migration.mjs";
 import { askTutor, tutorConfig } from "./tutor.mjs";
@@ -95,10 +96,14 @@ const root = resolve(
 if (courseTracks(root).length) migrateLegacyStateOnce(root, (line) => console.log(line));
 const port = Number(process.env.WORKSHOP_API_PORT ?? 4317);
 const host = "127.0.0.1";
-const allowedOrigin = "http://127.0.0.1:5173";
+// The UI's origin and the sandbox's: 127.0.0.1 locally, the exact forwarded https origins in GitHub Codespaces.
+// The API itself stays internal: its Host allow-list below is loopback only, reached through the UI's proxy.
+const origins = publicOrigins(process.env, { sandboxPort: SANDBOX_PORT });
+if (origins.refused) console.error("Codespaces origins not used: " + origins.refused);
+const allowedOrigin = origins.ui;
 // Course content (apps, browser tests, Mermaid, images) is served
 // from this separate, read-only origin, which the API refuses.
-const sandboxOrigin = "http://127.0.0.1:" + SANDBOX_PORT;
+const sandboxOrigin = origins.sandbox;
 let sandboxServer = null;
 // Per-process session token. Browser requests that mutate (they carry Origin
 // or Fetch Metadata) must echo it in x-icode-session; the UI fetches it from
@@ -962,7 +967,7 @@ server.listen(port, host, () => {
     "Icode Workshop API on http://" + host + ":" + port + " using " + root,
   );
   if (process.env.ICODE_SANDBOX !== "0") {
-    sandboxServer = createSandboxServer({ root, port: SANDBOX_PORT, uiOrigin: allowedOrigin });
+    sandboxServer = createSandboxServer({ root, port: SANDBOX_PORT, uiOrigin: allowedOrigin, publicHost: origins.sandboxHost });
     sandboxServer.on("error", (error) => console.error("Sandbox origin not started: " + error.message));
   }
   if (process.env.ICODE_UPDATE_CHECK !== "0")

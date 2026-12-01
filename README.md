@@ -42,6 +42,8 @@ Open http://127.0.0.1:5173. Labs 01/02 teach an approval filter in Node/Python. 
 
 Only run trusted local exercises and adapters. Code executes with your local permissions; loopback binding, Host/Origin checks and file validation are not an execution sandbox. Do not expose the API publicly. The file editor excludes dotfiles, generated directories, binary content and files over 100 KB. Symlinks are rejected by file operations; concurrent external filesystem mutation is outside the threat model.
 
+In GitHub Codespaces, the engine reads `CODESPACES=true`, `CODESPACE_NAME` and `GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN`. It works out exactly two forwarded origins: the UI at `https://<name>-5173.<domain>` and the sandbox at `https://<name>-<sandbox port>.<domain>`. The Vite allowed host, CORS, HMR (`wss`, port 443), the API's allowed Origin, `sandboxOrigin`, and the sandbox Host check and CSPs use those exact values. The API stays behind the Vite proxy. Everything still binds to 127.0.0.1. If the name or domain is not a strict lower-case hostname, or `CODESPACES` is not `true`, the engine logs why and keeps the loopback origins. There is no override variable and no wildcard. See [packages/web/origins.mjs](packages/web/origins.mjs).
+
 `WORKSHOP_CONTENT` selects an external content directory containing `exercises/<id>/lab.json`, `README.md`, `problem/` and `solution/`. `WORKSHOP_API_PORT` changes the API port and Vite proxy together. `WORKSHOP_ADAPTERS` explicitly lists installed plugin modules as a JSON array. See the [adapter contract](packages/adapter-api/README.md).
 
 ## Verify
