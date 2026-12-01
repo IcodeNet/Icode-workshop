@@ -204,6 +204,17 @@ textarea {
 .editor-footer {
   border-top: 1px solid var(--line);
 }
+/* The editor's keyboard hint shows while the editor has focus. */
+.editor-keys {
+  display: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workbench:has(.cm-editor.cm-focused) .editor-keys {
+  display: inline;
+}
 .hint {
   display: flex;
   gap: var(--space-4);

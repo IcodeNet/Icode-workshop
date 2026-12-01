@@ -131,8 +131,16 @@ test("keyboard focus enters the editor, Tab indents, and Escape then Tab leaves 
   await openStep09(page);
   await openPlaygroundFile(page, "sample.ts");
   const content = page.locator(".code-editor .cm-content");
+  const keys = "Tab indents. Press Escape, then Tab, to leave the editor.";
+  // The editor tells keyboard users how to leave it, and the footer shows the
+  // same line while the editor has focus.
+  await expect(editor(page)).toHaveAccessibleDescription(keys);
+  const footerHint = page.locator(".editor-footer .editor-keys");
+  await expect(footerHint).toBeHidden();
   await editor(page).focus();
   await expect(content).toBeFocused();
+  await expect(footerHint).toBeVisible();
+  await expect(footerHint).toHaveText(keys);
   await page.keyboard.press("Control+Home");
   await page.keyboard.press("Tab");
   await expect(content).toBeFocused();
@@ -141,6 +149,7 @@ test("keyboard focus enters the editor, Tab indents, and Escape then Tab leaves 
   await page.keyboard.press("Tab");
   await expect(content).not.toBeFocused();
   expect(await page.evaluate(() => document.activeElement && document.activeElement !== document.body)).toBe(true);
+  await expect(footerHint).toBeHidden();
   await page.keyboard.press("Shift+Tab");
   await expect(content).toBeFocused();
   await page.keyboard.press("Control+z");
