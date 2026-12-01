@@ -377,6 +377,19 @@ function headings(ctx) {
 }
 
 // ---------- 6. code: Shiki and Mermaid ----------
+// Mermaid parses label markup with its own sanitiser inside the sandbox
+// frame. An event handler in that markup never runs there (the sanitiser
+// drops it and the frame's CSP blocks inline handlers), yet parsing it still
+// trips the CSP. The source handed to the renderer therefore carries no event
+// handler attribute: from the first "<" on, every on* attribute name becomes
+// data-blocked-on*, which neither the browser nor Mermaid treats as a
+// handler. The source shown as text keeps what the author wrote.
+const HANDLER_ATTRIBUTE = /([\s/"'`])(on[^\s/>="'`]+\s*=)/gi;
+export function mermaidRenderSource(source) {
+  const start = source.indexOf("<");
+  if (start < 0) return source;
+  return source.slice(0, start) + source.slice(start).replace(HANDLER_ATTRIBUTE, "$1data-blocked-$2");
+}
 let highlighterPromise;
 async function highlighter() {
   highlighterPromise ??= import("shiki").then(async (shiki) => {
@@ -494,7 +507,7 @@ function code(ctx) {
         replacement =
           Buffer.byteLength(value) > LIMITS.mermaidBytes
             ? el("figure", { className: ["mermaid-diagram", "mermaid-too-large"] }, [el("figcaption", {}, [txt("Diagram too large to render")]), el("pre", { className: ["mermaid-source"] }, [el("code", {}, [txt(value)])])])
-            : el("figure", { className: ["mermaid-diagram"], dataSource: value }, [el("pre", { className: ["mermaid-source"] }, [el("code", {}, [txt(value)])])]);
+            : el("figure", { className: ["mermaid-diagram"], dataSource: mermaidRenderSource(value) }, [el("pre", { className: ["mermaid-source"] }, [el("code", {}, [txt(value)])])]);
       } else {
         let pre = null;
         if (ctx.highlight && Buffer.byteLength(value) <= LIMITS.codeBytes) {

@@ -242,6 +242,9 @@ test("hostile question blocks: no script runs before or after checking; a YAML b
   await q.getByText("prompt link").click();
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+  // The hostile diagram has rendered in its sandbox frame, so the console
+  // check covers it too: no Content Security Policy report from any frame.
+  await expect(lesson.locator("figure.mermaid-diagram")).toHaveClass(/mermaid-(rendered|failed)/, { timeout: 20000 });
   expect(problems).toEqual([]);
 });
 

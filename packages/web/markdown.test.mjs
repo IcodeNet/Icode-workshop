@@ -1,7 +1,7 @@
 // Lesson pipeline, components, URL policy and hostile input.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { renderLesson, renderSafe, renderCached, policy, parseMeta, preprocess, LIMITS, CACHE_LIMIT, cacheSize } from "./markdown.mjs";
+import { renderLesson, renderSafe, renderCached, policy, parseMeta, preprocess, LIMITS, CACHE_LIMIT, cacheSize, mermaidRenderSource } from "./markdown.mjs";
 import { renderDocument } from "./lessons.mjs";
 import { nativeCourse } from "./test-support/workspace-course.mjs";
 import { APPS_VIDEO_TAG } from "../core/apps-layout.mjs";
@@ -83,10 +83,31 @@ test("diff links on course pages are inactive text", async () => {
   assert.doesNotMatch(html, /#diff=/);
 });
 
+test("the Mermaid render source carries no event handler attribute; the rest of the source is unchanged", () => {
+  const cases = [
+    ['A["<img src=x onerror=alert(1)>"]', 'A["<img src=x data-blocked-onerror=alert(1)>"]'],
+    ['A["<IMG SRC=x OnError=alert(1)>"]', 'A["<IMG SRC=x data-blocked-OnError=alert(1)>"]'],
+    ["A[\"<img src='a>b' onerror=alert(1)>\"]", "A[\"<img src='a>b' data-blocked-onerror=alert(1)>\"]"],
+    ["A[\"<img src='x'onerror=alert(1)>\"]", "A[\"<img src='x'data-blocked-onerror=alert(1)>\"]"],
+    ['A["<img src=x\tonerror = alert(1)>"]', 'A["<img src=x\tdata-blocked-onerror = alert(1)>"]'],
+    ['A["<svg/onload=alert(1)>"]', 'A["<svg/data-blocked-onload=alert(1)>"]'],
+    ['A["<b onclick=a() onmouseover=b()>x</b>"]', 'A["<b data-blocked-onclick=a() data-blocked-onmouseover=b()>x</b>"]'],
+    ["A->>B: <img\nsrc=x\nonerror=alert(1)>", "A->>B: <img\nsrc=x\ndata-blocked-onerror=alert(1)>"],
+  ];
+  for (const [source, expected] of cases) {
+    const out = mermaidRenderSource("graph TD\n  " + source);
+    assert.equal(out, "graph TD\n  " + expected);
+    assert.doesNotMatch(out, /[\s/"']on[a-z]+\s*=/i);
+  }
+  // No markup: nothing changes, including words that start with "on".
+  for (const plain of ['graph TD\n  A["online = yes"] --> B', 'graph TD\n  A["line one<br/>line two"] --> B', "graph TD\n  click A call alert(1)"])
+    assert.equal(mermaidRenderSource(plain), plain);
+});
+
 test("Mermaid fences become sandbox placeholders with escaped source; oversized diagrams are not rendered", async () => {
   const { html } = await render('```mermaid\ngraph TD\n  A["<img src=x onerror=alert(1)>"] --> B\n```');
-  assert.match(html, /<figure class="mermaid-diagram" data-source="graph TD\n {2}A\[&#x22;<img src=x onerror=alert\(1\)>&#x22;\] --> B">/);
-  assert.match(html, /<pre class="mermaid-source"><code>graph TD\n {2}A\["&#x3C;img/);
+  assert.match(html, /<figure class="mermaid-diagram" data-source="graph TD\n {2}A\[&#x22;<img src=x data-blocked-onerror=alert\(1\)>&#x22;\] --> B">/);
+  assert.match(html, /<pre class="mermaid-source"><code>graph TD\n {2}A\["&#x3C;img src=x onerror=alert\(1\)>/);
   assert.doesNotMatch(html.replace(/data-source="[^"]*"/, ""), /<img/);
   const big = await render("```mermaid\n" + "A-->B\n".repeat(LIMITS.mermaidBytes / 5) + "```");
   assert.match(big.html, /mermaid-too-large/);
