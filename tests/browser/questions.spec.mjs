@@ -29,10 +29,21 @@ test.beforeEach(async () => {
 
 const API = "http://127.0.0.1:4317/api";
 const SECRETS = /fail closed|Failing closed|server-side filter is|authoritative status source|HOSTILE-EXPLANATION/i;
-function guard(page) {
+// The Mermaid sandbox frame (script-src 'self') blocks inline handlers in
+// hostile diagram labels. Mermaid's sanitiser parses every label as HTML at
+// every supported securityLevel, so Chrome reports the blocked handler while
+// parsing; nothing runs. With `sandboxReports`, exactly that report from the
+// sandbox frame is collected there instead of counting as a problem.
+const SANDBOX = "http://127.0.0.1:4318";
+const BLOCKED_HANDLER = /^Executing inline event handler violates the following Content Security Policy directive 'script-src 'self''\..*The action has been blocked\.$/;
+function guard(page, sandboxReports) {
   const problems = [];
   page.on("pageerror", (e) => problems.push("pageerror: " + e.message));
-  page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && problems.push("console: " + m.text()));
+  page.on("console", (m) => {
+    if (m.type() !== "error" || /Failed to load resource/.test(m.text())) return;
+    if (sandboxReports && BLOCKED_HANDLER.test(m.text()) && m.location().url.startsWith(SANDBOX + "/__icode/mermaid/")) return sandboxReports.push(m.text());
+    problems.push("console: " + m.text());
+  });
   page.on("dialog", async (d) => {
     problems.push("dialog: " + d.message());
     await d.dismiss();
@@ -222,7 +233,8 @@ test("a mark saved while the server is unreachable stays on this device and is s
 });
 
 test("hostile question blocks: no script runs before or after checking; a YAML bomb is an author warning", async ({ page }) => {
-  const problems = guard(page);
+  const sandboxReports = [];
+  const problems = guard(page, sandboxReports);
   await page.goto("/");
   await openStep(page, /3\.1 Hostile content/);
   const lesson = page.locator(".lesson-panel .lesson-html").first();
@@ -243,10 +255,73 @@ test("hostile question blocks: no script runs before or after checking; a YAML b
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => window.__xss)).toBeUndefined();
   // The hostile diagram has rendered in its sandbox frame, so the console
-  // check covers it too: no Content Security Policy report from any frame.
+  // check covers it too: the only report allowed is the sandbox CSP blocking
+  // the label's handler, and nothing from the label is left in the frame.
   await expect(lesson.locator("figure.mermaid-diagram")).toHaveClass(/mermaid-(rendered|failed)/, { timeout: 20000 });
+  const diagram = page.frames().find((f) => f.url() === SANDBOX + "/__icode/mermaid.html");
+  expect(await diagram.evaluate(frameLeftovers)).toEqual([]);
   expect(problems).toEqual([]);
 });
+
+// Everything in the diagram frame that could run script: on* attributes,
+// img, script, iframe and object elements, javascript: links.
+function frameLeftovers() {
+  const box = document.getElementById("d");
+  const found = [];
+  for (const el of box.querySelectorAll("*")) {
+    if (/^(img|image|script|iframe|object|embed|foreignobject)$/i.test(el.localName)) found.push(el.localName);
+    for (const a of el.attributes) if (/^on/i.test(a.name) || /javascript:/i.test(a.value)) found.push(el.localName + "[" + a.name + "]");
+  }
+  return found;
+}
+
+// Hostile label markup, plain and behind quotes, comments, raw-text elements,
+// CDATA and front matter. The
+// frame has no allow-modals, so the handler marks the frame's body instead of
+// calling alert.
+const IMG = "<img src=x onerror=document.body.dataset.xss=1>";
+const HOSTILE_DIAGRAMS = {
+  "plain label": `graph TD\n  A["${IMG}"] --> B`,
+  "quote opened in another label": `graph TD\n  A["<a b='"] --> B["${IMG}"] --> C["'"]`,
+  "quote opened in a Mermaid comment": `graph TD\n  %% <a b='\n  A["${IMG}"] --> B`,
+  "HTML comment": `graph TD\n  A["<!-- <a b=' -->${IMG}"] --> B`,
+  "RCDATA (textarea, title, xmp)": `graph TD\n  A["<textarea><a b='</textarea>${IMG}"] --> B["<title><a b='</title>${IMG}"] --> C["<xmp><a b='</xmp>${IMG}"]`,
+  CDATA: `graph TD\n  A["<svg><![CDATA[<a b=']]>${IMG}"] --> B`,
+  "front matter": `---\ntitle: "<a b='"\n---\ngraph TD\n  A["${IMG}"] --> B`,
+};
+for (const [name, source] of Object.entries(HOSTILE_DIAGRAMS))
+  test(`hostile diagram label (${name}): the sandbox CSP blocks the handler and nothing runs`, async ({ page }) => {
+    const sandboxReports = [];
+    const problems = guard(page, sandboxReports);
+    await page.goto("/");
+    // The same frame, attributes and message protocol the lesson pane uses.
+    const rendered = await page.evaluate(
+      ({ origin, source }) =>
+        new Promise((resolve, reject) => {
+          const iframe = document.createElement("iframe");
+          iframe.setAttribute("sandbox", "allow-scripts");
+          iframe.setAttribute("referrerpolicy", "no-referrer");
+          iframe.src = origin + "/__icode/mermaid.html";
+          const timer = setTimeout(() => reject(new Error("diagram frame did not answer")), 20000);
+          window.addEventListener("message", (event) => {
+            if (event.source !== iframe.contentWindow || event.data?.type !== "icode:mermaid") return;
+            if (event.data.ready) return iframe.contentWindow.postMessage({ type: "icode:mermaid-render", source, theme: "dark" }, "*");
+            clearTimeout(timer);
+            resolve(event.data.ok);
+          });
+          document.body.append(iframe);
+        }),
+      { origin: SANDBOX, source },
+    );
+    expect(rendered).toBe(true);
+    const diagram = page.frames().find((f) => f.url() === SANDBOX + "/__icode/mermaid.html");
+    expect(await diagram.evaluate(frameLeftovers)).toEqual([]);
+    await page.waitForTimeout(300);
+    expect(await diagram.evaluate(() => document.body.dataset.xss)).toBeUndefined();
+    expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+    // No other console error, no page error, no dialog.
+    expect(problems).toEqual([]);
+  });
 
 test("contrast in every theme: dark (default), light and high-contrast pass axe on answered questions", async ({ page }) => {
   const problems = guard(page);
