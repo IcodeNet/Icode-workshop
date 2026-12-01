@@ -140,18 +140,20 @@ export async function inventory(dir, { maxBytes = Infinity, maxFiles = MAX_FILES
     for (const item of await readdir(current, { withFileTypes: true })) {
       const rel = prefix ? prefix + "/" + item.name : item.name;
       const abs = join(current, item.name);
-      const info = await lstat(abs);
+      // bigint: nanosecond times, so a copy keeps the exact second (a stat Date is rounded to the millisecond).
+      const info = await lstat(abs, { bigint: true });
       if (!info.isSymbolicLink() && excluded(rel, info.isDirectory())) {
         skipped.push(rel);
         continue;
       }
       if (info.isSymbolicLink()) throw new Error("Symlinks are not supported: " + rel);
       if (info.isDirectory()) {
-        dirs.push({ rel, mode: info.mode });
+        dirs.push({ rel, mode: Number(info.mode) });
         await walk(abs, rel);
       } else if (info.isFile()) {
-        bytes += info.size;
-        files.push({ rel, size: info.size, mode: info.mode, mtime: info.mtime, atime: info.atime });
+        const size = Number(info.size);
+        bytes += size;
+        files.push({ rel, size, mode: Number(info.mode), mtimeNs: info.mtimeNs, atimeNs: info.atimeNs });
         if (files.length > maxFiles)
           throw Object.assign(new Error("Playground has more than " + maxFiles + " files"), { code: "TOO_LARGE" });
         if (bytes > maxBytes)
@@ -165,6 +167,24 @@ export async function inventory(dir, { maxBytes = Infinity, maxFiles = MAX_FILES
   await walk(dir, "");
   return { files, dirs, bytes, skipped };
 }
+const NS_PER_SECOND = 1_000_000_000n;
+
+/**
+ * A nanosecond time as the seconds `utimes` takes. `utimes` keeps whole microseconds (libuv truncates), and a double near
+ * today's epoch holds about a quarter of a microsecond, so the value is the middle of the time's microsecond: it truncates
+ * back to that microsecond and never into the next second. A stat Date, by contrast, is rounded to the millisecond, which
+ * moves a time in the last half-millisecond of a second into the next one.
+ */
+export function utimeSeconds(ns) {
+  let seconds = ns / NS_PER_SECOND;
+  let rest = ns % NS_PER_SECOND;
+  if (rest < 0n) {
+    seconds -= 1n;
+    rest += NS_PER_SECOND;
+  }
+  return Number(seconds) + (Number(rest / 1000n) + 0.5) / 1e6;
+}
+
 /** Copy an inventory exactly (content, mode, timestamps, empty directories). */
 async function copyTree(from, to, { files, dirs }) {
   await mkdir(to, { recursive: true });
@@ -172,7 +192,7 @@ async function copyTree(from, to, { files, dirs }) {
   for (const f of files) {
     const target = join(to, ...f.rel.split("/"));
     await copyFile(join(from, ...f.rel.split("/")), target);
-    await utimes(target, f.atime, f.mtime);
+    await utimes(target, utimeSeconds(f.atimeNs), utimeSeconds(f.mtimeNs));
   }
 }
 

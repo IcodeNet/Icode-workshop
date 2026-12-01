@@ -32,6 +32,9 @@ async function portReleased(port, ms = 15000) {
 // 400 ms each, so under load it can take far longer than an assertion's default 5 s. Wait for the state the server
 // reports (the button turns into Stop app), within that same bound, and only then for the frame.
 const PREVIEW_READY_MS = 45000;
+// The default 30 s test timeout would end a test before that bound, so a test that waits on a preview gets room for
+// each wait plus this much for the rest of the test.
+const PREVIEW_TEST_SLACK_MS = 30000;
 async function startPreview(page) {
   await page.getByRole("button", { name: "Start app", exact: true }).click();
   await expect(page.getByRole("button", { name: "Stop app", exact: true })).toBeVisible({ timeout: PREVIEW_READY_MS });
@@ -220,6 +223,7 @@ test("processes view lists previews and sidecars, shows sidecar logs and stops p
   page,
   request,
 }) => {
+  test.setTimeout(PREVIEW_READY_MS + PREVIEW_TEST_SLACK_MS); // one start
   const port = await previewPort(request);
   await page.goto("/");
   await page
@@ -251,6 +255,7 @@ test("a foreign process on the preview port can be freed after confirmation", as
   page,
   request,
 }) => {
+  test.setTimeout(2 * PREVIEW_READY_MS + PREVIEW_TEST_SLACK_MS); // a start and a stop
   const port = await previewPort(request);
   // Wait for an earlier preview's process tree to release the port.
   await portReleased(port);
