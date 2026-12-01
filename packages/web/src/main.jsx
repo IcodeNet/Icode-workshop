@@ -61,7 +61,7 @@ import {
 import { StepHeader, StepList, StepListActions, StepSummary, stepStore, useStepTests } from "./steps.jsx";
 import { stepNumber, fullOutline, stepNumbers } from "./ux/step-numbers.js";
 import { UiNotice, useUiReveal } from "./ui-reveal.jsx";
-import { Badge, Button, ExternalLink, Icon, PageHeader, Prose, Select, Tab, TabList, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
+import { Badge, Button, ExternalLink, Icon, PageHeader, Prose, Select, Tab, TabList, TabOverflow, Tip, TipButton, TipLayer, shortBinding } from "./controls.jsx";
 import { taskLine } from "./ux/task.js";
 import { codeTestState, nextAction, stripStatus as stripLine } from "./ux/run-state.js";
 import { savesResult } from "./ux/step-tests.js";
@@ -134,6 +134,17 @@ const RUNTIME_NAMES = { node: "Node.js", python: "Python", dotnet: ".NET", rust:
 const runtimeName = (id) => RUNTIME_NAMES[id] || id;
 /** Share of the workbench column the results take after a failed run. */
 const FAILED_OUTPUT_SHARE = 0.6;
+/** Lines of Your code that stay in view beside the results. */
+const KEEP_EDITOR_LINES = 8;
+/** Lines of Your code that stay in view on a column too short for the kept lines and the results. */
+const FEW_EDITOR_LINES = 4;
+/** The editor's own padding around its lines. */
+const EDITOR_PADDING = 8;
+/** Around the editor and the results: the view line, the editor footer, the splitter, the output tabs, borders and
+ * the reveal margin. */
+const DRAWER_CHROME = 132;
+/** The results body never gets smaller than the verdict and one failing test. */
+const MIN_DRAWER_BODY = 96;
 const VIEWS = {
   playground: { label: "Your code", line: "where you write and run", tip: "Your working copy of this step. Edits are saved in your course folder. Nothing here changes the starter or the solution." },
   problem: { label: "Starter", line: "what you began with, read-only", tip: "The code this step starts from. Read-only: looking at it never changes your code." },
@@ -164,7 +175,11 @@ function TaskLine({ text }) {
   useLayoutEffect(() => {
     const node = line.current;
     if (!node) return;
-    const measure = () => setClipped(!expanded && node.scrollHeight > node.clientHeight + 1);
+    // Measured only while folded: folding back keeps "Show all" beside the task, so the task is measured at the
+    // width it has with the button, and the two never take turns.
+    const measure = () => {
+      if (!expanded) setClipped(node.scrollHeight > node.clientHeight + 1);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
@@ -248,6 +263,8 @@ function App({ trackInfo = null }) {
   const [busy, setBusy] = useState(false);
   // The last test run of this step ("What to do" strip): passed, status, variant, edited since.
   const [run, setRun] = useState(null);
+  // The run after which the learner resized the editor: from then on the splitter decides, not the results drawer.
+  const drawerResized = useRef(null);
   // Your code changed since its last run (kept until the next Your code run or another step).
   const [codeEdited, setCodeEdited] = useState(false);
   // Narrow screens show one pane at a time behind a tab bar; each pane keeps
@@ -347,6 +364,7 @@ function App({ trackInfo = null }) {
   const [observeWork, workSize] = useSize();
   // The pinned bar's height: scrolling a control into view in the column keeps it clear of the bar.
   const [observeBar, barSize] = useSize();
+  const outputTabs = useRef(null);
   const workColumn = useCallback((node) => {
     workRef.current = node;
     observeWork(node);
@@ -382,11 +400,14 @@ function App({ trackInfo = null }) {
     setAnnouncement("");
     afterLayout(() => setAnnouncement(text));
   }
-  /** Bring a result in the output drawer into view in its pane; focus stays put. */
+  /** Bring a result in the output drawer into view in its pane; focus stays put. The whole drawer lines up with
+   * the pane's bottom, so as much of the code as fits stays in view above it. */
   function revealOutput(selector) {
     revealWhenSettled(
       () => (selector && document.querySelector(selector)) || document.getElementById("pane-output"),
       (moved) => setReturnTo((previous) => previous ?? moved),
+      1000,
+      { end: !selector },
     );
   }
   function backToCode() {
@@ -1549,11 +1570,30 @@ function App({ trackInfo = null }) {
   const workH = workSize.height;
   let workStyle;
   if (workH > 0) {
-    const editor = panes.view.output ? Math.max(160, workH - 190) : Math.round(Math.min(Math.max(panes.layout.editor * workH, 160), Math.max(160, workH - 48)));
+    let editor = panes.view.output ? Math.max(160, workH - 190) : Math.round(Math.min(Math.max(panes.layout.editor * workH, 160), Math.max(160, workH - 48)));
     let output = outputFull ? Math.max(160, workH - 70) : Math.max(110, Math.round(workH - editor - 96));
-    // A failed run grows the results to most of the column; the bar above stays pinned, the code scrolls under it.
-    if (run && !run.passed && run.status !== "cancelled" && !outputFull && !panes.view.output) output = Math.max(output, Math.round(workH * FAILED_OUTPUT_SHARE));
+    let body = null;
+    // A failed run opens the results as a drawer under the pinned bar: they grow towards most of the column, the
+    // editor gives way down to eight lines (never below), and the results scroll inside what is left. Without the
+    // editor beside them, the results simply grow.
+    if (run && !run.passed && run.status !== "cancelled" && !outputFull && !panes.view.output) {
+      const grown = Math.max(output, Math.round(workH * FAILED_OUTPUT_SHARE));
+      if (tabbed || editorHidden || drawerResized.current === run) output = grown;
+      else {
+        const lineH = editorRef.current?.defaultLineHeight || 22;
+        const room = workH - barSize.height - DRAWER_CHROME;
+        const keep = Math.min(editor, Math.round(KEEP_EDITOR_LINES * lineH + EDITOR_PADDING));
+        // The results never get less room than before the run; on a short column the kept lines give way to that,
+        // down to a few, so the code's first lines stay in view without scrolling.
+        const least = Math.max(MIN_DRAWER_BODY, output);
+        const floor = Math.min(keep, Math.max(Math.round(room - least), Math.round(FEW_EDITOR_LINES * lineH + EDITOR_PADDING)));
+        editor = Math.max(floor, Math.min(editor, Math.round(room - grown)));
+        body = Math.max(least, Math.round(room - editor));
+        output = body;
+      }
+    }
     workStyle = { "--editor-h": editor + "px", "--output-h": output + "px", "--workbench-bar-h": Math.round(barSize.height) + "px" };
+    if (body) workStyle["--output-body-max"] = body + "px";
   }
   return (
     <div className={theme.className} style={theme.style}>
@@ -1928,27 +1968,34 @@ function App({ trackInfo = null }) {
                       code views stay in reach while the column scrolls to the results. */}
                   <div className={"workbench-bar" + (editorHidden ? " pane-hidden" : "")} ref={observeBar}>
                     <section className="task-strip" aria-label="What to do" data-tour="strip">
-                      <span className="task-label">What to do</span>
-                      <span className="task-step">Step {stepNumber(stepLabels, selected)}</span>
-                      <TaskLine text={task?.text ?? ""} />
-                      <span className="task-status">{stripStatus}</span>
-                      {next === "failures" && (
-                        <Tip text="Opens the test results at the top, where the first failing check is named. Changes nothing.">
-                          <Button variant="primary" onClick={showFailures}>See what failed</Button>
-                        </Tip>
-                      )}
-                      {next === "next" && (
-                        <Tip text={(testable ? "All tests pass. Opens step " : "Opens step ") + stepNumber(stepLabels, nextId) + "; your code for this step is kept."} binding={bindings["nav.next"]?.[0]}>
-                          <Button variant="primary" disabled={busy} onClick={() => choose(nextId)}>Next step →</Button>
-                        </Tip>
-                      )}
-                      {testable && (
-                        <Tip text={runTip} binding={bindings["tests.run"]?.[0]}>
-                          <Button variant={next === "run" ? "primary" : "secondary"} disabled={busy} onClick={test} data-ui="run-tests" data-tour="run">
-                            Run tests
-                          </Button>
-                        </Tip>
-                      )}
+                      <span className="task-where">
+                        <span className="task-label">What to do</span>
+                        <span className="task-step">Step {stepNumber(stepLabels, selected)}</span>
+                      </span>
+                      <div className="task-text">
+                        <TaskLine text={task?.text ?? ""} />
+                      </div>
+                      {/* The status and the actions stay together on the strip's first row; the task gives way. */}
+                      <div className="task-actions">
+                        <span className="task-status">{stripStatus}</span>
+                        {next === "failures" && (
+                          <Tip text="Opens the test results at the top, where the first failing check is named. Changes nothing.">
+                            <Button variant="primary" onClick={showFailures}>See what failed</Button>
+                          </Tip>
+                        )}
+                        {next === "next" && (
+                          <Tip text={(testable ? "All tests pass. Opens step " : "Opens step ") + stepNumber(stepLabels, nextId) + "; your code for this step is kept."} binding={bindings["nav.next"]?.[0]}>
+                            <Button variant="primary" disabled={busy} onClick={() => choose(nextId)}>Next step →</Button>
+                          </Tip>
+                        )}
+                        {testable && (
+                          <Tip text={runTip} binding={bindings["tests.run"]?.[0]}>
+                            <Button variant={next === "run" ? "primary" : "secondary"} disabled={busy} onClick={test} data-ui="run-tests" data-tour="run">
+                              Run tests
+                            </Button>
+                          </Tip>
+                        )}
+                      </div>
                     </section>
                     <div className="workbench-toolbar">
                       <TabList aria-label="Code view" data-tour="views">
@@ -2154,32 +2201,6 @@ function App({ trackInfo = null }) {
                       </span>
                       <span>{runtimeName(exercise.runtime)}</span>
                     </div>
-                    {tab !== "diff" && (
-                      <TouchedFiles
-                        selected={selected}
-                        refreshKey={workspaceKey}
-                        busy={busy}
-                        canLaunch={editors.some((e) => e.available && !e.terminal)}
-                        onOpen={(name, line) => openAtLine(name, line).catch((e) => setResult(e.message))}
-                        onLaunch={launchAt}
-                        onReset={resetFile}
-                        onDiff={(name) => openDiff({ a: selected + ".problem", b: selected + ".solution", file: name })}
-                      />
-                    )}
-                    {tab !== "diff" && (
-                      <FileTree
-                        names={readOnlyView ? referenceFiles : files}
-                        selected={shownFile}
-                        busy={busy}
-                        onSelect={(name) =>
-                          (readOnlyView ? openReference(name) : openFile(name)).catch((e) => {
-                            setResult(e.message);
-                            setPanel("console");
-                          })
-                        }
-                      />
-                    )}
-                    <CloudLinks cloud={appInfo?.cloud} />
                   </section>
                   </PanelBoundary>
                   {!editorHidden && !tabbed && (
@@ -2191,14 +2212,21 @@ function App({ trackInfo = null }) {
                       collapsed={panes.view.output}
                       container={workRef}
                       limits={LIMITS.editor}
-                      onChange={(v, commit) => panes.setSize("editor", v, commit)}
+                      onChange={(v, commit) => {
+                        drawerResized.current = run;
+                        panes.setSize("editor", v, commit);
+                      }}
                       onToggle={() => panes.setCollapsed("output")}
-                      onReset={() => panes.setSize("editor", DEFAULT_LAYOUTS[panes.vclass].editor, true)}
+                      onReset={() => {
+                        drawerResized.current = run;
+                        panes.setSize("editor", DEFAULT_LAYOUTS[panes.vclass].editor, true);
+                      }}
                     />
                   )}
                   <PanelBoundary name="output panel" resetKey={selected}>
                   <section id="pane-output" className={"output-panel" + (tabbed ? (narrowTab === "code" ? " pane-hidden" : "") : panes.view.output ? " output-collapsed" : "") + (outputFull ? " output-maximised" : "")} aria-label="Output">
                     <div className="output-head">
+                    <div className="output-tabs" ref={outputTabs}>
                     <TabList aria-label="Output panels">
                       {["preview", "tools", "console", "tests", "actions", "processes", "saved", "update", "tutor"].map(
                         (item) => (
@@ -2223,8 +2251,11 @@ function App({ trackInfo = null }) {
                         ),
                       )}
                     </TabList>
+                    </div>
+                    <TabOverflow row={outputTabs} noun="panels" />
                     <PaneControls pane="output" panes={panes} bindings={bindings} collapsed={panes.view.output} />
                     </div>
+                    <div className="output-body">
                     {panel === "saved" ? (
                       <SavedPanel
                         selected={selected}
@@ -2542,7 +2573,39 @@ function App({ trackInfo = null }) {
                         />
                       </>
                     )}
+                    </div>
                   </section>
+                  </PanelBoundary>
+                  {/* The step's files sit below the output, so the editor and the results it produces are neighbours. */}
+                  <PanelBoundary name="step files" resetKey={selected}>
+                  <div className={"workbench-files" + (editorHidden ? " pane-hidden" : "")}>
+                    {tab !== "diff" && (
+                      <TouchedFiles
+                        selected={selected}
+                        refreshKey={workspaceKey}
+                        busy={busy}
+                        canLaunch={editors.some((e) => e.available && !e.terminal)}
+                        onOpen={(name, line) => openAtLine(name, line).catch((e) => setResult(e.message))}
+                        onLaunch={launchAt}
+                        onReset={resetFile}
+                        onDiff={(name) => openDiff({ a: selected + ".problem", b: selected + ".solution", file: name })}
+                      />
+                    )}
+                    {tab !== "diff" && (
+                      <FileTree
+                        names={readOnlyView ? referenceFiles : files}
+                        selected={shownFile}
+                        busy={busy}
+                        onSelect={(name) =>
+                          (readOnlyView ? openReference(name) : openFile(name)).catch((e) => {
+                            setResult(e.message);
+                            setPanel("console");
+                          })
+                        }
+                      />
+                    )}
+                    <CloudLinks cloud={appInfo?.cloud} />
+                  </div>
                   </PanelBoundary>
                   <section className={"hint" + (panes.maximised === "output" ? " pane-hidden" : "")}>
                     <span className="hint-icon">i</span>

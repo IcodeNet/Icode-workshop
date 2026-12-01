@@ -248,6 +248,60 @@ export function TabList({ children, className = "tabs", ...props }) {
   );
 }
 
+/**
+ * The end of a tab row that scrolls sideways (`row` holds the TabList). While
+ * tabs are out of view, a button says how many and names them, and scrolls
+ * them into view; while every tab fits, it renders nothing.
+ */
+export function TabOverflow({ row, noun = "tabs" }) {
+  const [out, setOut] = useState({ side: "", names: [] });
+  useLayoutEffect(() => {
+    const list = row.current?.querySelector('[role="tablist"]');
+    if (!list) return;
+    const measure = () => {
+      const box = list.getBoundingClientRect();
+      const tabs = [...list.querySelectorAll('[role="tab"]')];
+      const name = (tab) => tab.textContent.trim();
+      const after = tabs.filter((tab) => tab.getBoundingClientRect().right > box.right + 1).map(name);
+      const before = tabs.filter((tab) => tab.getBoundingClientRect().left < box.left - 1).map(name);
+      const next = after.length ? { side: "after", names: after } : before.length ? { side: "before", names: before } : { side: "", names: [] };
+      setOut((prev) => (prev.side === next.side && prev.names.join("|") === next.names.join("|") ? prev : next));
+      // The row fades out at the side where tabs continue, so a cut tab reads as "more this way".
+      row.current.dataset.overflow = [after.length ? "after" : "", before.length ? "before" : ""].join(" ").trim();
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    for (const tab of list.querySelectorAll('[role="tab"]')) observer.observe(tab);
+    list.addEventListener("scroll", measure, { passive: true });
+    return () => {
+      observer.disconnect();
+      list.removeEventListener("scroll", measure);
+    };
+  }, [row]);
+  if (!out.side) return null;
+  const count = out.names.length;
+  const words = count + " more " + noun + ": " + out.names.join(", ");
+  return (
+    <Tip text={"Scrolls the row to " + out.names.join(", ") + ". Changes nothing."}>
+      <Button
+        compact
+        variant="ghost"
+        className="tab-overflow"
+        icon={out.side === "after" ? "chevron-right" : "chevron-left"}
+        aria-label={"Show " + words}
+        data-overflow={out.side}
+        onClick={() => {
+          const list = row.current?.querySelector('[role="tablist"]');
+          if (list) list.scrollLeft = out.side === "after" ? list.scrollWidth : 0;
+        }}
+      >
+        {count + " more"}
+      </Button>
+    </Tip>
+  );
+}
+
 /** A short label with a tone: neutral, accent, info, success, warning or danger. */
 export function Badge({ tone = "neutral", className = "", children, ...props }) {
   return (
