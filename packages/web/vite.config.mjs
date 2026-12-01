@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { publicOrigins } from "./origins.mjs";
 
 // The UI origin must never serve course content: a sandboxed
 // app that navigates its frame or a popup to this origin must not get HTML
@@ -17,10 +18,12 @@ const real = (p) => {
     return p;
   }
 };
-export const UI_ORIGIN = "http://127.0.0.1:5173";
+// Local: 127.0.0.1 only. In GitHub Codespaces: the exact forwarded https origins (see origins.mjs).
+const origins = publicOrigins();
+export const UI_ORIGIN = origins.ui;
 const api = "http://127.0.0.1:" + (process.env.WORKSHOP_API_PORT || "4317");
 const nonce = randomBytes(18).toString("base64url");
-export function uiCsp(nonceValue = nonce) {
+export function uiCsp(nonceValue = nonce, o = origins) {
   return [
     "default-src 'self'",
     // Dev injects inline module scripts (React refresh) with this nonce; the
@@ -30,9 +33,9 @@ export function uiCsp(nonceValue = nonce) {
     "img-src 'self' data: https: http://127.0.0.1:* http://localhost:*",
     "media-src 'self' https: http:",
     "font-src 'self' data:",
-    "connect-src 'self' ws://127.0.0.1:5173 ws://localhost:5173",
-    // Sandbox origin, previews and loopback tools only.
-    "frame-src http://127.0.0.1:* http://localhost:*",
+    o.codespace ? `connect-src 'self' ${o.hmrOrigin}` : "connect-src 'self' ws://127.0.0.1:5173 ws://localhost:5173",
+    // Sandbox origin, previews and loopback tools only; in a codespace, the forwarded sandbox origin only.
+    o.codespace ? `frame-src ${o.sandbox}` : "frame-src http://127.0.0.1:* http://localhost:*",
     "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
@@ -91,6 +94,8 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     cors: { origin: UI_ORIGIN },
+    // Behind Codespaces forwarding: the exact forwarded host, and HMR over wss on 443.
+    ...(origins.codespace ? { allowedHosts: [origins.uiHost], hmr: { protocol: "wss", clientPort: 443 } } : {}),
     headers: securityHeaders(uiCsp()),
     fs: {
       strict: true,
@@ -108,6 +113,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     cors: { origin: UI_ORIGIN },
+    ...(origins.codespace ? { allowedHosts: [origins.uiHost] } : {}),
     headers: securityHeaders(uiCsp(null)),
     proxy: { "/api": api },
   },

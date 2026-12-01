@@ -245,14 +245,20 @@ export function trackPrefix(root) {
   return track ? "/t/" + track : "";
 }
 /** @returns {import('node:http').Server} */
-export function createSandboxServer({ root, port, uiOrigin = "http://127.0.0.1:5173" }) {
-  const hosts = ["127.0.0.1:" + port, "localhost:" + port];
+export function createSandboxServer({ root, port, uiOrigin = "http://127.0.0.1:5173", publicHost }) {
+  // Loopback, plus the one exact forwarded host when the workshop runs in GitHub Codespaces (see origins.mjs).
+  const hosts = ["127.0.0.1:" + port, "localhost:" + port, ...(publicHost ? [publicHost] : [])];
+  // In a codespace, "same-site" is every page on github.dev: app.github.dev is not on the Public Suffix List, so other
+  // codespaces share the site. There, course and workspace content is same-origin only, and a same-site request is served
+  // only as a frame (frame-ancestors pins those to the UI) or as a course image under /asset/ for the lesson's <img>.
+  const codespace = Boolean(publicHost);
+  const contentCorp = codespace ? "same-origin" : "same-site";
   const clientFile = async (name) => (await readFile(join(here, "sandbox-client", name), "utf8")).replaceAll("%ICODE_UI_ORIGIN%", JSON.stringify(uiOrigin).slice(1, -1));
   const base = (res, status, type, body, extra = {}) => {
     res.writeHead(status, {
       "content-type": type,
       "x-content-type-options": "nosniff",
-      "cross-origin-resource-policy": "same-site",
+      "cross-origin-resource-policy": contentCorp,
       "referrer-policy": "no-referrer",
       "cache-control": "no-store",
       "content-security-policy": appCsp(uiOrigin),
@@ -366,6 +372,12 @@ export function createSandboxServer({ root, port, uiOrigin = "http://127.0.0.1:5
         return text(res, 403, "Service workers are not allowed on the workshop sandbox");
       const url = new URL(req.url, "http://sandbox.invalid");
       let segments = urlSegments(url.pathname);
+      if (codespace && site === "same-site" && !engineAsset) {
+        // Decided on the parsed path, the one the router uses, never on the raw request line.
+        const dest = req.headers["sec-fetch-dest"];
+        const courseImage = dest === "image" && (segments[0] === "asset" || (segments[0] === "t" && segments[2] === "asset"));
+        if (dest !== "iframe" && !courseImage) return text(res, 403, "Same-site request denied: only the workshop UI's frames and lesson images load from the sandbox");
+      }
       // /t/<track>/…: a track's apps. The id is checked against the declared
       // tracks before any path is built from it.
       let track;
