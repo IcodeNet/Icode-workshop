@@ -198,6 +198,22 @@ test("Compare opens unified in a narrow pane and side by side in a wide one; a c
   await expect(file.locator("table.diff-table.unified")).toBeVisible();
 });
 
+test("a link's view applies to its own comparison only: a later link without one follows the pane width", async ({ page }) => {
+  await page.setViewportSize({ width: 2400, height: 1100 });
+  await page.goto("/?diff=01.problem..01.solution&view=unified&file=index.mjs");
+  const file = page.getByRole("region", { name: "Diff of index.mjs" });
+  expect(await page.locator(".diff-view").evaluate((n) => n.clientWidth)).toBeGreaterThanOrEqual(700);
+  await expect(file.locator("table.diff-table.unified")).toBeVisible();
+  // The lesson's own diff link carries no view: Compare stays open and shows the wide pane's side by side.
+  await page.getByRole("article").getByRole("link", { name: "the step diff" }).click();
+  await expect(page).not.toHaveURL(/view=/);
+  await expect(file.locator("table.diff-table.split")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Side by side", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(file.locator("mark.word-change").first()).toBeVisible();
+  // The link changed nothing in the preferences.
+  expect(await page.evaluate(async () => (await (await fetch("/api/preferences")).json()).ui.diffLayout)).toBe("auto");
+});
+
 test("the What to do strip names the task, shows the test state and makes Run tests the primary action", async ({ page }) => {
   test.setTimeout(60000);
   await page.goto("/");

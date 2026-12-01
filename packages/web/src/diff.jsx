@@ -180,7 +180,7 @@ function StepSelect({ side, step, version, catalog, labels, onChange, disabled }
 const SHORTCUTS = [
   ["j / k", "next / previous file"],
   ["n / p", "next / previous change"],
-  ["u", "unified or side-by-side"],
+  ["u", "unified or side by side (side by side marks changed characters)"],
   ["w", "ignore whitespace"],
   ["o", "expand or collapse all files"],
   ["c", "copy a link to this diff"],
@@ -227,7 +227,8 @@ export function DiffView({ catalog, labels, selected, initial, layout = "auto", 
     if (!initial) return;
     setA(splitSide(initial.a));
     setB(splitSide(initial.b));
-    if (initial.view) setLinkView(layoutChoice(initial.view));
+    // Each comparison brings its own view: one without a view follows the saved choice or the pane width.
+    setLinkView(initial.view ? layoutChoice(initial.view) : null);
     if (initial.ws !== undefined) setWhitespace(initial.ws === true);
     setFocus(initial.file ?? null);
   }, [initial?.key]);
@@ -384,10 +385,10 @@ export function DiffView({ catalog, labels, selected, initial, layout = "auto", 
       </p>
       <div className="file-tools diff-controls">
         <div role="group" aria-label="Diff layout">
-          <Tip text="Show the two versions next to each other. Shortcut: u.">
+          <Tip text="Show the two versions next to each other, with the changed characters marked. Shortcut: u.">
             <button aria-pressed={view === "split"} onClick={() => setView("split")}>Side by side</button>
           </Tip>
-          <Tip text="Show the changes as one list, left side first. Shortcut: u.">
+          <Tip text="Show the changes as one list, left side first, without character marks. Shortcut: u.">
             <button aria-pressed={view === "unified"} onClick={() => setView("unified")}>Unified</button>
           </Tip>
         </div>
