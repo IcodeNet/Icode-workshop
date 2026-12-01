@@ -5,6 +5,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { editorText, expectEditor, moreAction, moreControl } from "./editor.mjs";
+import { headerSettled } from "./fresh-state.mjs";
 
 const SAMPLES = { "sample.ts": "ts", "sample.js": "js", "sample.json": "json", "sample.py": "py", "Sample.cs": "cs", "notes.md": "md", "config.yaml": "yaml" };
 
@@ -52,7 +53,7 @@ test.beforeAll(async ({ browser }, testInfo) => {
   const { baseURL, storageState, viewport } = testInfo.project.use;
   const context = await browser.newContext({ baseURL, storageState, viewport });
   try {
-    for (const [side, name] of [...Object.keys(SAMPLES).map((name) => ["09.problem", name]), ["09.solution", "sample.ts"]]) {
+    for (const [side, name] of ["09.problem", "09.solution"].flatMap((side) => Object.keys(SAMPLES).map((name) => [side, name]))) {
       const response = await context.request.get("/api/highlight?side=" + side + "&path=" + encodeURIComponent(name), { timeout: 60000 });
       expect(response.ok(), side + " " + name).toBe(true);
     }
@@ -61,6 +62,9 @@ test.beforeAll(async ({ browser }, testInfo) => {
     await page.getByRole("button", { name: /^5\.1 Code samples/ }).first().click({ timeout: 60000 });
     await page.getByRole("tab", { name: "Starter", exact: true }).click({ timeout: 60000 });
     await expect(page.locator("pre.code.highlighted .tok").first()).toBeVisible({ timeout: 60000 });
+    // The diff view: its modules, and both sides of every file it highlights.
+    await page.goto("/?diff=09.problem..09.solution&view=split");
+    await expect(page.getByRole("region", { name: "Diff of sample.js" }).locator(".diff-code.ctx .tok").first()).toBeVisible({ timeout: 60000 });
   } finally {
     await context.close();
   }
@@ -163,8 +167,20 @@ test("keyboard focus enters the editor, Tab indents, and Escape then Tab leaves 
   await expect(page.getByRole("paragraph").filter({ hasText: keys })).toHaveCount(0);
   await expect(page.locator("#editor-keys-description")).toHaveAttribute("hidden", "");
   const footerHint = page.locator(".editor-footer .editor-keys");
-  // The footer's place within the workbench (focus may scroll the pane itself).
-  const footerTop = () => page.locator(".editor-footer").evaluate((n) => n.getBoundingClientRect().top - n.closest(".workbench").getBoundingClientRect().top);
+  // The footer's place in the workbench's layout: its offset from the workbench
+  // plus what every box between them is scrolled by, so focus scrolling the
+  // pane, or a box inside the workbench, does not move the reading.
+  const footerTop = () =>
+    page.locator(".editor-footer").evaluate((n) => {
+      const workbench = n.closest(".workbench");
+      let scrolled = 0;
+      for (let box = n.parentElement; box && box !== workbench; box = box.parentElement) scrolled += box.scrollTop;
+      return n.getBoundingClientRect().top - workbench.getBoundingClientRect().top + scrolled;
+    });
+  // Late header notices resize the panes: read once they have settled, with the
+  // editor in view, so focusing it has nothing to scroll into view.
+  await headerSettled(page);
+  await editor(page).scrollIntoViewIfNeeded();
   const top = await footerTop();
   await expect(footerHint).toBeHidden();
   await editor(page).focus();
@@ -197,8 +213,20 @@ test("at 390 wide the editor's keyboard hint shows in full, in its short form", 
   await page.getByLabel("Project file").selectOption("sample.ts");
   await expect(editor(page)).toBeVisible();
   const footerHint = page.locator(".editor-footer .editor-keys");
-  // The footer's place within the workbench (focus may scroll the pane itself).
-  const footerTop = () => page.locator(".editor-footer").evaluate((n) => n.getBoundingClientRect().top - n.closest(".workbench").getBoundingClientRect().top);
+  // The footer's place in the workbench's layout: its offset from the workbench
+  // plus what every box between them is scrolled by, so focus scrolling the
+  // pane, or a box inside the workbench, does not move the reading.
+  const footerTop = () =>
+    page.locator(".editor-footer").evaluate((n) => {
+      const workbench = n.closest(".workbench");
+      let scrolled = 0;
+      for (let box = n.parentElement; box && box !== workbench; box = box.parentElement) scrolled += box.scrollTop;
+      return n.getBoundingClientRect().top - workbench.getBoundingClientRect().top + scrolled;
+    });
+  // Late header notices resize the panes: read once they have settled, with the
+  // editor in view, so focusing it has nothing to scroll into view.
+  await headerSettled(page);
+  await editor(page).scrollIntoViewIfNeeded();
   const top = await footerTop();
   await editor(page).focus();
   await expect(footerHint).toBeVisible();

@@ -488,14 +488,10 @@ for (const [name, size, collapse] of [
     const column = page.locator('[data-scroll-pane="workbench"]');
     const bar = page.locator(".workbench-bar");
     // Late notices change the column's height, and a scroll made before they
-    // arrive is clamped to the shorter overflow: scroll once the header is settled, until it holds.
+    // arrive is clamped to the shorter overflow: scroll once the header is settled.
     await headerSettled(page);
-    await expect
-      .poll(async () => {
-        await column.evaluate((n) => n.scrollTo(0, 180));
-        return column.evaluate((n) => n.scrollTop);
-      })
-      .toBeGreaterThan(100);
+    await column.evaluate((n) => n.scrollTo(0, 180));
+    await expect.poll(() => column.evaluate((n) => n.scrollTop)).toBeGreaterThan(100);
     // Code really is under the bar now, so the checks below mean something.
     const under = await page.evaluate(() => {
       const b = document.querySelector(".workbench-bar").getBoundingClientRect();

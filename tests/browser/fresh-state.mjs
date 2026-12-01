@@ -2,26 +2,17 @@
 // preferences live in the shared fixture course (.workshop/preferences.json)
 // and a PUT merges into what is stored, so a test that stores only a few keys
 // inherits every other key an earlier spec left behind (density, interface
-// size, soft wrap, motion, the guided tour, closed modules). These helpers
+// size, soft wrap, motion, diff layout, the guided tour, closed modules). These helpers
 // store every key, and wait for the notices that load after the page.
 import { expect } from "@playwright/test";
+import { DEFAULT_UI } from "../../packages/web/src/ux/preferences.js";
 
-/** Every preference key at its default; the guided tour has run, every module in the step list is open. */
-export const FRESH_UI = Object.freeze({
-  theme: "dark",
-  uiScale: 100,
-  density: "comfortable",
-  editorFont: "system-mono",
-  editorFontSize: 12,
-  softWrap: false,
-  motion: "system",
-  logoAnimation: true,
-  restoreScroll: true,
-  tourDone: true,
-  dismissedWarnings: [],
-  shortcuts: {},
-  layout: {},
-});
+/**
+ * Every preference key at the app's own default (so a key the app adds is
+ * reset too), with the guided tour as done. putFreshPreferences opens every
+ * module in the step list.
+ */
+export const FRESH_UI = Object.freeze({ ...structuredClone(DEFAULT_UI), tourDone: true });
 
 /**
  * Store every preference key (FRESH_UI with `ui` on top) and clear this
@@ -40,7 +31,7 @@ export async function putFreshPreferences(page, ui = {}) {
         const r = await fetch("/api/preferences", {
           method: "PUT",
           headers: { "content-type": "application/json", "x-icode-session": token },
-          body: JSON.stringify({ ui: { modules, ...ui } }),
+          body: JSON.stringify({ ui: { ...ui, modules: { ...modules, ...ui.modules } } }),
         });
         if (r.ok) return;
         await new Promise((res) => setTimeout(res, 250));
