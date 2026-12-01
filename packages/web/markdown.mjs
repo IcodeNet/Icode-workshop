@@ -377,58 +377,6 @@ function headings(ctx) {
 }
 
 // ---------- 6. code: Shiki and Mermaid ----------
-// Mermaid parses label markup with its own sanitiser inside the sandbox
-// frame. An event handler in that markup never runs there (the sanitiser
-// drops it and the frame's CSP blocks inline handlers), yet parsing it still
-// trips the CSP. The source handed to the renderer therefore carries no event
-// handler attribute: inside each start tag, read the way an HTML parser reads
-// it, every on* attribute name becomes data-blocked-on*, which neither the
-// browser nor Mermaid treats as a handler. Text outside tags and attribute
-// values stay as written, and so does the source shown as text.
-const SPACE = /[\t\n\f\r ]/;
-export function mermaidRenderSource(source) {
-  let out = "";
-  let i = 0;
-  const n = source.length;
-  while (i < n) {
-    const lt = source.indexOf("<", i);
-    if (lt < 0 || lt + 1 >= n) {
-      out += source.slice(i);
-      break;
-    }
-    out += source.slice(i, lt + 1);
-    i = lt + 1;
-    if (!/[a-zA-Z]/.test(source[i])) continue;
-    // Tag name.
-    while (i < n && !SPACE.test(source[i]) && source[i] !== "/" && source[i] !== ">") out += source[i++];
-    // Attributes, up to the ">" that ends the tag.
-    while (i < n && source[i] !== ">") {
-      const c = source[i];
-      if (SPACE.test(c) || c === "/") {
-        out += c;
-        i++;
-        continue;
-      }
-      let name = source[i++];
-      while (i < n && !SPACE.test(source[i]) && !"/>=".includes(source[i])) name += source[i++];
-      out += /^on./i.test(name) ? "data-blocked-" + name : name;
-      let j = i;
-      while (j < n && SPACE.test(source[j])) j++;
-      if (source[j] !== "=") continue;
-      out += source.slice(i, j + 1);
-      i = j + 1;
-      while (i < n && SPACE.test(source[i])) out += source[i++];
-      const quote = source[i];
-      if (quote === '"' || quote === "'") {
-        const close = source.indexOf(quote, i + 1);
-        const stop = close < 0 ? n : close + 1;
-        out += source.slice(i, stop);
-        i = stop;
-      } else while (i < n && !SPACE.test(source[i]) && source[i] !== ">") out += source[i++];
-    }
-  }
-  return out;
-}
 let highlighterPromise;
 async function highlighter() {
   highlighterPromise ??= import("shiki").then(async (shiki) => {
@@ -543,12 +491,10 @@ function code(ctx) {
       const value = textOf(codeNode).replace(/\n$/, "");
       let replacement;
       if (lang === "mermaid") {
-        // The limit applies to the source the renderer receives.
-        const renderSource = mermaidRenderSource(value);
         replacement =
-          Buffer.byteLength(renderSource) > LIMITS.mermaidBytes
+          Buffer.byteLength(value) > LIMITS.mermaidBytes
             ? el("figure", { className: ["mermaid-diagram", "mermaid-too-large"] }, [el("figcaption", {}, [txt("Diagram too large to render")]), el("pre", { className: ["mermaid-source"] }, [el("code", {}, [txt(value)])])])
-            : el("figure", { className: ["mermaid-diagram"], dataSource: renderSource }, [el("pre", { className: ["mermaid-source"] }, [el("code", {}, [txt(value)])])]);
+            : el("figure", { className: ["mermaid-diagram"], dataSource: value }, [el("pre", { className: ["mermaid-source"] }, [el("code", {}, [txt(value)])])]);
       } else {
         let pre = null;
         if (ctx.highlight && Buffer.byteLength(value) <= LIMITS.codeBytes) {
