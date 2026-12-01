@@ -1882,7 +1882,7 @@ function App({ trackInfo = null }) {
                   {exercise.documents?.filter(doc => doc.path !== exercise.lesson?.path).map(doc => (
                     <details key={doc.path}><summary>{doc.title}</summary>{doc.html !== undefined ? <LessonHtml html={doc.html} toc={[]} sandboxOrigin={sandboxOrigin} stepId={selected} softWrap={prefs.ui.softWrap} /> : <Prose>{doc.content}</Prose>}</details>
                   ))}
-                  <ExerciseComplete app={appInfo} ids={ids} selected={selected} hasTests={testable} onChoose={(id) => choose(id)} />
+                  <ExerciseComplete app={appInfo} hasTests={testable} />
                   {exercise.media && (
                     <section className="lesson-media">
                       {exercise.media.src && (

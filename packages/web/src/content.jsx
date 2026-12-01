@@ -728,19 +728,20 @@ export function CoursePage({ name, stepId, config, course, ids, completed, catal
   );
 }
 
-/** Shown under the lesson of an exercise's last step. */
-export function ExerciseComplete({ app, ids, selected, onChoose, hasTests = true }) {
+/**
+ * Shown under the lesson of an exercise's last step. The lesson navigation
+ * below it carries the one Next action. A one-step exercise has no card,
+ * since "last step" says nothing there; only its feedback link, if any, shows.
+ */
+export function ExerciseComplete({ app, hasTests = true }) {
   if (!app?.exercise?.last) return null;
-  const index = ids.indexOf(selected);
-  const nextId = ids[index + 1];
+  const feedback = app.exerciseForm && <ExternalLink href={app.exerciseForm}>Give feedback on this exercise</ExternalLink>;
+  if ((app.exercise.steps?.length ?? 1) <= 1) return feedback ? <p className="exercise-feedback">{feedback}</p> : null;
   return (
     <section className="exercise-complete" aria-label="Exercise complete">
       <h3>Last step of “{app.exercise.title}”</h3>
       <p>{hasTests ? "When the tests pass, mark the step complete and move on." : "When you have read it, mark the step complete and move on."}</p>
-      {app.exerciseForm && (
-        <ExternalLink href={app.exerciseForm}>Give feedback on this exercise</ExternalLink>
-      )}{" "}
-      {nextId && <button onClick={() => onChoose(nextId)}>Next step →</button>}
+      {feedback}
     </section>
   );
 }
