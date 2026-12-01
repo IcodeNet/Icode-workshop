@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { selectWorkspace, workspacePath } from "./workspaces.mjs";
@@ -92,6 +92,27 @@ test("restore is exact: content, binary, dotfiles, empty dirs, modes and times; 
     const [entry] = await listSaved(root, "01");
     assert.equal(entry.files, 6); // index, util, README, .env, nested, blob
     assert.equal(entry.reason, "manual");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("restore keeps a modification time just before a second boundary in that second", async () => {
+  // Node's Stats Date rounds to the nearest millisecond, so x.9996 s used to come back as (x+1) s.
+  const root = await nativeCourse();
+  try {
+    await selectWorkspace(root, "01");
+    const pg = workspacePath(root, "01");
+    const file = join(pg, "index.mjs");
+    const when = 1796152925.9996;
+    await utimes(file, when, when);
+    const before = (await stat(file)).mtimeMs;
+    const saved = await savePlayground(root, "01", {});
+    await writeFile(file, "changed\n");
+    await restoreSaved(root, "01", saved.savedId);
+    const after = (await stat(file)).mtimeMs;
+    assert.equal(Math.floor(after / 1000), Math.floor(before / 1000), "same second");
+    assert.ok(Math.abs(after - before) < 0.01, `within 10 microseconds: ${before} -> ${after}`);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

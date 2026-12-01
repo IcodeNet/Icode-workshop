@@ -151,7 +151,9 @@ export async function inventory(dir, { maxBytes = Infinity, maxFiles = MAX_FILES
         await walk(abs, rel);
       } else if (info.isFile()) {
         bytes += info.size;
-        files.push({ rel, size: info.size, mode: info.mode, mtime: info.mtime, atime: info.atime });
+        // Times as seconds from mtimeMs/atimeMs, not the Date objects: Node rounds those
+        // to the nearest millisecond, which can carry a time into the next second.
+        files.push({ rel, size: info.size, mode: info.mode, mtime: info.mtimeMs / 1000, atime: info.atimeMs / 1000 });
         if (files.length > maxFiles)
           throw Object.assign(new Error("Playground has more than " + maxFiles + " files"), { code: "TOO_LARGE" });
         if (bytes > maxBytes)
