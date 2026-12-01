@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { selectWorkspace, workspacePath } from "./workspaces.mjs";
@@ -12,6 +12,7 @@ import {
   savePlayground,
   savedFilesPath,
   updateSaved,
+  utimeSeconds,
   validateSavedConfig,
   validateSavedId,
   writePreferences,
@@ -95,6 +96,45 @@ test("restore is exact: content, binary, dotfiles, empty dirs, modes and times; 
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("a time in the last half-millisecond of a second is saved and restored in that second", async () => {
+  const root = await nativeCourse();
+  try {
+    await selectWorkspace(root, "01");
+    const pg = workspacePath(root, "01");
+    const file = join(pg, "late.txt");
+    await writeFile(file, "late\n");
+    // 0.9996 s: a stat Date rounds this to the next whole second.
+    const late = 1796152925.9996;
+    await utimes(file, late, late);
+    const ns = async (path) => (await lstat(path, { bigint: true })).mtimeNs;
+    const original = await ns(file);
+    assert.equal(original / 1_000_000_000n, 1796152925n, "the file system keeps sub-second times");
+    assert.ok(original % 1_000_000_000n >= 999_500_000n, "the time is in the last half-millisecond");
+    const saved = await savePlayground(root, "01", { label: "late" });
+    const stored = await ns(join(await savedFilesPath(root, "01", saved.savedId), "late.txt"));
+    await rm(file);
+    await restoreSaved(root, "01", saved.savedId);
+    const restored = await ns(file);
+    // utimes keeps whole microseconds, so that is the resolution compared, exactly.
+    for (const [name, value] of [["saved copy", stored], ["restored file", restored]]) {
+      assert.equal(value / 1_000_000_000n, original / 1_000_000_000n, `the ${name} keeps the second`);
+      assert.equal(value / 1000n, original / 1000n, `the ${name} keeps the microsecond`);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("utimeSeconds keeps the second and the microsecond", () => {
+  // What a microsecond-truncating utimes keeps: the whole second, and the microseconds within it.
+  const kept = (seconds) => [Math.floor(seconds), Math.floor((seconds - Math.floor(seconds)) * 1e6)];
+  assert.deepEqual(kept(utimeSeconds(1796152925_999_999_999n)), [1796152925, 999_999]);
+  assert.deepEqual(kept(utimeSeconds(1796152925_999_599_000n)), [1796152925, 999_599]);
+  assert.deepEqual(kept(utimeSeconds(1796152925_000_000_000n)), [1796152925, 0]);
+  assert.equal(Math.floor(utimeSeconds(-1n)), -1, "before 1970, the second is still floored");
+  assert.equal(Math.floor(utimeSeconds(0n)), 0);
 });
 
 test("count and size are bounded; pinned saves survive pruning", async () => {
