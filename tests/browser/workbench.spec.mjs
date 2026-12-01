@@ -250,7 +250,8 @@ test("a step without tests shows its task, offers no Run tests and no Tests chip
   await expect(page.getByRole("button", { name: "Run tests", exact: true })).toHaveCount(0);
   await expect(header.locator(".step-tests")).toHaveCount(0);
   await expect(strip(page).getByRole("button", { name: "Next step →", exact: true })).toHaveClass(/primary/);
-  await expect(page.getByRole("region", { name: "Exercise complete" })).toContainText("When you have read it, mark the step complete and move on.");
+  // A one-step exercise has no "last step" card.
+  await expect(page.getByRole("region", { name: "Exercise complete" })).toHaveCount(0);
   // The shortcut runs nothing either.
   await page.locator("body").press("ControlOrMeta+Enter");
   await page.waitForTimeout(300);
@@ -563,3 +564,26 @@ for (const theme of THEMES)
       expect(withoutCode.clip, "the bar keeps its place").toEqual(withCode.clip);
       expect(withCode.png.equals(withoutCode.png), "the code shows through the bar").toBe(true);
     });
+
+test("the end of a lesson offers one Next; only the last step of a multi-step exercise shows the exercise card", async ({ page }) => {
+  await page.goto("/");
+  const lessonPane = page.locator("#pane-lesson .lesson-panel");
+  const nextControls = lessonPane.getByRole("button", { name: /^Next/ });
+  const card = page.getByRole("region", { name: "Exercise complete" });
+  // 2.1 is the only step of "Live applications": no card, one Next.
+  await openStep(page, /^2\.1 /);
+  await expect(lessonPane.locator(".lesson-nav")).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(lessonPane).not.toContainText("Last step of");
+  await expect(nextControls).toHaveCount(1);
+  await expect(nextControls).toHaveText("Next →");
+  // 1.2 ends the two-step "Approval filtering": the card says so, with no Next of its own.
+  await openStep(page, /^1\.2 /);
+  await expect(card).toContainText("Last step of “Approval filtering”");
+  await expect(card.getByRole("button")).toHaveCount(0);
+  await expect(nextControls).toHaveCount(1);
+  // 1.1 is not a last step: no card.
+  await openStep(page, /^1\.1 /);
+  await expect(card).toHaveCount(0);
+  await expect(nextControls).toHaveCount(1);
+});
