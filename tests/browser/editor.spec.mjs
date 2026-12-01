@@ -43,6 +43,29 @@ test.afterEach(async ({ page }) => {
   if (page.url().startsWith("http://127.0.0.1:5173")) await putPreferences(page, { theme: "dark", softWrap: false }).catch(() => {});
 });
 
+// The first highlight after the servers start pays one-off costs: the server
+// creates its highlighter and loads each language's grammar, and the dev
+// server builds the workbench modules. Pay them here, without a short assertion
+// timeout, so the tests below measure highlighting rather than start-up.
+test.beforeAll(async ({ browser }, testInfo) => {
+  test.setTimeout(120000);
+  const { baseURL, storageState, viewport } = testInfo.project.use;
+  const context = await browser.newContext({ baseURL, storageState, viewport });
+  try {
+    for (const [side, name] of [...Object.keys(SAMPLES).map((name) => ["09.problem", name]), ["09.solution", "sample.ts"]]) {
+      const response = await context.request.get("/api/highlight?side=" + side + "&path=" + encodeURIComponent(name), { timeout: 60000 });
+      expect(response.ok(), side + " " + name).toBe(true);
+    }
+    const page = await context.newPage();
+    await page.goto("/");
+    await page.getByRole("button", { name: /^5\.1 Code samples/ }).first().click({ timeout: 60000 });
+    await page.getByRole("tab", { name: "Starter", exact: true }).click({ timeout: 60000 });
+    await expect(page.locator("pre.code.highlighted .tok").first()).toBeVisible({ timeout: 60000 });
+  } finally {
+    await context.close();
+  }
+});
+
 test("read-only views highlight ts, js, json, py, cs, md and yaml; diffs keep add/remove backgrounds", async ({ page }) => {
   await openStep09(page);
   await page.getByRole("tab", { name: "Starter", exact: true }).click();

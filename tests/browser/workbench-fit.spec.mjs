@@ -4,6 +4,7 @@
 // results scroll inside their drawer, and every output tab can be reached.
 import { test, expect } from "@playwright/test";
 import { shot } from "./screenshots.mjs";
+import { headerSettled, putFreshPreferences } from "./fresh-state.mjs";
 
 const SIZES = [
   { name: "1366×768", size: { width: 1366, height: 768 }, lines: 8 },
@@ -18,19 +19,12 @@ async function openStep(page, size, label) {
   await page.route("**/api/update", (route) => route.fulfill({ json: { behind: 0 } }));
   await page.route("**/api/notifications", (route) => route.fulfill({ json: { notifications: [] } }));
   await page.goto("/");
-  // The default pane layout, whatever an earlier spec stored on the shared fixture course.
-  await page.evaluate(async () => {
-    const { token } = await (await fetch("/api/session")).json();
-    for (let i = 0; i < 20; i++) {
-      const r = await fetch("/api/preferences", { method: "PUT", headers: { "content-type": "application/json", "x-icode-session": token }, body: JSON.stringify({ ui: { theme: "dark", layout: {} } }) });
-      if (r.ok) return;
-      await new Promise((res) => setTimeout(res, 250));
-    }
-    throw new Error("could not store preferences");
-  });
+  // Every preference at its default (pane layout, density, interface size, soft wrap), whatever an earlier spec stored on the shared fixture course.
+  await putFreshPreferences(page);
   await page.reload();
   await page.getByRole("button", { name: label }).first().click();
   await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
+  await headerSettled(page);
 }
 
 /** Lines of Your code in view: the editor's scroll box, clipped by the column and the pinned bar, in line heights. */

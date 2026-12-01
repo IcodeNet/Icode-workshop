@@ -6,6 +6,7 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { expectEditor, fillEditor, moreAction } from "./editor.mjs";
 import { shot } from "./screenshots.mjs";
+import { headerSettled, startFresh } from "./fresh-state.mjs";
 
 const THEMES = ["dark", "light", "high-contrast"];
 test.use({ viewport: { width: 1366, height: 768 } });
@@ -480,14 +481,21 @@ for (const [name, size, collapse] of [
       const response = await route.fetch();
       await route.fulfill({ response, json: { ...(await response.json()), task: LONG_TASK } });
     });
-    await page.goto("/");
+    await startFresh(page);
     await openStep(page, /6\.1 Pane layout/);
     if (collapse) for (const label of ["Collapse steps", "Collapse lesson"]) await page.getByRole("button", { name: label }).first().click();
     await page.getByRole("tab", { name: "Starter", exact: true }).click();
     const column = page.locator('[data-scroll-pane="workbench"]');
     const bar = page.locator(".workbench-bar");
-    await column.evaluate((n) => n.scrollTo(0, 180));
-    await expect.poll(() => column.evaluate((n) => n.scrollTop)).toBeGreaterThan(100);
+    // Late notices change the column's height, and a scroll made before they
+    // arrive is clamped to the shorter overflow: scroll once the header is settled, until it holds.
+    await headerSettled(page);
+    await expect
+      .poll(async () => {
+        await column.evaluate((n) => n.scrollTo(0, 180));
+        return column.evaluate((n) => n.scrollTop);
+      })
+      .toBeGreaterThan(100);
     // Code really is under the bar now, so the checks below mean something.
     const under = await page.evaluate(() => {
       const b = document.querySelector(".workbench-bar").getBoundingClientRect();
@@ -545,9 +553,7 @@ for (const theme of THEMES)
         const response = await route.fetch();
         await route.fulfill({ response, json: { ...(await response.json()), task: TWO_LINE_TASK } });
       });
-      await page.goto("/");
-      await putPreferences(page, { theme, layout: {} });
-      await page.reload();
+      await startFresh(page, { theme });
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       // On a phone the steps sit behind a button and the panes behind tabs.
       await page.waitForFunction(() => document.querySelector("#pane-steps button.exercise"));
