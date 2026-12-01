@@ -6,6 +6,7 @@ import { createServer } from "node:net";
 import { request } from "node:http";
 import { fileURLToPath } from "node:url";
 import { operationsCourse } from "./test-support/operations-course.mjs";
+import { nativeCourse } from "./test-support/workspace-course.mjs";
 
 // The API and the sandbox origin, started as a learner starts them, with and
 // without the Codespaces variables. Forwarded origins are accepted only when
@@ -65,8 +66,8 @@ const CLEAN = {
   GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN: "",
 };
 
-async function start(extraEnv) {
-  const root = await operationsCourse();
+async function start(extraEnv, root) {
+  root ??= await operationsCourse();
   const port = await freePort();
   const sandboxPort = await freePort();
   const server = spawn(
@@ -274,6 +275,74 @@ test(
       );
       assert.equal(config.sandboxOrigin, `http://127.0.0.1:${s.sandboxPort}`);
       assert.match(s.log(), /Codespaces origins not used: CODESPACE_NAME/);
+    } finally {
+      await s.stop();
+    }
+  },
+);
+
+test(
+  "in a codespace: another codespace's page can't embed learner code or data from the sandbox",
+  { timeout: 60000 },
+  async () => {
+    // app.github.dev isn't on the Public Suffix List, so every other codespace is same-site with the sandbox.
+    const root = await nativeCourse({
+      files: {
+        "exercises/01/lab.json": {
+          schemaVersion: 1,
+          runtime: "node",
+          entry: "index.mjs",
+          title: "Simple",
+          app: { type: "simple" },
+        },
+        "exercises/01/problem/index.html":
+          "<!doctype html><title>t</title><script type=module src=./main.ts></script>",
+        "exercises/01/problem/main.ts":
+          'var learnerSecret = "my work";\nexport {};\n',
+        "exercises/01/problem/data.json": '{"secret":"learner data"}',
+        "images/pic.png": Buffer.from("89504e470d0a1a0a", "hex"),
+      },
+    });
+    const s = await start(CODESPACE, root);
+    try {
+      const host = sandboxHost(s.sandboxPort);
+      const probe = (path, dest, mode = "no-cors") =>
+        raw(s.sandboxPort, path, {
+          headers: {
+            host,
+            "sec-fetch-site": "same-site",
+            "sec-fetch-mode": mode,
+            "sec-fetch-dest": dest,
+          },
+        });
+      for (const path of [
+        "/app/01/problem/main.ts",
+        "/app/01/problem/data.json",
+      ]) {
+        const r = await probe(path, "script");
+        assert.equal(r.status, 403, path);
+        assert.doesNotMatch(r.data, /my work|learner data/, path);
+      }
+      const frame = await probe("/app/01/problem/", "iframe", "navigate");
+      assert.equal(frame.status, 200, "the UI's app frame still loads");
+      assert.equal(
+        frame.headers["cross-origin-resource-policy"],
+        "same-origin",
+      );
+      const own = await raw(s.sandboxPort, "/app/01/problem/main.ts", {
+        headers: {
+          host,
+          "sec-fetch-site": "same-origin",
+          "sec-fetch-dest": "script",
+        },
+      });
+      assert.equal(own.status, 200, "the app's own script loads in its frame");
+      assert.equal(own.headers["cross-origin-resource-policy"], "same-origin");
+      assert.equal(
+        (await probe("/asset/images/pic.png", "image")).status,
+        200,
+        "lesson images still load on the UI page",
+      );
     } finally {
       await s.stop();
     }

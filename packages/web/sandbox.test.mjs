@@ -300,3 +300,56 @@ test("in a codespace: the exact forwarded host is accepted, frame-ancestors is t
     assert.equal((await get(port, "/app/01/problem/", { headers: { host } })).status, 403, host);
   assert.equal((await get(port, "/app/01/problem/")).status, 200, "loopback still works for the local hop");
 });
+
+test("in a codespace: same-site requests for course and workspace content are refused unless they are the UI's frames or lesson images", async (t) => {
+  // app.github.dev isn't on the Public Suffix List, so any other codespace is "same-site" with the sandbox.
+  const host = "fluffy-space-4318.app.github.dev";
+  const { port, server, secret } = await setup({ uiOrigin: "https://fluffy-space-5173.app.github.dev", publicHost: host });
+  t.after(() => (server.close(), rm(secret, { force: true })));
+  const sameSite = (path, dest, mode = "no-cors") => get(port, path, { headers: { host, "sec-fetch-site": "same-site", "sec-fetch-mode": mode, "sec-fetch-dest": dest } });
+  // The probe: another codespace's page embeds learner code and data as subresources.
+  for (const path of ["/app/01/problem/main.ts", "/app/01/problem/data.json", "/app/01/problem/", "/export/02/solution/", "/app/01/problem/logo.svg"])
+    for (const dest of ["script", "empty", "style", "image", "document", "object", "embed"]) {
+      const r = await sameSite(path, dest);
+      assert.equal(r.status, 403, `${path} as ${dest}`);
+      assert.doesNotMatch(r.body, /greet|"a":1/, `${path} as ${dest}: no content`);
+    }
+  assert.equal((await sameSite("/app/01/problem/main.ts", "empty", "cors")).status, 403, "a same-site fetch is refused too");
+  // The UI's frames still load, and their content is same-origin only.
+  const frame = await sameSite("/app/01/problem/", "iframe", "navigate");
+  assert.equal(frame.status, 200);
+  assert.equal(frame.headers["cross-origin-resource-policy"], "same-origin");
+  assert.match(frame.headers["content-security-policy"], /frame-ancestors https:\/\/fluffy-space-5173\.app\.github\.dev$/);
+  assert.equal((await sameSite("/__icode/mermaid.html", "iframe", "navigate")).status, 200);
+  assert.equal((await sameSite("/__icode/reset?generation=g", "iframe", "navigate")).status, 200);
+  // The app's own subresources are same-origin requests from the sandbox page, and stay same-origin only.
+  const own = await get(port, "/app/01/problem/main.ts", { headers: { host, "sec-fetch-site": "same-origin", "sec-fetch-dest": "script" } });
+  assert.equal(own.status, 200);
+  assert.equal(own.headers["cross-origin-resource-policy"], "same-origin");
+  // Lesson images on the UI page: course images only, still CORP same-site so the <img> loads.
+  const image = await sameSite("/asset/images/pic.png", "image");
+  assert.equal(image.status, 200);
+  assert.equal(image.headers["cross-origin-resource-policy"], "same-site");
+  assert.equal((await sameSite("/asset/images/notes.txt", "image")).status, 404, "/asset/ serves images only");
+  assert.equal((await sameSite("/asset/images/pic.png", "script")).status, 403, "an image path is still refused as a script");
+  for (const path of ["/asset/../app/01/problem/main.ts", "/asset/%2e%2e/app/01/problem/main.ts", "/t/x/../../app/01/problem/main.ts"]) assert.notEqual((await sameSite(path, "image")).status, 200, path);
+  // Engine assets keep their headers: they hold no course content, and the opaque-origin Mermaid frame needs them.
+  assert.equal((await sameSite("/__icode/nav.js", "script")).status, 403, "only the sandbox's own pages load nav.js");
+  const nav = await get(port, "/__icode/nav.js", { headers: { host, "sec-fetch-site": "same-origin", "sec-fetch-dest": "script" } });
+  assert.equal(nav.status, 200);
+  assert.equal(nav.headers["cross-origin-resource-policy"], "cross-origin");
+  assert.equal((await get(port, "/__icode/mermaid-frame.js", { headers: { host, "sec-fetch-site": "cross-site" } })).status, 200);
+});
+
+test("locally, same-site stays loopback-only and its headers are unchanged", async (t) => {
+  const { port, server, secret } = await setup();
+  t.after(() => (server.close(), rm(secret, { force: true })));
+  for (const dest of ["script", "empty", "iframe"]) {
+    const r = await get(port, "/app/01/problem/main.ts", { headers: { "sec-fetch-site": "same-site", "sec-fetch-dest": dest } });
+    assert.equal(r.status, 200, dest);
+    assert.equal(r.headers["cross-origin-resource-policy"], "same-site", dest);
+  }
+  assert.equal((await get(port, "/app/01/problem/")).headers["cross-origin-resource-policy"], "same-site");
+  assert.equal((await get(port, "/asset/images/pic.png")).headers["cross-origin-resource-policy"], "same-site");
+  assert.equal((await get(port, "/__icode/nav.js")).headers["cross-origin-resource-policy"], "cross-origin");
+});
