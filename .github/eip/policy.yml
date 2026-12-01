@@ -9,11 +9,11 @@ gate:
 # and of the server-side adapter package.
 architecture:
   forbiddenDependencies:
-    - fromPrefix: packages/web/src
+    - fromPrefix: packages/web/src/
       toPrefix: 'from "node:'
-    - fromPrefix: packages/web/src
+    - fromPrefix: packages/web/src/
       toPrefix: '@icodenet/workshop-adapter-api'
-    - fromPrefix: packages/web/sandbox-client
+    - fromPrefix: packages/web/sandbox-client/
       toPrefix: 'from "node:'
 
 testExpectation:
@@ -35,3 +35,7 @@ businessContext:
   workItemLinkCheckEnabled: false
   workItemRequireRef: false
   fetchFullContext: false
+
+# No incident data source yet, so incident correlation stays off.
+incidentFeedback:
+  enabled: false
