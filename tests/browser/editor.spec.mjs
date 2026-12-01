@@ -59,7 +59,8 @@ test("read-only views highlight ts, js, json, py, cs, md and yaml; diffs keep ad
   await expect(view).toHaveAttribute("data-language", "ts");
   await expect(view).toContainText("return `Hello ${name}`;");
 
-  await page.goto("/?diff=09.problem..09.solution");
+  // Side by side marks the changed characters of each paired line.
+  await page.goto("/?diff=09.problem..09.solution&view=split");
   const diff = page.getByRole("region", { name: "Diff of sample.js" });
   await expect(diff.locator(".diff-code.ctx .tok").first()).toBeVisible();
   const add = page.getByRole("region", { name: "Diff of Sample.cs" }).locator(".diff-code.add");

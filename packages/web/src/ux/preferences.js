@@ -11,6 +11,8 @@ export const EDITOR_FONTS = ["system-mono", "menlo", "consolas", "courier", "ui"
 export const UI_SCALES = [87.5, 100, 112.5, 125, 150];
 // Spacing and control height; code text keeps the editor font size.
 export const DENSITIES = ["comfortable", "compact"];
+// Compare layout: "auto" follows the pane width (diff.jsx); the others are the learner's choice.
+export const DIFF_LAYOUTS = ["auto", "split", "unified"];
 export const WARNING_IDS = ["exercises-changed"];
 export const MAX_SHORTCUTS = 64;
 export const MAX_BYTES = 4096;
@@ -22,6 +24,7 @@ export const DEFAULT_UI = Object.freeze({
   editorFont: "system-mono",
   editorFontSize: 12,
   softWrap: false,
+  diffLayout: "auto",
   motion: "system",
   // The header logo's occasional shine and blink (logo.jsx).
   logoAnimation: true,
@@ -81,6 +84,9 @@ export function validatePreferences(input, { partial = false } = {}) {
         break;
       case "editorFont":
         if (!EDITOR_FONTS.includes(value)) fail(key);
+        break;
+      case "diffLayout":
+        if (!DIFF_LAYOUTS.includes(value)) fail(key);
         break;
       case "density":
         if (!DENSITIES.includes(value)) fail(key);

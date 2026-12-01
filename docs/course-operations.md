@@ -193,11 +193,11 @@ The workbench lists the files the step changes (problem → solution) with the f
 
 ### Diffs
 
-The **Diff** tab compares any two of problem, solution, playground or a saved playground, of any lessons: side by side or unified, word highlights, ignore whitespace, 3/10 lines or whole-file context, per-file accordion. Binary files and files over 1 MB are compared by hash; very large diffs are loaded per file on demand. A side that is a playground offers **Use … version** per file (copy or, with confirmation, delete; the playground is saved first). Diffs need no login.
+The **Diff** tab compares any two of problem, solution, playground or a saved playground, of any lessons: side by side or unified (unified in a pane narrower than 700 px and side by side in a wider one, until the learner chooses a layout, which the preferences keep), word highlights, ignore whitespace, 3/10 lines or whole-file context, per-file accordion. Binary files and files over 1 MB are compared by hash; very large diffs are loaded per file on demand. A side that is a playground offers **Use … version** per file (copy or, with confirmation, delete; the playground is saved first). Diffs need no login.
 
 Ignore rules: `.git/`, `.DS_Store`, `.vscode/`, `.idea/`, `node_modules` and the declared build output above (never bare directory names), `*.db`/`*.sqlite`, `README.*`, `package-lock.json`, the apps-layout hook folder, a `package.json` whose only change is `name`, then `"diff": { "ignore": ["data/**", "!data/keep.json"] }`, the root `.gitignore` and, in the apps layout, the hook folder's `.diffignore` (root and app). Patterns are gitignore-style.
 
-Links: `?diff=01.problem..01.solution&file=index.mjs&view=unified&ws=ignore` opens a diff directly; `?diff=01` (problem → solution), `?diff=01.playground` (against the solution), `?diff=01..02` (solution of 01 → problem of 02). In lessons: `[diff](#diff=step)`, `#diff=next`, `#diff=prev`, `#diff=01.solution..02.problem`. Keyboard in the diff: `j`/`k` file, `n`/`p` change, `u` layout, `w` whitespace, `o` expand/collapse, `c` copy link, `?` help.
+Links: `?diff=01.problem..01.solution&file=index.mjs&view=unified&ws=ignore` opens a diff directly (`view` is `split` or `unified`; without it the layout follows the learner's choice or the pane width); `?diff=01` (problem → solution), `?diff=01.playground` (against the solution), `?diff=01..02` (solution of 01 → problem of 02). In lessons: `[diff](#diff=step)`, `#diff=next`, `#diff=prev`, `#diff=01.solution..02.problem`. Keyboard in the diff: `j`/`k` file, `n`/`p` change, `u` layout, `w` whitespace, `o` expand/collapse, `c` copy link, `?` help.
 
 ### Workshop update
 
