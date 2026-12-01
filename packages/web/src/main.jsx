@@ -175,7 +175,11 @@ function TaskLine({ text }) {
   useLayoutEffect(() => {
     const node = line.current;
     if (!node) return;
-    const measure = () => setClipped(!expanded && node.scrollHeight > node.clientHeight + 1);
+    // Measured only while folded: folding back keeps "Show all" beside the task, so the task is measured at the
+    // width it has with the button, and the two never take turns.
+    const measure = () => {
+      if (!expanded) setClipped(node.scrollHeight > node.clientHeight + 1);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
