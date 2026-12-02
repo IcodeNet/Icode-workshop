@@ -239,6 +239,10 @@ export async function mermaidFile(rel) {
 }
 const MERMAID_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Diagram</title><style>html,body{margin:0;background:transparent;overflow:hidden}#d{display:flex;justify-content:center}#d svg{max-width:100%;height:auto}#e{font:13px system-ui;color:#b42318;white-space:pre-wrap}</style></head><body><div id="d"></div><div id="e"></div><script type="module" src="/__icode/mermaid-frame.js"></script></body></html>`;
 
+// In a codespace only: the sandbox port's sign-in page (see the route below).
+const SIGNED_IN = "/__icode/signed-in";
+const SIGNED_IN_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Workshop preview signed in</title><style>body{font:16px/1.5 system-ui;margin:3rem auto;max-width:36rem;padding:0 1rem}</style></head><body><h1>Preview port signed in</h1><p>Your browser can now load the workshop preview. Close this tab, go back to the workshop and press Retry.</p><script src="/__icode/signed-in.js"></script></body></html>`;
+
 /** "/t/<track>" for a course with tracks, "" otherwise: the URL prefix of the active track's apps. */
 export function trackPrefix(root) {
   const track = activeTrackId(root);
@@ -363,7 +367,10 @@ export function createSandboxServer({ root, port, uiOrigin = "http://127.0.0.1:5
       // Static engine scripts (no course content) are fetched by the
       // opaque-origin Mermaid frame, whose requests are "cross-site".
       const engineAsset = req.url === "/__icode/mermaid-frame.js" || MERMAID_FILE.test(req.url);
-      if (site && !["same-origin", "same-site", "none"].includes(site) && !engineAsset) return text(res, 403, "Cross-site request denied");
+      // In a codespace, the port's sign-in page: a top-level tab reaches it through GitHub's sign-in redirect, so its
+      // request is cross-site. It is engine text only, with no course content.
+      const signInPage = codespace && req.url === SIGNED_IN && ["GET", "HEAD"].includes(req.method);
+      if (site && !["same-origin", "same-site", "none"].includes(site) && !engineAsset && !signInPage) return text(res, 403, "Cross-site request denied");
       if (!["GET", "HEAD"].includes(req.method)) return text(res, 405, "Read-only");
       // No service workers on the sandbox origin: a course app could otherwise
       // register one that persists and rewrites later content (any course,
@@ -372,7 +379,7 @@ export function createSandboxServer({ root, port, uiOrigin = "http://127.0.0.1:5
         return text(res, 403, "Service workers are not allowed on the workshop sandbox");
       const url = new URL(req.url, "http://sandbox.invalid");
       let segments = urlSegments(url.pathname);
-      if (codespace && site === "same-site" && !engineAsset) {
+      if (codespace && site === "same-site" && !engineAsset && !signInPage) {
         // Decided on the parsed path, the one the router uses, never on the raw request line.
         const dest = req.headers["sec-fetch-dest"];
         const courseImage = dest === "image" && (segments[0] === "asset" || (segments[0] === "t" && segments[2] === "asset"));
@@ -408,6 +415,15 @@ export function createSandboxServer({ root, port, uiOrigin = "http://127.0.0.1:5
         if (name === "mermaid-frame.js") return base(res, 200, MIME[".js"], await clientFile(name), { ...shared, "access-control-allow-origin": "*" });
         if (name === "export.css") return base(res, 200, MIME[".css"], await clientFile(name), shared);
         if (name === "mermaid.html") return html(res, MERMAID_PAGE, mermaidCsp(uiOrigin));
+        if (codespace && name === "signed-in" && !more.length) {
+          // Opened in a tab, it signs the browser in to this private port (the forwarder does that before the request
+          // gets here). Framed by the UI, signed-in.js tells the UI the port answers, so app frames can load.
+          return base(res, 200, "text/html; charset=utf-8", SIGNED_IN_PAGE, {
+            "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors " + uiOrigin,
+            "cross-origin-opener-policy": "same-origin",
+          });
+        }
+        if (codespace && name === "signed-in.js" && !more.length) return base(res, 200, MIME[".js"], await clientFile(name));
         if (name === "reset") {
           // Loaded by the UI once per engine start: clears every service worker,
           // cache and storage that earlier sessions left on this origin. Never in
