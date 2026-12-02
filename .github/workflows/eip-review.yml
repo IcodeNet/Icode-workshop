@@ -26,10 +26,11 @@ jobs:
       pull-requests: write
       issues: write
       security-events: write
-    # Pinned to the EIP v1.0.0 commit; eip-ref uses the same SHA.
-    uses: IcodeNet/icode-engineering-intelligence-platform/.github/workflows/eip-pr-review.yml@f8c1eb902217823dd2555553d907e58d8293fee9
+    # Pinned to the EIP v1.2.0 commit; eip-ref uses the same SHA and eip-version selects the prebuilt Review Host.
+    uses: IcodeNet/icode-engineering-intelligence-platform/.github/workflows/eip-pr-review.yml@85d77faf7b028c51977157fd052dbdd6ce9052ad  # v1.2.0
     with:
-      eip-ref: f8c1eb902217823dd2555553d907e58d8293fee9
+      eip-ref: 85d77faf7b028c51977157fd052dbdd6ce9052ad
+      eip-version: v1.2.0
       policy-path: .github/eip/policy.yml
       advisory-only: true
       artifact-prefix: eip
