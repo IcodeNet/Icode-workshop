@@ -647,41 +647,103 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
-test("a header notice that answers during a click waits for the release: the panes stay put under the pointer", async ({ page }) => {
-  await page.setViewportSize({ width: 1366, height: 768 });
-  await fixNotices(page, {});
-  // The update check answers only when the test says, with the course behind.
-  let answer;
-  const answered = new Promise((done) => (answer = done));
+/** Hold the update check's answer (the course is behind) until the test calls `answer`, and wait for the answer to render. */
+async function heldUpdate(page, state = {}) {
+  await fixNotices(page, state);
+  let release;
+  const answered = new Promise((done) => (release = done));
   await page.route("**/api/update", async (route) => (await answered, route.fulfill({ json: { behind: 2, message: "2 new commits." } })));
   const asked = page.waitForRequest((r) => new URL(r.url()).pathname === "/api/update", { timeout: 0 });
   await page.goto("/");
   await asked;
-  const step = page.getByRole("button", { name: /1\.1 Approved documents only/ }).first();
-  await expect(step).toBeInViewport({ ratio: 1 });
-  const banner = page.getByRole("region", { name: "Workshop update" });
+  return async function answer() {
+    const update = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/update");
+    release();
+    await update;
+    // Rendered, and held back while the press lasts.
+    await expect(page.locator('.header-banners [aria-label="Workshop update"]')).toHaveCount(1);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  };
+}
+const centre = (b) => ({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 });
+/** The click opened the step, then the notice showed in the header and pushed the panes down. */
+async function expectClickThenNotice(page, before) {
   const shell = page.locator(".shell");
-  const before = { step: await box(step), shell: await box(shell) };
-  // Press on a step, let the notice arrive, then release.
-  await page.mouse.move((before.step.left + before.step.right) / 2, (before.step.top + before.step.bottom) / 2);
-  await page.mouse.down();
-  const update = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/update");
-  answer();
-  await update;
-  // Rendered, and held back until the release.
-  await expect(page.locator('.header-banners [aria-label="Workshop update"]')).toHaveCount(1);
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  expect(await box(step), "the pressed step has not moved").toEqual(before.step);
-  expect(await box(shell)).toEqual(before.shell);
-  await page.mouse.up();
-  // The click lands on the step it started on, and the notice then shows,
-  // in the header, pushing the panes down.
+  const banner = page.getByRole("region", { name: "Workshop update" });
   await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
   await expect(banner).toBeVisible();
   await expect(banner.getByRole("button", { name: "Review update" })).toBeInViewport({ ratio: 1 });
   await expect.poll(async () => (await box(shell)).top).toBeGreaterThan(before.shell.top);
   expect((await box(shell)).top).toBe((await box(page.locator(".app-header"))).bottom);
   expect(await page.locator(".header-banners").getAttribute("style")).toBeFalsy();
+}
+async function stepAndShell(page) {
+  const step = page.getByRole("button", { name: /1\.1 Approved documents only/ }).first();
+  await expect(step).toBeInViewport({ ratio: 1 });
+  return { step, before: { step: await box(step), shell: await box(page.locator(".shell")) } };
+}
+
+test.describe("late header notices at 1366×768", () => {
+  test.use({ viewport: { width: 1366, height: 768 } });
+
+  test("a notice that answers during a click waits for the release: the panes stay put under the pointer", async ({ page }) => {
+    const answer = await heldUpdate(page);
+    const { step, before } = await stepAndShell(page);
+    await page.mouse.move(centre(before.step).x, centre(before.step).y);
+    await page.mouse.down();
+    await answer();
+    expect(await box(step), "the pressed step has not moved").toEqual(before.step);
+    expect(await box(page.locator(".shell"))).toEqual(before.shell);
+    await page.mouse.up();
+    await expectClickThenNotice(page, before);
+  });
+
+  test("a press that never ends here (released over a frame or outside the window) does not hide a notice for long", async ({ page }) => {
+    const answer = await heldUpdate(page);
+    const { before } = await stepAndShell(page);
+    // Press on the sidebar's empty space and never release in this page.
+    const side = await box(sidebar(page));
+    await page.mouse.move(side.left + 4, side.bottom - 4);
+    await page.mouse.down();
+    await answer();
+    await expect(page.getByRole("region", { name: "Workshop update" })).toBeVisible({ timeout: 6000 });
+    await expect.poll(async () => (await box(page.locator(".shell"))).top).toBeGreaterThan(before.shell.top);
+    await page.mouse.up();
+  });
+
+  test("the held height is exact at every interface size: a press moves nothing, not even a fraction of a pixel", async ({ page }) => {
+    await fixNotices(page, { cost: true });
+    await loadWithNotices(page, () => page.goto("/"));
+    await expect(page.getByRole("region", { name: "Course status" })).toBeVisible();
+    const side = await box(sidebar(page));
+    for (const zoom of [0.875, 1, 1.125, 1.25, 1.5]) {
+      await page.evaluate((z) => document.querySelector(".app").style.setProperty("--ui-zoom", String(z)), zoom);
+      const top = () => page.evaluate(() => document.querySelector(".shell").getBoundingClientRect().top);
+      const free = await top();
+      await page.mouse.move(side.left + 4, Math.min(side.bottom, 700) - 4);
+      await page.mouse.down();
+      expect(await page.locator(".header-banners").getAttribute("style"), "locked at " + zoom).toContain("height");
+      expect(await top(), "shell top at " + zoom).toBe(free);
+      await page.mouse.up();
+      await expect(page.locator(".header-banners")).not.toHaveAttribute("style", /height/);
+    }
+  });
+});
+
+test.describe("late header notices on a touch screen", () => {
+  test.use({ viewport: { width: 1366, height: 768 }, hasTouch: true });
+
+  test("a notice that answers during a tap waits for the tap's click: the step tapped is the step opened", async ({ page }) => {
+    const answer = await heldUpdate(page);
+    const { step, before } = await stepAndShell(page);
+    const cdp = await page.context().newCDPSession(page);
+    const point = centre(before.step);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+    await answer();
+    expect(await box(step), "the touched step has not moved").toEqual(before.step);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expectClickThenNotice(page, before);
+  });
 });
 
 test.describe("lesson table of contents at 1366×768", () => {

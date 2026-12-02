@@ -392,44 +392,73 @@ export function ConnectionBanner({ connection }) {
  * Header notices answer after the first paint (the update check about 1.5 s
  * after load), and each one pushes the panes down. A notice that arrives
  * between a press and its release would move the element under the pointer,
- * so the release lands elsewhere and the click is lost. While a pointer is
- * pressed the banner area keeps its height (a newcomer waits, clipped); it
- * takes its new height, and the notice shows, once the click has been
- * delivered. No space is reserved at any other time.
+ * so the release lands elsewhere and the click is lost. While the primary
+ * button or a finger is down, the banner area keeps its height (a newcomer
+ * waits, clipped); it takes its new height, and the notice shows, once the
+ * click has been delivered. No space is reserved at any other time.
+ *
+ * A lock never sticks: a release over an iframe or outside the window never
+ * reaches this page, so a move with no button down, a context menu, a hidden
+ * page, a blur, or a few seconds without pointer activity also end it.
  */
+const STEADY_IDLE_MS = 3000;
+const STEADY_NO_CLICK_MS = 400;
 export function useSteadyWhilePressed(ref) {
   useEffect(() => {
-    let release = 0;
-    const unlock = () => {
-      clearTimeout(release);
-      const node = ref.current;
-      if (node) for (const key of ["height", "overflow", "boxSizing", "display"]) node.style[key] = "";
+    let timer = 0;
+    let locked = false;
+    const wait = (ms) => {
+      clearTimeout(timer);
+      timer = setTimeout(unlock, ms);
     };
+    function unlock() {
+      clearTimeout(timer);
+      if (!locked) return;
+      locked = false;
+      const node = ref.current;
+      if (node) for (const key of ["height", "overflow", "display"]) node.style[key] = "";
+    }
     const lock = (event) => {
-      clearTimeout(release);
+      if (event.button !== 0) return;
+      unlock();
       const node = ref.current;
-      if (!node || node.style.height) return;
-      // Layout pixels, not the box on screen: the interface size zooms the app.
-      const height = node.offsetHeight;
-      // An empty area is hidden; locked at zero it would still show its padding.
-      if (!height) node.style.display = "none";
+      if (!node) return;
+      locked = true;
+      wait(STEADY_IDLE_MS);
+      if (!node.offsetHeight) {
+        // An empty area is hidden; locked at zero it would still show its padding.
+        node.style.display = "none";
+        return;
+      }
+      // The box on screen, unrounded, back in the area's own CSS pixels: the
+      // interface size is a CSS zoom on the app. The area is border-box sized.
+      node.style.height = "currentCSSZoom" in node ? node.getBoundingClientRect().height / node.currentCSSZoom + "px" : getComputedStyle(node).height;
       // A press inside the area (its scroll bar, a banner button) keeps its scrolling.
-      Object.assign(node.style, { height: height + "px", boxSizing: "border-box" }, node.contains(event.target) ? {} : { overflow: "hidden" });
+      if (!node.contains(event.target)) node.style.overflow = "hidden";
     };
-    // The click event follows pointerup in the same task: release after it.
-    const later = () => {
-      clearTimeout(release);
-      release = setTimeout(unlock, 0);
+    const moved = (event) => {
+      if (!locked) return;
+      if (event.buttons === 0) unlock();
+      else wait(STEADY_IDLE_MS);
     };
-    window.addEventListener("pointerdown", lock, true);
-    window.addEventListener("pointerup", later, true);
-    window.addEventListener("pointercancel", unlock, true);
-    window.addEventListener("blur", unlock);
+    // A tap's click comes in a later task than its pointerup: release on the
+    // click itself (its target is already chosen), or shortly after a press
+    // that makes no click.
+    const released = () => locked && wait(STEADY_NO_CLICK_MS);
+    const hidden = () => document.visibilityState === "hidden" && unlock();
+    const listeners = [
+      [window, "pointerdown", lock, true],
+      [window, "pointermove", moved, true],
+      [window, "pointerup", released, true],
+      [window, "click", unlock, true],
+      [window, "pointercancel", unlock, true],
+      [window, "contextmenu", unlock, true],
+      [window, "blur", unlock, false],
+      [document, "visibilitychange", hidden, false],
+    ];
+    for (const [target, type, fn, capture] of listeners) target.addEventListener(type, fn, capture);
     return () => {
-      window.removeEventListener("pointerdown", lock, true);
-      window.removeEventListener("pointerup", later, true);
-      window.removeEventListener("pointercancel", unlock, true);
-      window.removeEventListener("blur", unlock);
+      for (const [target, type, fn, capture] of listeners) target.removeEventListener(type, fn, capture);
       unlock();
     };
   }, [ref]);
