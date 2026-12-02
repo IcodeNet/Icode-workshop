@@ -388,6 +388,53 @@ export function ConnectionBanner({ connection }) {
   );
 }
 
+/**
+ * Header notices answer after the first paint (the update check about 1.5 s
+ * after load), and each one pushes the panes down. A notice that arrives
+ * between a press and its release would move the element under the pointer,
+ * so the release lands elsewhere and the click is lost. While a pointer is
+ * pressed the banner area keeps its height (a newcomer waits, clipped); it
+ * takes its new height, and the notice shows, once the click has been
+ * delivered. No space is reserved at any other time.
+ */
+export function useSteadyWhilePressed(ref) {
+  useEffect(() => {
+    let release = 0;
+    const unlock = () => {
+      clearTimeout(release);
+      const node = ref.current;
+      if (node) for (const key of ["height", "overflow", "boxSizing", "display"]) node.style[key] = "";
+    };
+    const lock = (event) => {
+      clearTimeout(release);
+      const node = ref.current;
+      if (!node || node.style.height) return;
+      // Layout pixels, not the box on screen: the interface size zooms the app.
+      const height = node.offsetHeight;
+      // An empty area is hidden; locked at zero it would still show its padding.
+      if (!height) node.style.display = "none";
+      // A press inside the area (its scroll bar, a banner button) keeps its scrolling.
+      Object.assign(node.style, { height: height + "px", boxSizing: "border-box" }, node.contains(event.target) ? {} : { overflow: "hidden" });
+    };
+    // The click event follows pointerup in the same task: release after it.
+    const later = () => {
+      clearTimeout(release);
+      release = setTimeout(unlock, 0);
+    };
+    window.addEventListener("pointerdown", lock, true);
+    window.addEventListener("pointerup", later, true);
+    window.addEventListener("pointercancel", unlock, true);
+    window.addEventListener("blur", unlock);
+    return () => {
+      window.removeEventListener("pointerdown", lock, true);
+      window.removeEventListener("pointerup", later, true);
+      window.removeEventListener("pointercancel", unlock, true);
+      window.removeEventListener("blur", unlock);
+      unlock();
+    };
+  }, [ref]);
+}
+
 // ---------- exercise warning banner ----------
 export function useWarnings(refreshKey) {
   const [warnings, setWarnings] = useState([]);

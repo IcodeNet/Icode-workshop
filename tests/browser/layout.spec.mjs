@@ -647,6 +647,43 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
+test("a header notice that answers during a click waits for the release: the panes stay put under the pointer", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await fixNotices(page, {});
+  // The update check answers only when the test says, with the course behind.
+  let answer;
+  const answered = new Promise((done) => (answer = done));
+  await page.route("**/api/update", async (route) => (await answered, route.fulfill({ json: { behind: 2, message: "2 new commits." } })));
+  const asked = page.waitForRequest((r) => new URL(r.url()).pathname === "/api/update", { timeout: 0 });
+  await page.goto("/");
+  await asked;
+  const step = page.getByRole("button", { name: /1\.1 Approved documents only/ }).first();
+  await expect(step).toBeInViewport({ ratio: 1 });
+  const banner = page.getByRole("region", { name: "Workshop update" });
+  const shell = page.locator(".shell");
+  const before = { step: await box(step), shell: await box(shell) };
+  // Press on a step, let the notice arrive, then release.
+  await page.mouse.move((before.step.left + before.step.right) / 2, (before.step.top + before.step.bottom) / 2);
+  await page.mouse.down();
+  const update = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/update");
+  answer();
+  await update;
+  // Rendered, and held back until the release.
+  await expect(page.locator('.header-banners [aria-label="Workshop update"]')).toHaveCount(1);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await box(step), "the pressed step has not moved").toEqual(before.step);
+  expect(await box(shell)).toEqual(before.shell);
+  await page.mouse.up();
+  // The click lands on the step it started on, and the notice then shows,
+  // in the header, pushing the panes down.
+  await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
+  await expect(banner).toBeVisible();
+  await expect(banner.getByRole("button", { name: "Review update" })).toBeInViewport({ ratio: 1 });
+  await expect.poll(async () => (await box(shell)).top).toBeGreaterThan(before.shell.top);
+  expect((await box(shell)).top).toBe((await box(page.locator(".app-header"))).bottom);
+  expect(await page.locator(".header-banners").getAttribute("style")).toBeFalsy();
+});
+
 test.describe("lesson table of contents at 1366×768", () => {
   test.use({ viewport: { width: 1366, height: 768 } });
 

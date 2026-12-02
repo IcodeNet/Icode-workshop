@@ -4,7 +4,7 @@
 // are fetched only after an attempt (Check / Reveal). Progress is kept on the
 // server (progress.json) and mirrored in localStorage, with no login.
 import { stepNumber } from "./ux/step-numbers.js";
-import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { revealWhenSettled } from "./ux/results.js";
 
@@ -402,7 +402,9 @@ export function useReviewItems() {
     };
   }, [key]);
   // The server list is authoritative for prompts; local marks hide items at once.
-  return items.filter((item) => needsReview(progress[item.step]?.[item.id] ?? item));
+  // Memoised so the list keeps its identity between renders (the command
+  // palette rebuilds its entries when it changes).
+  return useMemo(() => items.filter((item) => needsReview(progress[item.step]?.[item.id] ?? item)), [items, progress]);
 }
 
 export function ReviewList({ onOpen, disabled, items, labels }) {
