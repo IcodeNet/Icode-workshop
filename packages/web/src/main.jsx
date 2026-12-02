@@ -1506,7 +1506,10 @@ function App({ trackInfo = null }) {
         },
       });
     return items;
-  }, [paletteOpen]);
+    // Rebuilt while open when an operation starts or ends, or the file list
+    // changes, so an entry that was waiting becomes available (and runnable)
+    // without closing and reopening the palette.
+  }, [paletteOpen, busy, actions.running, files]);
   // Grid tracks for the panes: CSS clamps each to its minimum size, so the
   // stored fractions apply at any window size and interface zoom.
   const narrow = panes.vclass === "narrow";
