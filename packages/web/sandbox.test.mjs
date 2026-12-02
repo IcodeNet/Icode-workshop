@@ -361,8 +361,18 @@ test("in a codespace: the sign-in page loads in a tab after GitHub's sign-in red
     }
   assert.equal((await visit("/__icode/signed-in", "cross-site", "document", "navigate", "HEAD")).status, 200);
   assert.equal((await visit("/__icode/signed-in", "cross-site", "document", "navigate", "POST")).status, 403, "only GET and HEAD skip the cross-site check");
-  // Only the exact path: a query, a suffix, a track prefix or another engine page stays cross-site refused.
-  for (const path of ["/__icode/signed-in?x=1", "/__icode/signed-in/", "/__icode/signed-in/x", "/t/x/__icode/signed-in", "/__icode/signed-in.js", "/__icode/mermaid.html", "/app/01/problem/"])
+  // Back from GitHub's sign-in with a query: a 303 to the exact page, for GET and HEAD only, with no body.
+  for (const [site, method] of [["cross-site", "GET"], ["cross-site", "HEAD"], ["same-site", "GET"], ["none", "GET"]]) {
+    const back = await visit("/__icode/signed-in?code=abc&state=%2F%2Fevil.example", site, "document", "navigate", method);
+    assert.equal(back.status, 303, `${site} ${method}`);
+    assert.equal(back.headers.location, "/__icode/signed-in");
+    assert.equal(back.headers["cache-control"], "no-store");
+    assert.equal(back.body, "");
+  }
+  assert.equal((await visit("/__icode/signed-in?", "cross-site", "document")).headers.location, "/__icode/signed-in");
+  assert.equal((await visit("/__icode/signed-in?x=1", "cross-site", "document", "navigate", "POST")).status, 403);
+  // Only the exact path: a suffix, a track prefix or another engine page stays cross-site refused.
+  for (const path of ["/__icode/signed-in/?x=1", "/__icode/signed-in.js?x=1", "/__icode/signed-in%3Fx", "/__icode/signed-in/", "/__icode/signed-in/x", "/t/x/__icode/signed-in", "/__icode/signed-in.js", "/__icode/mermaid.html", "/app/01/problem/"])
     assert.equal((await visit(path, "cross-site", "document")).status, 403, path);
   // Its script is the page's own same-origin subresource; it posts to the UI origin only.
   const script = await get(port, "/__icode/signed-in.js", { headers: { host, "sec-fetch-site": "same-origin", "sec-fetch-dest": "script" } });
@@ -378,6 +388,8 @@ test("locally there is no sign-in page: it is a 404 and the cross-site check is 
   assert.equal((await get(port, "/__icode/signed-in")).status, 404);
   assert.equal((await get(port, "/__icode/signed-in.js")).status, 404);
   assert.equal((await get(port, "/__icode/signed-in", { headers: { "sec-fetch-site": "cross-site", "sec-fetch-dest": "document" } })).status, 403);
+  assert.equal((await get(port, "/__icode/signed-in?x=1")).status, 404, "no redirect locally");
+  assert.equal((await get(port, "/__icode/signed-in?x=1", { headers: { "sec-fetch-site": "cross-site", "sec-fetch-dest": "document" } })).status, 403);
 });
 
 test("locally, same-site stays loopback-only and its headers are unchanged", async (t) => {

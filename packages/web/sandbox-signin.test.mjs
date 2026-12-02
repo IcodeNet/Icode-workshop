@@ -1,7 +1,7 @@
 // The UI's Codespaces sign-in check for the private sandbox port (src/sandbox-signin.js).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isReadyMessage, needsPortSignIn, probeSandbox, signInUrl } from "./src/sandbox-signin.js";
+import { forgetSandbox, isReadyMessage, isSignedIn, needsPortSignIn, probeSandbox, signInUrl } from "./src/sandbox-signin.js";
 
 const origin = "https://fluffy-space-4318.app.github.dev";
 
@@ -68,4 +68,28 @@ test("the probe resolves false when the frame never reports (blocked by the sign
 
 test("isReadyMessage needs a frame", () => {
   assert.equal(isReadyMessage({ source: null, origin, data: { type: "icode:sandbox-ready" } }, null, origin), false);
+});
+
+test("a remembered success is forgotten after a later failure, so the next check (Retry) loads the page again", async () => {
+  const expired = "https://expired-space-4318.app.github.dev";
+  const { win, doc, frames } = fakeDom();
+  const first = probeSandbox(expired, { win, doc, timeoutMs: 1000 });
+  win.post({ source: frames[0].contentWindow, origin: expired, data: { type: "icode:sandbox-ready" } });
+  assert.equal(await first, true);
+  assert.equal(isSignedIn(expired), true);
+  forgetSandbox(expired);
+  assert.equal(isSignedIn(expired), false);
+  assert.equal(await probeSandbox(expired, { win, doc, timeoutMs: 20 }), false);
+  assert.equal(frames.length, 2, "checked again, not answered from the cache");
+  assert.equal(isSignedIn(expired), false);
+});
+
+test("callers that ask while a check runs share one hidden frame", async () => {
+  const shared = "https://shared-space-4318.app.github.dev";
+  const { win, doc, frames } = fakeDom();
+  const a = probeSandbox(shared, { win, doc, timeoutMs: 1000 });
+  const b = probeSandbox(shared, { win, doc, timeoutMs: 1000 });
+  assert.equal(frames.length, 1);
+  win.post({ source: frames[0].contentWindow, origin: shared, data: { type: "icode:sandbox-ready" } });
+  assert.deepEqual(await Promise.all([a, b]), [true, true]);
 });
