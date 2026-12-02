@@ -150,6 +150,37 @@ test("palette: keyboard-only search across lessons, commands and files, ARIA com
   expect(problems).toEqual([]);
 });
 
+test("palette: an entry that waits on a running operation becomes available while the palette stays open", async ({ page }) => {
+  const problems = guard(page);
+  await page.goto("/");
+  await openStep(page, /1\.1 Approved/);
+  // Hold the project-file request so the open is still running when the palette opens.
+  let release;
+  const held = new Promise((res) => (release = res));
+  let opening;
+  const requested = new Promise((res) => (opening = res));
+  await page.route(/\/api\/file\?/, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    opening();
+    await held;
+    await route.continue();
+  });
+  const name = await page.getByLabel("Project file").inputValue();
+  const files = await openPalette(page);
+  await files.getByRole("combobox").fill("@" + name);
+  await page.keyboard.press("Enter");
+  await requested;
+  const dialog = await openPalette(page);
+  await dialog.getByRole("combobox").fill(">save the current file");
+  const save = dialog.getByRole("option", { name: /Save the current file/ });
+  await expect(save).toContainText("Unavailable: wait for the current operation to finish");
+  release();
+  await expect(save).toContainText("Unavailable: nothing to save");
+  await page.keyboard.press("Escape");
+  await page.unroute(/\/api\/file\?/);
+  expect(problems).toEqual([]);
+});
+
 test("palette shows crafted course, module, exercise, step and file names as text (no XSS)", async ({ page }) => {
   const problems = guard(page);
   await page.goto("/");

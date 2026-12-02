@@ -525,7 +525,12 @@ for (const viewport of VIEWPORTS) {
       test(`dropdowns are one component with button geometry and readable colours in the ${theme} theme (${size})`, async ({ page }) => {
         await page.goto("/");
         await putPreferences(page, { theme });
-        await page.reload();
+        // The update check answers 1.5 s after load and the fixture course is
+        // behind, so its banner would push every pane down 58 px in the middle
+        // of the clicks below: a click whose press and release land on
+        // different elements does nothing. Fixed notices, all answered first.
+        await fixNotices(page, {});
+        await loadWithNotices(page, () => page.reload());
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         await openStep(page, /6\.1 Pane layout/);
         const measure = () =>
