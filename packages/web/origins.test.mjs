@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { publicOrigins, validCodespaceName, validDomain } from "./origins.mjs";
+import { acceptsUiOrigin, publicOrigins, validCodespaceName, validDomain } from "./origins.mjs";
 
 const CODESPACE = {
   CODESPACES: "true",
@@ -192,4 +192,24 @@ test("vite in a codespace: the one forwarded host, HMR over wss on 443, and exac
     undefined,
     "a malformed name keeps the local config",
   );
+});
+
+test("the UI Origin: exactly the local UI locally; in a codespace the forwarded origin or the forwarder's loopback rewrite", () => {
+  const local = publicOrigins({});
+  assert.equal(acceptsUiOrigin(local, "http://127.0.0.1:5173"), true);
+  for (const origin of ["http://localhost:5173", "https://127.0.0.1:5173", "http://127.0.0.1:4318", "null", "https://evil.example"])
+    assert.equal(acceptsUiOrigin(local, origin, "fluffy-space-giggle-x7q9-5173.app.github.dev"), false, origin);
+  const cs = publicOrigins(CODESPACE);
+  const ui = "fluffy-space-giggle-x7q9-5173.app.github.dev";
+  assert.equal(acceptsUiOrigin(cs, "https://" + ui), true);
+  // The Codespaces forwarder rewrites Origin to localhost on the forwarded port and keeps the public host in X-Forwarded-Host.
+  for (const origin of ["http://localhost:5173", "https://localhost:5173", "http://127.0.0.1:5173"]) {
+    assert.equal(acceptsUiOrigin(cs, origin, ui), true, origin);
+    assert.equal(acceptsUiOrigin(cs, origin, ui.toUpperCase() + ":443"), true, origin);
+    assert.equal(acceptsUiOrigin(cs, origin, undefined), false, origin + " without X-Forwarded-Host");
+    assert.equal(acceptsUiOrigin(cs, origin, "fluffy-space-giggle-x7q9-4318.app.github.dev"), false, origin + " for the sandbox host");
+    assert.equal(acceptsUiOrigin(cs, origin, "other-5173.app.github.dev"), false, origin + " for another codespace");
+  }
+  for (const origin of ["http://localhost:4318", "http://localhost", "https://fluffy-space-giggle-x7q9-4318.app.github.dev", "null", "https://evil.example"])
+    assert.equal(acceptsUiOrigin(cs, origin, ui), false, origin);
 });

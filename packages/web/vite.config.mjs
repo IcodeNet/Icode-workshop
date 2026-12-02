@@ -5,6 +5,7 @@ import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { publicOrigins } from "./origins.mjs";
+import { createNavigationGuard } from "./ui-guard.mjs";
 
 // The UI origin must never serve course content: a sandboxed
 // app that navigates its frame or a popup to this origin must not get HTML
@@ -51,30 +52,8 @@ const securityHeaders = (csp) => ({
   "cross-origin-opener-policy": "same-origin",
   "cross-origin-resource-policy": "same-origin",
 });
-const NAVIGATION = new Set(["document", "iframe", "frame", "embed", "object"]);
-/**
- * Defence in depth on top of fs.allow: documents are only "/" (the UI) and
- * /api downloads, and only for direct or same-origin navigation. A frame or
- * popup opened by the sandbox (Sec-Fetch-Site: same-site) gets nothing.
- */
-export function navigationGuard(req, res, next) {
-  const dest = req.headers["sec-fetch-dest"];
-  const site = req.headers["sec-fetch-site"];
-  const path = (req.url || "/").split("?")[0];
-  if (path.startsWith("/@fs/") && dest !== "script" && dest !== "style" && dest !== "empty" && dest !== undefined) {
-    res.statusCode = 403;
-    return res.end("Forbidden");
-  }
-  if (NAVIGATION.has(dest)) {
-    const allowed = (path === "/" || path === "/index.html" || path.startsWith("/api/")) && (site === undefined || site === "none" || site === "same-origin");
-    if (!allowed) {
-      res.statusCode = 403;
-      res.setHeader("content-type", "text/plain; charset=utf-8");
-      return res.end("The workshop UI is not served to other pages or frames.");
-    }
-  }
-  next();
-}
+/** Defence in depth on top of fs.allow; see ui-guard.mjs. In a codespace it also serves the forwarded UI page. */
+export const navigationGuard = createNavigationGuard(origins);
 export default defineConfig({
   plugins: [
     react(),

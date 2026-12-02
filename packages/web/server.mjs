@@ -4,7 +4,7 @@ import { handleQuestions, QUESTION_ROUTES } from "./question-routes.mjs";
 import { handleUx } from "./ux-routes.mjs";
 import { createSandboxServer } from "./sandbox.mjs";
 import { SANDBOX_PORT } from "./content-config.mjs";
-import { publicOrigins } from "./origins.mjs";
+import { acceptsUiOrigin, publicOrigins } from "./origins.mjs";
 import { integrationStatus, readIntegration } from "./integrations.mjs";
 import { planMigration, migrateWorkspace } from "./migration.mjs";
 import { askTutor, tutorConfig } from "./tutor.mjs";
@@ -101,6 +101,14 @@ const host = "127.0.0.1";
 const origins = publicOrigins(process.env, { sandboxPort: SANDBOX_PORT });
 if (origins.refused) console.error("Codespaces origins not used: " + origins.refused);
 const allowedOrigin = origins.ui;
+// In a codespace, say once per Origin why a browser request was refused, so a forwarding change can be diagnosed.
+const deniedOrigins = new Set();
+function logDeniedOrigin(origin, forwardedHost) {
+  const key = origin + " " + forwardedHost;
+  if (deniedOrigins.has(key) || deniedOrigins.size >= 20) return;
+  deniedOrigins.add(key);
+  console.error(`Origin denied: ${JSON.stringify(origin)} (X-Forwarded-Host ${JSON.stringify(forwardedHost ?? null)}); the workshop UI is ${origins.ui}`);
+}
 // Course content (apps, browser tests, Mermaid, images) is served
 // from this separate, read-only origin, which the API refuses.
 const sandboxOrigin = origins.sandbox;
@@ -314,8 +322,10 @@ async function handle(req, res, track, trackFailure) {
   res.setHeader("x-content-type-options", "nosniff");
   if (!["127.0.0.1:" + port, "localhost:" + port].includes(req.headers.host))
     return json(res, 403, { error: "Host denied" });
-  if (req.headers.origin && req.headers.origin !== allowedOrigin)
+  if (req.headers.origin && !acceptsUiOrigin(origins, req.headers.origin, req.headers["x-forwarded-host"])) {
+    if (origins.codespace) logDeniedOrigin(req.headers.origin, req.headers["x-forwarded-host"]);
     return json(res, 403, { error: "Origin denied" });
+  }
   // Browsers omit Origin on simple cross-site GETs (<img>, <script>), but send
   // Fetch Metadata. Only same-origin pages (the UI via its proxy) and direct
   // navigation/tools may call the API.
