@@ -36,18 +36,15 @@ export function isSignedIn(sandboxOrigin) {
   return signedIn.has(sandboxOrigin);
 }
 
-/** Forgets a remembered success: a sandbox frame or image failed later (the port's sign-in ran out, for example). */
-export function forgetSandbox(sandboxOrigin) {
-  signedIn.delete(sandboxOrigin);
-}
-
 /**
  * Resolves true once the sandbox's sign-in page, in a hidden frame, reports that it loaded; false after `timeoutMs`.
- * A success is remembered until forgetSandbox; a failure is checked again on the next call. Callers that ask while
- * a check is running share it.
+ * A success is remembered until a later check fails; a failure is checked again on the next call. `fresh` checks even
+ * when a success is remembered (a sandbox frame or image failed later): the success stays remembered while it runs,
+ * so other sandbox content isn't held back, and is forgotten only if it fails. Callers that ask while a check is
+ * running share it.
  */
-export function probeSandbox(sandboxOrigin, options = {}) {
-  if (signedIn.has(sandboxOrigin)) return Promise.resolve(true);
+export function probeSandbox(sandboxOrigin, { fresh = false, ...options } = {}) {
+  if (!fresh && signedIn.has(sandboxOrigin)) return Promise.resolve(true);
   if (!checking.has(sandboxOrigin))
     checking.set(
       sandboxOrigin,
@@ -68,6 +65,7 @@ function probe(sandboxOrigin, { timeoutMs = 6000, doc = globalThis.document, win
       win.removeEventListener("message", onMessage);
       frame.remove();
       if (ok) signedIn.add(sandboxOrigin);
+      else signedIn.delete(sandboxOrigin);
       if (ok) watchers.forEach((fn) => fn(sandboxOrigin));
       resolve(ok);
     };

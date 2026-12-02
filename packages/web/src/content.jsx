@@ -3,8 +3,8 @@
 // course pages, notifications and cloud-editor links.
 import { stepNumber } from "./ux/step-numbers.js";
 import { trackPath } from "./track-client.js";
-import { forgetSandbox, isSignedIn, needsPortSignIn, onSignedIn, probeSandbox, signInUrl } from "./sandbox-signin.js";
-import React, { useEffect, useId, useRef, useState, useCallback } from "react";
+import { isSignedIn, needsPortSignIn, onSignedIn, probeSandbox, signInUrl } from "./sandbox-signin.js";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState, useCallback } from "react";
 import { mountQuestions } from "./questions.jsx";
 import { ModuleToggles, StepList } from "./steps.jsx";
 import { Badge, Button, Card, ExternalLink, Icon, PageHeader, Tip } from "./controls.jsx";
@@ -437,16 +437,21 @@ export function AppBrowser({ base, initialRoute = "/", kind = "sandbox", sandbox
   const baseUrl = new URL(base);
   const prefix = baseUrl.pathname.replace(/\/$/, "");
   const { port, retry, recheck } = usePortSignIn(sandboxOrigin, kind === "sandbox");
-  // A loaded app page reports its address (nav.js). A frame that loads and stays silent may have been sent to
-  // GitHub's sign-in page: check the port again (a JSON route is silent too, so only a failed check shows the prompt).
-  const reported = useRef(false);
+  // An app page reports its address (nav.js) as its script runs, usually before the frame's load event. A page that
+  // loads and stays silent may have been sent to GitHub's sign-in page: check the port again (a JSON route is silent
+  // too, so only a failed check shows the prompt). `heard` covers the page since the frame's last load event.
+  const heard = useRef(false);
   const loaded = useRef(null);
+  useLayoutEffect(() => {
+    heard.current = false; // a new frame element
+    clearTimeout(loaded.current);
+  }, [nonce, src, port]);
   useEffect(() => () => clearTimeout(loaded.current), []);
   function onFrameLoad() {
     if (kind !== "sandbox" || !needsPortSignIn(sandboxOrigin)) return;
-    reported.current = false;
     clearTimeout(loaded.current);
-    loaded.current = setTimeout(() => reported.current || recheck(), 3000);
+    if (heard.current) return void (heard.current = false);
+    loaded.current = setTimeout(() => heard.current || recheck(), 3000);
   }
   useEffect(() => {
     setSrc(join(base, initialRoute));
@@ -464,7 +469,7 @@ export function AppBrowser({ base, initialRoute = "/", kind = "sandbox", sandbox
       const data = event.data;
       if (data?.type !== "icode:location" || typeof data.href !== "string" || data.href.length > 2000) return;
       const path = data.href.startsWith(prefix) ? data.href.slice(prefix.length) || "/" : data.href;
-      reported.current = true;
+      heard.current = true;
       setAddress(path);
       setError("");
     };
@@ -535,8 +540,9 @@ export function AppBrowser({ base, initialRoute = "/", kind = "sandbox", sandbox
 /**
  * GitHub Codespaces only: whether the private sandbox port answers this browser (see sandbox-signin.js), as
  * "checking", "ok" or "blocked". Starts "ok" when a success is remembered. `retry` checks again (also on focus, back
- * from the sign-in tab); `recheck` forgets the success after a sandbox frame or image fails, and shows the prompt
- * only if the new check fails. Locally (an http sandbox) it is always "ok" and does nothing.
+ * from the sign-in tab); `recheck`, after a sandbox frame or image fails, checks again without dropping the
+ * remembered success, shows the prompt only if that check fails, and resolves to its result. Locally (an http
+ * sandbox) it is always "ok" and does nothing.
  */
 export function usePortSignIn(sandboxOrigin, enabled = true) {
   const signIn = enabled && needsPortSignIn(sandboxOrigin);
@@ -572,9 +578,11 @@ export function usePortSignIn(sandboxOrigin, enabled = true) {
   }, [port, sandboxOrigin]);
   const retry = useCallback(() => setCheck((n) => n + 1), []);
   const recheck = useCallback(() => {
-    if (!signIn) return;
-    forgetSandbox(sandboxOrigin);
-    probeSandbox(sandboxOrigin).then((ok) => ok || (live.current && setPort("blocked")));
+    if (!signIn) return Promise.resolve(true);
+    return probeSandbox(sandboxOrigin, { fresh: true }).then((ok) => {
+      if (!ok && live.current) setPort("blocked");
+      return ok;
+    });
   }, [signIn, sandboxOrigin]);
   return { port, retry, recheck };
 }
@@ -605,6 +613,7 @@ export function BrowserTests({ id, variant, tests, sandboxOrigin, onSummary }) {
   const { port, retry, recheck } = usePortSignIn(sandboxOrigin, Boolean(tests?.length));
   const [results, setResults] = useState({});
   const [running, setRunning] = useState(null);
+  const [stopped, setStopped] = useState(false);
   const frame = useRef(null);
   const run = useCallback(
     (file) =>
@@ -637,14 +646,23 @@ export function BrowserTests({ id, variant, tests, sandboxOrigin, onSummary }) {
           if (d.event === "done") finish({ status: Number(d.failed) > 0 ? "failed" : "passed" });
         };
         window.addEventListener("message", onMessage);
-        const timer = setTimeout(() => (finish({ status: "timeout" }), recheck()), TIMEOUT_MS);
+        // A timeout may mean the port's sign-in ran out: check it before the run goes on.
+        const timer = setTimeout(() => recheck().then((ok) => finish({ status: ok ? "timeout" : "stopped" })), TIMEOUT_MS);
         frame.current?.append(iframe);
       }),
     [id, variant, sandboxOrigin, recheck],
   );
   async function runAll() {
     const statuses = [];
-    for (const file of tests) statuses.push(await run(file));
+    setStopped(false);
+    for (const file of tests) {
+      statuses.push(await run(file));
+      // The port's sign-in ran out: the other files would only time out too.
+      if (statuses.at(-1) === "stopped") {
+        setStopped(true);
+        break;
+      }
+    }
     setRunning(null);
     onSummary?.(statuses.every((s) => s === "passed") ? "passed" : "failed");
   }
@@ -657,6 +675,7 @@ export function BrowserTests({ id, variant, tests, sandboxOrigin, onSummary }) {
           {running ? "Running…" : "Run browser tests"}
         </button>
       </div>
+      {stopped && <p role="status">The run stopped: this browser is no longer signed in to the preview port. Sign in again, then run the tests again.</p>}
       <PortSignIn port={port} sandboxOrigin={sandboxOrigin} retry={retry} subject="Browser tests can't run yet." />
       <p className="muted">Run in the app page on the sandbox origin ({variant}). No login needed.</p>
       <div role="region" aria-label="Browser test results">
