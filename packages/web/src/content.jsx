@@ -437,21 +437,35 @@ export function AppBrowser({ base, initialRoute = "/", kind = "sandbox", sandbox
   const baseUrl = new URL(base);
   const prefix = baseUrl.pathname.replace(/\/$/, "");
   const { port, retry, recheck } = usePortSignIn(sandboxOrigin, kind === "sandbox");
-  // An app page reports its address (nav.js) as its script runs, usually before the frame's load event. A page that
-  // loads and stays silent may have been sent to GitHub's sign-in page: check the port again (a JSON route is silent
-  // too, so only a failed check shows the prompt). `heard` covers the page since the frame's last load event.
-  const heard = useRef(false);
+  // An app page reports its address (nav.js) as its script runs, usually before the frame's load event, and again on
+  // in-app route changes. A page that loads and stays silent may have been sent to GitHub's sign-in page: check the
+  // port again (a JSON route is silent too, so only a failed check shows the prompt). Each document reports with its
+  // own random token, so only a document not heard from before counts for a load (`fresh`); route changes don't.
+  const docs = useRef(new Set());
+  const fresh = useRef(0);
+  const pending = useRef(false);
   const loaded = useRef(null);
   useLayoutEffect(() => {
-    heard.current = false; // a new frame element
+    // A new frame element.
+    docs.current = new Set();
+    fresh.current = 0;
+    pending.current = false;
     clearTimeout(loaded.current);
   }, [nonce, src, port]);
   useEffect(() => () => clearTimeout(loaded.current), []);
   function onFrameLoad() {
     if (kind !== "sandbox" || !needsPortSignIn(sandboxOrigin)) return;
     clearTimeout(loaded.current);
-    if (heard.current) return void (heard.current = false);
-    loaded.current = setTimeout(() => heard.current || recheck(), 3000);
+    // The previous load was still waiting: a document that reported meanwhile was its own, late.
+    if (pending.current && fresh.current) fresh.current--;
+    pending.current = false;
+    if (fresh.current) return void (fresh.current = 0);
+    pending.current = true;
+    loaded.current = setTimeout(() => {
+      pending.current = false;
+      if (fresh.current) fresh.current = 0;
+      else recheck();
+    }, 3000);
   }
   useEffect(() => {
     setSrc(join(base, initialRoute));
@@ -469,7 +483,11 @@ export function AppBrowser({ base, initialRoute = "/", kind = "sandbox", sandbox
       const data = event.data;
       if (data?.type !== "icode:location" || typeof data.href !== "string" || data.href.length > 2000) return;
       const path = data.href.startsWith(prefix) ? data.href.slice(prefix.length) || "/" : data.href;
-      heard.current = true;
+      if (typeof data.doc === "string" && data.doc.length <= 64 && !docs.current.has(data.doc)) {
+        if (docs.current.size > 500) docs.current.clear();
+        docs.current.add(data.doc);
+        fresh.current++;
+      }
       setAddress(path);
       setError("");
     };
@@ -615,6 +633,14 @@ export function BrowserTests({ id, variant, tests, sandboxOrigin, onSummary }) {
   const [running, setRunning] = useState(null);
   const [stopped, setStopped] = useState(false);
   const frame = useRef(null);
+  // Leaving the exercise mid-run ends the run: no more files, checks or summary.
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
   const run = useCallback(
     (file) =>
       new Promise((resolve) => {
@@ -626,6 +652,7 @@ export function BrowserTests({ id, variant, tests, sandboxOrigin, onSummary }) {
         iframe.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin allow-modals");
         iframe.src = `${sandboxOrigin}${trackPath()}/app/${id}/${variant}/?__icode_test=${encodeURIComponent(file)}`;
         let settled = false;
+        let late = false;
         const finish = (patch) => {
           if (settled) return;
           settled = true;
@@ -636,7 +663,7 @@ export function BrowserTests({ id, variant, tests, sandboxOrigin, onSummary }) {
           resolve(patch.status);
         };
         const onMessage = (event) => {
-          if (event.source !== iframe.contentWindow || event.origin !== sandboxOrigin) return;
+          if (late || event.source !== iframe.contentWindow || event.origin !== sandboxOrigin) return;
           const d = event.data;
           if (!d || d.type !== "icode:test" || d.file !== file) return;
           if (d.event === "step" && typeof d.title === "string" && ["pass", "fail"].includes(d.status))
@@ -647,7 +674,12 @@ export function BrowserTests({ id, variant, tests, sandboxOrigin, onSummary }) {
         };
         window.addEventListener("message", onMessage);
         // A timeout may mean the port's sign-in ran out: check it before the run goes on.
-        const timer = setTimeout(() => recheck().then((ok) => finish({ status: ok ? "timeout" : "stopped" })), TIMEOUT_MS);
+        // Past the deadline the file has timed out, even if its "done" arrives during the check.
+        const timer = setTimeout(() => {
+          late = true;
+          if (!live.current) return finish({ status: "timeout" });
+          recheck().then((ok) => finish({ status: ok ? "timeout" : "stopped" }));
+        }, TIMEOUT_MS);
         frame.current?.append(iframe);
       }),
     [id, variant, sandboxOrigin, recheck],
@@ -655,8 +687,10 @@ export function BrowserTests({ id, variant, tests, sandboxOrigin, onSummary }) {
   async function runAll() {
     const statuses = [];
     setStopped(false);
+    setResults({}); // files this run doesn't reach show "not run", not an earlier run's result
     for (const file of tests) {
       statuses.push(await run(file));
+      if (!live.current) return;
       // The port's sign-in ran out: the other files would only time out too.
       if (statuses.at(-1) === "stopped") {
         setStopped(true);

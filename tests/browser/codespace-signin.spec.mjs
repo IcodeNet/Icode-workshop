@@ -130,8 +130,30 @@ test("a healthy signed-in load with a slow subresource checks the port once, and
   await expect(page.getByRole("alert").filter({ hasText: "can't" })).toHaveCount(0);
 });
 
+test("after an in-app route change, a later full navigation in the frame that lands on the sign-in page is rechecked", async ({ page }) => {
+  const state = await fakeCodespace(page, { signedIn: true });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /2\.2 A counter/ })
+    .first()
+    .click();
+  await page.getByRole("link", { name: "Open the app" }).click();
+  await expect(page.frameLocator('iframe[title="App preview 04"]').getByRole("button", { name: "Count: 0" })).toBeVisible();
+  await page.waitForTimeout(1000);
+  const frame = page.frames().find((f) => /fluffy-space-4318[^/]*\/(t\/[^/]+\/)?app\/04\//.test(f.url()));
+  // A route change after load: the same document reports again, with no load event.
+  await frame.evaluate(() => history.pushState({}, "", location.pathname + "#route"));
+  await page.waitForTimeout(300);
+  state.signedIn = false;
+  const probes = state.probes;
+  // A full navigation in the same frame element lands on GitHub's (silent) sign-in page.
+  await frame.evaluate(() => (location.href = location.pathname + "?full=1"));
+  await expect(page.locator(".app-browser").getByRole("alert")).toContainText("The preview can't load yet.", { timeout: 15000 });
+  expect(state.probes - probes, "one recheck").toBe(1);
+});
+
 test("a browser test run stops with a message once the port's sign-in runs out, instead of timing out every file", async ({ page }) => {
-  test.setTimeout(120000);
+  test.setTimeout(180000);
   const state = await fakeCodespace(page, { signedIn: true, extraTest: "second.browser.js" });
   await page.goto("/");
   await page
@@ -140,9 +162,15 @@ test("a browser test run stops with a message once the port's sign-in runs out, 
     .click();
   await page.getByRole("link", { name: "Open the app" }).click();
   await expect(page.frameLocator('iframe[title="App preview 04"]').getByRole("button", { name: "Count: 0" })).toBeVisible();
+  const tests = page.locator(".browser-tests");
+  // Run 1, signed in: both files get a result (the second one isn't a declared test, so it times out).
+  await page.getByRole("button", { name: "Run browser tests" }).click();
+  await expect(tests.locator(".browser-test").nth(1)).toContainText("timeout", { timeout: 60000 });
+  await expect(tests.locator(".browser-test").first()).toContainText(/passed|failed/);
+  state.tests = [];
+  // Run 2: the sign-in has run out.
   state.signedIn = false;
   await page.getByRole("button", { name: "Run browser tests" }).click();
-  const tests = page.locator(".browser-tests");
   await expect(tests.getByRole("status").filter({ hasText: "The run stopped" })).toContainText("The run stopped: this browser is no longer signed in to the preview port.", { timeout: 60000 });
   await expect(tests.locator(".browser-test").first()).toContainText("stopped");
   await expect(tests.locator(".browser-test").nth(1)).toContainText("not run");

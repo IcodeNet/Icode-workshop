@@ -5,9 +5,12 @@
   var UI = "%ICODE_UI_ORIGIN%";
   window.__ICODE_UI_ORIGIN__ = UI;
   if (window.parent === window) return;
+  // A random token per document: the UI tells this page's reports from the previous page's in the same frame. It
+  // only marks a page that loaded and answered, and grants nothing.
+  var DOC = Math.random().toString(36).slice(2, 14);
   function send() {
     try {
-      window.parent.postMessage({ type: "icode:location", href: location.pathname + location.search + location.hash, title: String(document.title || "").slice(0, 200) }, UI);
+      window.parent.postMessage({ type: "icode:location", href: location.pathname + location.search + location.hash, title: String(document.title || "").slice(0, 200), doc: DOC }, UI);
     } catch (e) {}
   }
   ["pushState", "replaceState"].forEach(function (name) {

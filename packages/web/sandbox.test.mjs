@@ -136,6 +136,7 @@ test("simple apps: injected navigation script and base, TS bundled, CSP and nosn
   assert.match(svg.headers["content-security-policy"], /^sandbox; default-src 'none'/);
   const nav = await get(port, "/__icode/nav.js");
   assert.match(nav.body, /var UI = "http:\/\/127\.0\.0\.1:5173";/);
+  assert.match(nav.body, /title: String\(document\.title \|\| ""\)\.slice\(0, 200\), doc: DOC \}, UI\)/, "each report carries its document's token, to the UI only");
   // The playground does not exist until the step is opened.
   assert.equal((await get(port, "/app/01/playground/")).status, 404);
   assert.equal((await get(port, "/app/03/problem/")).status, 400);
