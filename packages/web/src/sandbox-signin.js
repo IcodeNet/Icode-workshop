@@ -22,13 +22,38 @@ export function isReadyMessage(event, frame, sandboxOrigin) {
 }
 
 const signedIn = new Set(); // sandbox origins seen to answer in this page
+const checking = new Map(); // sandbox origin -> the probe in flight, shared by every caller
+const watchers = new Set(); // called with the origin after each success, so every prompt on the page clears
+
+/** Calls `fn(sandboxOrigin)` after each successful check; returns the unsubscribe function. */
+export function onSignedIn(fn) {
+  watchers.add(fn);
+  return () => watchers.delete(fn);
+}
+
+/** Whether a success for this sandbox origin is remembered (so the UI can show its frames at once). */
+export function isSignedIn(sandboxOrigin) {
+  return signedIn.has(sandboxOrigin);
+}
 
 /**
  * Resolves true once the sandbox's sign-in page, in a hidden frame, reports that it loaded; false after `timeoutMs`.
- * A success is remembered for the page's lifetime; a failure is checked again on the next call.
+ * A success is remembered until a later check fails; a failure is checked again on the next call. `fresh` checks even
+ * when a success is remembered (a sandbox frame or image failed later): the success stays remembered while it runs,
+ * so other sandbox content isn't held back, and is forgotten only if it fails. Callers that ask while a check is
+ * running share it.
  */
-export function probeSandbox(sandboxOrigin, { timeoutMs = 6000, doc = globalThis.document, win = globalThis.window } = {}) {
-  if (signedIn.has(sandboxOrigin)) return Promise.resolve(true);
+export function probeSandbox(sandboxOrigin, { fresh = false, ...options } = {}) {
+  if (!fresh && signedIn.has(sandboxOrigin)) return Promise.resolve(true);
+  if (!checking.has(sandboxOrigin))
+    checking.set(
+      sandboxOrigin,
+      probe(sandboxOrigin, options).finally(() => checking.delete(sandboxOrigin)),
+    );
+  return checking.get(sandboxOrigin);
+}
+
+function probe(sandboxOrigin, { timeoutMs = 6000, doc = globalThis.document, win = globalThis.window }) {
   return new Promise((resolve) => {
     const frame = doc.createElement("iframe");
     frame.hidden = true;
@@ -40,6 +65,8 @@ export function probeSandbox(sandboxOrigin, { timeoutMs = 6000, doc = globalThis
       win.removeEventListener("message", onMessage);
       frame.remove();
       if (ok) signedIn.add(sandboxOrigin);
+      else signedIn.delete(sandboxOrigin);
+      if (ok) watchers.forEach((fn) => fn(sandboxOrigin));
       resolve(ok);
     };
     const onMessage = (event) => {

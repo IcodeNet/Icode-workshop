@@ -370,6 +370,12 @@ export function createSandboxServer({ root, port, uiOrigin = "http://127.0.0.1:5
       // In a codespace, the port's sign-in page: a top-level tab reaches it through GitHub's sign-in redirect, so its
       // request is cross-site. It is engine text only, with no course content.
       const signInPage = codespace && req.url === SIGNED_IN && ["GET", "HEAD"].includes(req.method);
+      // GitHub's sign-in redirect can bring the tab back with a query string: send it on to the exact page. The query
+      // is never read and the target is fixed, so this serves nothing else and redirects nowhere else.
+      if (codespace && req.url.startsWith(SIGNED_IN + "?") && ["GET", "HEAD"].includes(req.method)) {
+        res.writeHead(303, { location: SIGNED_IN, "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "cross-origin-resource-policy": contentCorp });
+        return res.end();
+      }
       if (site && !["same-origin", "same-site", "none"].includes(site) && !engineAsset && !signInPage) return text(res, 403, "Cross-site request denied");
       if (!["GET", "HEAD"].includes(req.method)) return text(res, 405, "Read-only");
       // No service workers on the sandbox origin: a course app could otherwise
