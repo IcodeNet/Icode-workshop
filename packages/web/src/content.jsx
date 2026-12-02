@@ -3,6 +3,7 @@
 // course pages, notifications and cloud-editor links.
 import { stepNumber } from "./ux/step-numbers.js";
 import { trackPath } from "./track-client.js";
+import { needsPortSignIn, probeSandbox, signInUrl } from "./sandbox-signin.js";
 import React, { useEffect, useId, useRef, useState, useCallback } from "react";
 import { mountQuestions } from "./questions.jsx";
 import { ModuleToggles, StepList } from "./steps.jsx";
@@ -420,6 +421,26 @@ export function AppBrowser({ base, initialRoute = "/", kind = "sandbox", sandbox
   const [nonce, setNonce] = useState(0);
   const baseUrl = new URL(base);
   const prefix = baseUrl.pathname.replace(/\/$/, "");
+  // GitHub Codespaces only: the private sandbox port must be signed in before a frame can load (see sandbox-signin.js).
+  const signIn = kind === "sandbox" && needsPortSignIn(sandboxOrigin);
+  const [port, setPort] = useState(signIn ? "checking" : "ok");
+  const [check, setCheck] = useState(0);
+  useEffect(() => {
+    if (!signIn) return;
+    let live = true;
+    setPort("checking");
+    probeSandbox(sandboxOrigin).then((ok) => live && setPort(ok ? "ok" : "blocked"));
+    return () => {
+      live = false;
+    };
+  }, [signIn, sandboxOrigin, check]);
+  useEffect(() => {
+    if (port !== "blocked") return;
+    // Back from the sign-in tab: check again.
+    const again = () => setCheck((n) => n + 1);
+    window.addEventListener("focus", again);
+    return () => window.removeEventListener("focus", again);
+  }, [port]);
   useEffect(() => {
     setSrc(join(base, initialRoute));
     setAddress(initialRoute);
@@ -486,14 +507,28 @@ export function AppBrowser({ base, initialRoute = "/", kind = "sandbox", sandbox
         <ExternalLink href={external} hint={false}>Open in new tab</ExternalLink>
       </form>
       {error && <p role="alert">{error}</p>}
-      <iframe
-        key={nonce + "|" + src}
-        ref={iframe}
-        title={title}
-        src={src}
-        sandbox="allow-scripts allow-forms allow-same-origin allow-modals"
-        referrerPolicy="no-referrer"
-      />
+      {port === "ok" ? (
+        <iframe
+          key={nonce + "|" + src}
+          ref={iframe}
+          title={title}
+          src={src}
+          sandbox="allow-scripts allow-forms allow-same-origin allow-modals"
+          referrerPolicy="no-referrer"
+        />
+      ) : port === "checking" ? (
+        <p className="browser-signin" role="status">Connecting to the preview port…</p>
+      ) : (
+        <div className="browser-signin" role="alert">
+          <p>
+            The preview can't load yet. In GitHub Codespaces it runs on its own private port, and this browser hasn't signed in to that port. Open it once in a new tab to sign in, then come back and press Retry.
+          </p>
+          <p>
+            <ExternalLink href={signInUrl(sandboxOrigin)} className="button primary">Open preview in new tab</ExternalLink>{" "}
+            <button type="button" onClick={() => setCheck((n) => n + 1)}>Retry</button>
+          </p>
+        </div>
+      )}
     </div>
   );
 }

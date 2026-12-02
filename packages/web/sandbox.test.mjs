@@ -341,6 +341,45 @@ test("in a codespace: same-site requests for course and workspace content are re
   assert.equal((await get(port, "/__icode/mermaid-frame.js", { headers: { host, "sec-fetch-site": "cross-site" } })).status, 200);
 });
 
+test("in a codespace: the sign-in page loads in a tab after GitHub's sign-in redirect and in the UI's frame, with no course content", async (t) => {
+  // A private forwarded port needs a sign-in cookie for its own host. A tab opened on this page goes through GitHub's
+  // sign-in, so it arrives cross-site; the UI's hidden frame of it arrives same-site and reports that the port answers.
+  const host = "fluffy-space-4318.app.github.dev";
+  const uiOrigin = "https://fluffy-space-5173.app.github.dev";
+  const { port, server, secret } = await setup({ uiOrigin, publicHost: host });
+  t.after(() => (server.close(), rm(secret, { force: true })));
+  const visit = (path, site, dest, mode = "navigate", method = "GET") => get(port, path, { method, headers: { host, "sec-fetch-site": site, "sec-fetch-mode": mode, "sec-fetch-dest": dest } });
+  for (const site of ["cross-site", "same-site", "same-origin", "none"])
+    for (const dest of ["document", "iframe"]) {
+      const page = await visit("/__icode/signed-in", site, dest);
+      assert.equal(page.status, 200, `${site} ${dest}`);
+      assert.match(page.body, /Preview port signed in/);
+      assert.match(page.body, /<script src="\/__icode\/signed-in\.js"><\/script>/);
+      assert.equal(page.headers["content-security-policy"], "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors " + uiOrigin);
+      assert.equal(page.headers["cross-origin-opener-policy"], "same-origin");
+      assert.equal(page.headers["cross-origin-resource-policy"], "same-origin");
+    }
+  assert.equal((await visit("/__icode/signed-in", "cross-site", "document", "navigate", "HEAD")).status, 200);
+  assert.equal((await visit("/__icode/signed-in", "cross-site", "document", "navigate", "POST")).status, 403, "only GET and HEAD skip the cross-site check");
+  // Only the exact path: a query, a suffix, a track prefix or another engine page stays cross-site refused.
+  for (const path of ["/__icode/signed-in?x=1", "/__icode/signed-in/", "/__icode/signed-in/x", "/t/x/__icode/signed-in", "/__icode/signed-in.js", "/__icode/mermaid.html", "/app/01/problem/"])
+    assert.equal((await visit(path, "cross-site", "document")).status, 403, path);
+  // Its script is the page's own same-origin subresource; it posts to the UI origin only.
+  const script = await get(port, "/__icode/signed-in.js", { headers: { host, "sec-fetch-site": "same-origin", "sec-fetch-dest": "script" } });
+  assert.equal(script.status, 200);
+  assert.match(script.body, /postMessage\(\{ type: "icode:sandbox-ready" \}, UI\)/);
+  assert.match(script.body, /var UI = "https:\/\/fluffy-space-5173\.app\.github\.dev";/);
+  assert.equal((await get(port, "/__icode/signed-in.js", { headers: { host, "sec-fetch-site": "same-site", "sec-fetch-dest": "script" } })).status, 403, "another codespace can't load it as a script");
+});
+
+test("locally there is no sign-in page: it is a 404 and the cross-site check is unchanged", async (t) => {
+  const { port, server, secret } = await setup();
+  t.after(() => (server.close(), rm(secret, { force: true })));
+  assert.equal((await get(port, "/__icode/signed-in")).status, 404);
+  assert.equal((await get(port, "/__icode/signed-in.js")).status, 404);
+  assert.equal((await get(port, "/__icode/signed-in", { headers: { "sec-fetch-site": "cross-site", "sec-fetch-dest": "document" } })).status, 403);
+});
+
 test("locally, same-site stays loopback-only and its headers are unchanged", async (t) => {
   const { port, server, secret } = await setup();
   t.after(() => (server.close(), rm(secret, { force: true })));
