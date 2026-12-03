@@ -388,6 +388,82 @@ export function ConnectionBanner({ connection }) {
   );
 }
 
+/**
+ * Header notices answer after the first paint (the update check about 1.5 s
+ * after load), and each one pushes the panes down. A notice that arrives
+ * between a press and its release would move the element under the pointer,
+ * so the release lands elsewhere and the click is lost. While the primary
+ * button or a finger is down, the banner area keeps its height (a newcomer
+ * waits, clipped); it takes its new height, and the notice shows, once the
+ * click has been delivered. No space is reserved at any other time.
+ *
+ * A lock never sticks: a release over an iframe or outside the window never
+ * reaches this page, so a move with no button down, a context menu, a hidden
+ * page, a blur, or a few seconds without pointer activity also end it.
+ */
+const STEADY_IDLE_MS = 3000;
+const STEADY_NO_CLICK_MS = 400;
+export function useSteadyWhilePressed(ref) {
+  useEffect(() => {
+    let timer = 0;
+    let locked = false;
+    const wait = (ms) => {
+      clearTimeout(timer);
+      timer = setTimeout(unlock, ms);
+    };
+    function unlock() {
+      clearTimeout(timer);
+      if (!locked) return;
+      locked = false;
+      const node = ref.current;
+      if (node) for (const key of ["height", "overflow", "display"]) node.style[key] = "";
+    }
+    const lock = (event) => {
+      if (event.button !== 0) return;
+      unlock();
+      const node = ref.current;
+      if (!node) return;
+      locked = true;
+      wait(STEADY_IDLE_MS);
+      if (!node.offsetHeight) {
+        // An empty area is hidden; locked at zero it would still show its padding.
+        node.style.display = "none";
+        return;
+      }
+      // The box on screen, unrounded, back in the area's own CSS pixels: the
+      // interface size is a CSS zoom on the app. The area is border-box sized.
+      node.style.height = "currentCSSZoom" in node ? node.getBoundingClientRect().height / node.currentCSSZoom + "px" : getComputedStyle(node).height;
+      // A press inside the area (its scroll bar, a banner button) keeps its scrolling.
+      if (!node.contains(event.target)) node.style.overflow = "hidden";
+    };
+    const moved = (event) => {
+      if (!locked) return;
+      if (event.buttons === 0) unlock();
+      else wait(STEADY_IDLE_MS);
+    };
+    // A tap's click comes in a later task than its pointerup: release on the
+    // click itself (its target is already chosen), or shortly after a press
+    // that makes no click.
+    const released = () => locked && wait(STEADY_NO_CLICK_MS);
+    const hidden = () => document.visibilityState === "hidden" && unlock();
+    const listeners = [
+      [window, "pointerdown", lock, true],
+      [window, "pointermove", moved, true],
+      [window, "pointerup", released, true],
+      [window, "click", unlock, true],
+      [window, "pointercancel", unlock, true],
+      [window, "contextmenu", unlock, true],
+      [window, "blur", unlock, false],
+      [document, "visibilitychange", hidden, false],
+    ];
+    for (const [target, type, fn, capture] of listeners) target.addEventListener(type, fn, capture);
+    return () => {
+      for (const [target, type, fn, capture] of listeners) target.removeEventListener(type, fn, capture);
+      unlock();
+    };
+  }, [ref]);
+}
+
 // ---------- exercise warning banner ----------
 export function useWarnings(refreshKey) {
   const [warnings, setWarnings] = useState([]);

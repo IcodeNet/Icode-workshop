@@ -60,6 +60,7 @@ import {
   usePreferences,
   useScrollRestore,
   useShortcuts,
+  useSteadyWhilePressed,
   useTheme,
   useWarnings,
 } from "./ux.jsx";
@@ -1409,6 +1410,9 @@ function App({ trackInfo = null }) {
     );
   };
   const reviewItems = useReviewItems();
+  // Late header notices never move the panes between a press and its release.
+  const bannersRef = useRef(null);
+  useSteadyWhilePressed(bannersRef);
   // Opens a check question (review list and palette): its step, then focus.
   function openQuestion(step, qid) {
     setPage(null);
@@ -1506,10 +1510,13 @@ function App({ trackInfo = null }) {
         },
       });
     return items;
-    // Rebuilt while open when an operation starts or ends, or the file list
-    // changes, so an entry that was waiting becomes available (and runnable)
-    // without closing and reopening the palette.
-  }, [paletteOpen, busy, actions.running, files]);
+    // Rebuilt while open when an operation starts or ends, or a list it shows
+    // changes (files, course actions once /operations answers, questions to
+    // review, the catalog, tracks), so an entry that was waiting or missing
+    // appears without closing and reopening the palette. Each of these keeps
+    // its identity between renders: state, a prop from TrackGate's state, or
+    // the memoised review list.
+  }, [paletteOpen, busy, actions.running, files, actions.actions, reviewItems, catalog, trackInfo]);
   // Grid tracks for the panes: CSS clamps each to its minimum size, so the
   // stored fractions apply at any window size and interface zoom.
   const narrow = panes.vclass === "narrow";
@@ -1675,7 +1682,7 @@ function App({ trackInfo = null }) {
       </div>
       {/* Status, cost, setup and course notices stay in the header: they are
           in view whatever the panes below are scrolled to. */}
-      <div className="header-banners">
+      <div className="header-banners" ref={bannersRef}>
         <ConnectionBanner connection={connection} />
         <WarningBanner
           warnings={warnings}
