@@ -91,7 +91,10 @@ function remember(key) {
  */
 export function CommandPalette({ items, onClose, onTextSearch }) {
   const [raw, setRaw] = useState("");
-  const [active, setActive] = useState(0);
+  // The highlighted row is kept by its key, so it stays on the same entry when the list is rebuilt while open (an
+  // entry that becomes available joins Recent and shifts every row below it). New text, no key, or a key that is
+  // gone: the first row.
+  const [activeKey, setActiveKey] = useState(null);
   const dialog = useRef(null);
   const input = useRef(null);
   const list = useRef(null);
@@ -115,7 +118,8 @@ export function CommandPalette({ items, onClose, onTextSearch }) {
     return [...groups, { id: "text", label: "Lesson text", rows: [{ item, ranges: [] }], total: 1 }];
   }, [groups, textRow, query]);
   const results = useMemo(() => allGroups.flatMap((g) => g.rows), [allGroups]);
-  useEffect(() => setActive(0), [raw]);
+  const active = Math.max(0, results.findIndex((r) => r.item.key === activeKey));
+  const setActive = (i) => setActiveKey(results[i]?.item.key ?? null);
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" });
   }, [active, results]);
@@ -166,7 +170,10 @@ export function CommandPalette({ items, onClose, onTextSearch }) {
           spellCheck="false"
           maxLength={200}
           value={raw}
-          onChange={(e) => setRaw(e.target.value)}
+          onChange={(e) => {
+            setRaw(e.target.value);
+            setActiveKey(null);
+          }}
         />
         <div ref={list} id={ids + "-list"} className="palette-list" role="listbox" aria-label="Results">
           {allGroups.map((group) => (

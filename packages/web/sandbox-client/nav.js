@@ -5,12 +5,15 @@
   var UI = "%ICODE_UI_ORIGIN%";
   window.__ICODE_UI_ORIGIN__ = UI;
   if (window.parent === window) return;
-  // A random token per document: the UI tells this page's reports from the previous page's in the same frame. It
-  // only marks a page that loaded and answered, and grants nothing.
+  // A random token per document: the UI tells this page's reports from the previous page's in the same frame. The
+  // report sent on this document's load event is flagged `loaded`: only that one marks a page that loaded and answered
+  // (a page left before its load event never sends it). It grants nothing.
   var DOC = Math.random().toString(36).slice(2, 14);
-  function send() {
+  function send(loaded) {
     try {
-      window.parent.postMessage({ type: "icode:location", href: location.pathname + location.search + location.hash, title: String(document.title || "").slice(0, 200), doc: DOC }, UI);
+      var message = { type: "icode:location", href: location.pathname + location.search + location.hash, title: String(document.title || "").slice(0, 200), doc: DOC };
+      if (loaded === true) message.loaded = true;
+      window.parent.postMessage(message, UI);
     } catch (e) {}
   }
   ["pushState", "replaceState"].forEach(function (name) {
@@ -24,6 +27,8 @@
   addEventListener("popstate", send);
   addEventListener("hashchange", send);
   addEventListener("DOMContentLoaded", send);
+  if (document.readyState === "complete") send(true);
+  else addEventListener("load", function () { send(true); });
   addEventListener("message", function (event) {
     if (event.origin !== UI || event.source !== window.parent) return;
     var data = event.data || {};
