@@ -202,14 +202,16 @@ test("the UI Origin: exactly the local UI locally; in a codespace the forwarded 
   const cs = publicOrigins(CODESPACE);
   const ui = "fluffy-space-giggle-x7q9-5173.app.github.dev";
   assert.equal(acceptsUiOrigin(cs, "https://" + ui), true);
-  // The Codespaces forwarder rewrites Origin to localhost on the forwarded port and keeps the public host in X-Forwarded-Host.
-  for (const origin of ["http://localhost:5173", "https://localhost:5173", "http://127.0.0.1:5173"]) {
-    assert.equal(acceptsUiOrigin(cs, origin, ui), true, origin);
-    assert.equal(acceptsUiOrigin(cs, origin, ui.toUpperCase() + ":443"), true, origin);
-    assert.equal(acceptsUiOrigin(cs, origin, undefined), false, origin + " without X-Forwarded-Host");
-    assert.equal(acceptsUiOrigin(cs, origin, "fluffy-space-giggle-x7q9-4318.app.github.dev"), false, origin + " for the sandbox host");
-    assert.equal(acceptsUiOrigin(cs, origin, "other-5173.app.github.dev"), false, origin + " for another codespace");
-  }
+  // The Codespaces forwarder rewrites Origin to http://localhost on the forwarded port and keeps the public host in X-Forwarded-Host.
+  const rewritten = "http://localhost:5173";
+  assert.equal(acceptsUiOrigin(cs, rewritten, ui), true);
+  assert.equal(acceptsUiOrigin(cs, rewritten, ui.toUpperCase() + ":443"), true);
+  assert.equal(acceptsUiOrigin(cs, rewritten, undefined), false, "without X-Forwarded-Host");
+  assert.equal(acceptsUiOrigin(cs, rewritten, "fluffy-space-giggle-x7q9-4318.app.github.dev"), false, "for the sandbox host");
+  assert.equal(acceptsUiOrigin(cs, rewritten, "other-5173.app.github.dev"), false, "for another codespace");
+  // Other loopback forms are refused even with the UI's X-Forwarded-Host: the forwarder never sends them.
+  for (const origin of ["https://localhost:5173", "http://127.0.0.1:5173", "https://127.0.0.1:5173", "http://[::1]:5173", "https://[::1]:5173", "http://localhost:5174", "http://LOCALHOST:5173", "http://localhost:5173/"])
+    assert.equal(acceptsUiOrigin(cs, origin, ui), false, origin);
   for (const origin of ["http://localhost:4318", "http://localhost", "https://fluffy-space-giggle-x7q9-4318.app.github.dev", "null", "https://evil.example"])
     assert.equal(acceptsUiOrigin(cs, origin, ui), false, origin);
 });

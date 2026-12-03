@@ -82,15 +82,17 @@ export function publicOrigins(
 
 /**
  * Whether a browser request's Origin header names the workshop UI. Locally that is exactly `origins.ui`. In a
- * codespace it is the forwarded UI origin, or the loopback origin that the Codespaces port forwarder writes in its
- * place: the forwarder rewrites Origin to localhost on the forwarded port and keeps the public host in
- * X-Forwarded-Host. The loopback form counts only with X-Forwarded-Host naming the forwarded UI host, so a request the
- * forwarder sent to the UI port. Callers still check Sec-Fetch-Site, which the browser sets and the forwarder keeps.
+ * codespace it is the forwarded UI origin, or the one loopback origin that the Codespaces port forwarder writes in its
+ * place: the forwarder rewrites Host and Origin to localhost on the forwarded port, over plain http to the local
+ * server, and keeps the public host in X-Forwarded-Host. So the only loopback form accepted is
+ * `http://localhost:<uiPort>`; 127.0.0.1, [::1], https and other ports are refused, because the forwarder never sends
+ * them. It counts only with X-Forwarded-Host naming the forwarded UI host, so a request the forwarder sent to the UI
+ * port. Callers still check Sec-Fetch-Site, which the browser sets and the forwarder keeps. A refused Origin is logged
+ * once by the API with its X-Forwarded-Host, so a change in what the forwarder sends shows in the terminal.
  */
 export function acceptsUiOrigin(origins, origin, forwardedHost, uiPort = 5173) {
   if (origin === origins.ui) return true;
   if (!origins.codespace) return false;
-  const loopback = [`http://localhost:${uiPort}`, `https://localhost:${uiPort}`, `http://127.0.0.1:${uiPort}`, `https://127.0.0.1:${uiPort}`];
   const host = typeof forwardedHost === "string" ? forwardedHost.trim().toLowerCase().replace(/:443$/, "") : "";
-  return loopback.includes(origin) && host === origins.uiHost;
+  return origin === `http://localhost:${uiPort}` && host === origins.uiHost;
 }
