@@ -83,16 +83,17 @@ export function publicOrigins(
 /**
  * Whether a browser request's Origin header names the workshop UI. Locally that is exactly `origins.ui`. In a
  * codespace it is the forwarded UI origin, or the one loopback origin that the Codespaces port forwarder writes in its
- * place: the forwarder rewrites Host and Origin to localhost on the forwarded port, over plain http to the local
- * server, and keeps the public host in X-Forwarded-Host. So the only loopback form accepted is
- * `http://localhost:<uiPort>`; 127.0.0.1, [::1], https and other ports are refused, because the forwarder never sends
- * them. It counts only with X-Forwarded-Host naming the forwarded UI host, so a request the forwarder sent to the UI
- * port. Callers still check Sec-Fetch-Site, which the browser sets and the forwarder keeps. A refused Origin is logged
+ * place: the forwarder rewrites the Origin host to localhost on the forwarded port, keeps the browser's https scheme
+ * in some reports and uses http in others, and keeps the public host in X-Forwarded-Host. So the accepted loopback
+ * forms are exactly `http://localhost:<uiPort>` and `https://localhost:<uiPort>`; 127.0.0.1, [::1] and other ports
+ * are refused, because no report shows the forwarder sending them. Either form counts only with X-Forwarded-Host
+ * naming the forwarded UI host, so a request the forwarder sent to the UI port. Callers still check Sec-Fetch-Site, which the browser sets and the forwarder keeps. A refused Origin is logged
  * once by the API with its X-Forwarded-Host, so a change in what the forwarder sends shows in the terminal.
  */
 export function acceptsUiOrigin(origins, origin, forwardedHost, uiPort = 5173) {
   if (origin === origins.ui) return true;
   if (!origins.codespace) return false;
   const host = typeof forwardedHost === "string" ? forwardedHost.trim().toLowerCase().replace(/:443$/, "") : "";
-  return origin === `http://localhost:${uiPort}` && host === origins.uiHost;
+  const loopback = [`http://localhost:${uiPort}`, `https://localhost:${uiPort}`];
+  return loopback.includes(origin) && host === origins.uiHost;
 }
