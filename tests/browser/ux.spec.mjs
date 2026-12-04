@@ -165,19 +165,63 @@ test("palette: an entry that waits on a running operation becomes available whil
     await held;
     await route.continue();
   });
-  const name = await page.getByLabel("Project file").inputValue();
-  const files = await openPalette(page);
-  await files.getByRole("combobox").fill("@" + name);
-  await page.keyboard.press("Enter");
-  await requested;
-  const dialog = await openPalette(page);
-  await dialog.getByRole("combobox").fill(">save the current file");
-  const save = dialog.getByRole("option", { name: /Save the current file/ });
-  await expect(save).toContainText("Unavailable: wait for the current operation to finish");
-  release();
-  await expect(save).toContainText("Unavailable: nothing to save");
-  await page.keyboard.press("Escape");
-  await page.unroute(/\/api\/file\?/);
+  try {
+    const name = await page.getByLabel("Project file").inputValue();
+    const files = await openPalette(page);
+    await files.getByRole("combobox").fill("@" + name);
+    await page.keyboard.press("Enter");
+    await requested;
+    const dialog = await openPalette(page);
+    await dialog.getByRole("combobox").fill(">save the current file");
+    const save = dialog.getByRole("option", { name: /Save the current file/ });
+    await expect(save).toContainText("Unavailable: wait for the current operation to finish");
+    release();
+    await expect(save).toContainText("Unavailable: nothing to save");
+    await page.keyboard.press("Escape");
+  } finally {
+    release();
+    await page.unroute(/\/api\/file\?/);
+  }
+  expect(problems).toEqual([]);
+});
+
+test("palette: the highlighted entry stays put when a recent entry becomes available while the palette is open", async ({ page }) => {
+  const problems = guard(page);
+  await page.goto("/");
+  await openStep(page, /1\.1 Approved/);
+  let release;
+  const held = new Promise((res) => (release = res));
+  let opening;
+  const requested = new Promise((res) => (opening = res));
+  await page.route(/\/api\/file\?/, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    opening();
+    await held;
+    await route.continue();
+  });
+  try {
+    const name = await page.getByLabel("Project file").inputValue();
+    const files = await openPalette(page);
+    await files.getByRole("combobox").fill("@" + name);
+    await page.keyboard.press("Enter");
+    await requested;
+    // A recent lesson: unavailable while the open runs, so Recent is hidden until it ends.
+    await page.evaluate(() => localStorage.setItem("icode.palette.recent", JSON.stringify(["lesson:02"])));
+    const dialog = await openPalette(page);
+    await expect(dialog.getByRole("group", { name: "Recent" })).toHaveCount(0);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    const selected = dialog.locator('[role="option"][aria-selected="true"]');
+    const label = await selected.locator(".label").textContent();
+    release();
+    await expect(dialog.getByRole("group", { name: "Recent" })).toHaveCount(1);
+    await expect(selected.locator(".label")).toHaveText(label);
+    await expect(selected).toHaveCount(1);
+    await page.keyboard.press("Escape");
+  } finally {
+    release();
+    await page.unroute(/\/api\/file\?/);
+  }
   expect(problems).toEqual([]);
 });
 

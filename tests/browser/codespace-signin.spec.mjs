@@ -177,3 +177,44 @@ test("a browser test run stops with a message once the port's sign-in runs out, 
   await expect(tests.getByRole("alert")).toContainText("Browser tests can't run yet.");
   expect(state.tests).toEqual(["counter.browser.js"]);
 });
+
+async function openSlowApp(page) {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /2\.2 A counter/ })
+    .first()
+    .click();
+  await page.getByRole("link", { name: "Open the app" }).click();
+  // The page has reported (its script ran) while its slow image keeps the load event away.
+  await expect(page.frameLocator('iframe[title="App preview 04"]').getByRole("button", { name: "Count: 0" })).toBeVisible();
+  return page.frames().find((f) => /fluffy-space-4318[^/]*\/(t\/[^/]+\/)?app\/04\//.test(f.url()));
+}
+
+test("a page left before its load event does not count for the sign-in page that replaces it", async ({ page }) => {
+  const state = await fakeCodespace(page, { signedIn: true, slow: 8000 });
+  const frame = await openSlowApp(page);
+  state.signedIn = false;
+  const probes = state.probes;
+  // An in-app link clicked while the image loads: the next document is GitHub's (silent) sign-in page.
+  await frame.evaluate(() => (location.href = location.pathname + "?early=1"));
+  await expect(page.locator(".app-browser").getByRole("alert")).toContainText("The preview can't load yet.", { timeout: 15000 });
+  expect(state.probes - probes, "one recheck").toBe(1);
+});
+
+test("many documents' reports in one frame never make an old document's route change count as a load", async ({ page }) => {
+  const state = await fakeCodespace(page, { signedIn: true, slow: 2500 });
+  const frame = await openSlowApp(page);
+  // Reports from 600 other documents (as from a long session in one frame), before this page's load event.
+  await frame.evaluate((ui) => {
+    for (let i = 0; i < 600; i++) parent.postMessage({ type: "icode:location", href: location.pathname, title: "", doc: "old" + i }, ui);
+  }, UI);
+  await page.waitForTimeout(2500 + 3500); // the slow image, the load event and its 3 s silence check
+  // A route change in the current document, then a full navigation that lands on the sign-in page.
+  await frame.evaluate(() => history.pushState({}, "", location.pathname + "#route"));
+  await page.waitForTimeout(300);
+  state.signedIn = false;
+  const probes = state.probes;
+  await frame.evaluate(() => (location.href = location.pathname + "?full=1"));
+  await expect(page.locator(".app-browser").getByRole("alert")).toContainText("The preview can't load yet.", { timeout: 15000 });
+  expect(state.probes - probes, "one recheck").toBe(1);
+});
