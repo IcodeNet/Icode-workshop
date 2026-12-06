@@ -1,0 +1,17 @@
+name: Repo health report
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays at 06:17 UTC, off the hour
+  workflow_dispatch:
+
+permissions:
+  contents: read # check out the repository
+  issues: write  # create the label, open the issue, close last week's issue
+
+jobs:
+  repo-health:
+    # Pinned to the EIP master commit that adds the reusable workflow; re-pin to the first release that contains it.
+    uses: IcodeNet/icode-engineering-intelligence-platform/.github/workflows/eip-repo-health.yml@c16424ec08ad921105e7823a357c968304ba3cf1
+    with:
+      eip-ref: c16424ec08ad921105e7823a357c968304ba3cf1
