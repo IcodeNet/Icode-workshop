@@ -2,6 +2,8 @@ import { lessonDocuments } from "./lessons.mjs";
 import { handleContent } from "./content-routes.mjs";
 import { handleQuestions, QUESTION_ROUTES } from "./question-routes.mjs";
 import { handleUx } from "./ux-routes.mjs";
+import { handleCertificate } from "./certificate-routes.mjs";
+import { recordPass } from "./certificate.mjs";
 import { createSandboxServer } from "./sandbox.mjs";
 import { SANDBOX_PORT } from "./content-config.mjs";
 import { acceptsUiOrigin, publicOrigins } from "./origins.mjs";
@@ -160,6 +162,12 @@ async function load(id) {
     problem: await readProjectFile(root, id, config.entry, "problem"),
     solution: await readProjectFile(root, id, config.entry, "solution"),
   };
+}
+// A passing Your code run counts towards the certificate of completion. A
+// failed write is logged and never changes the test result.
+async function savePass(id, variant, result) {
+  if (variant !== "playground" || !result.passed) return;
+  await recordPass(root, id).catch((error) => console.error("Pass not recorded for " + id + ": " + error.message));
 }
 let mutationActive = false;
 // Registry ids of the processes started by the request holding the gate (a
@@ -928,6 +936,7 @@ async function handle(req, res, track, trackFailure) {
               ),
           });
           await workspace.cleanup();
+          await savePass(id, variant, result);
           send({ type: "result", ...result });
           res.end();
         } else {
@@ -936,6 +945,7 @@ async function handle(req, res, track, trackFailure) {
             signal: controller.signal,
           });
           await workspace.cleanup();
+          await savePass(id, variant, result);
           return json(res, 200, result);
         }
       } finally {
@@ -944,6 +954,7 @@ async function handle(req, res, track, trackFailure) {
       }
       return;
     }
+    if (await handleCertificate({ req, res, url, root, json, readBody })) return;
     if (await handleQuestions({ req, res, url, root, json, readBody, sandboxOrigin })) return;
     if (await handleUx({ req, res, url, root, json })) return;
     if (await handleContent({ req, res, url, root, json, readBody, sandboxOrigin })) return;

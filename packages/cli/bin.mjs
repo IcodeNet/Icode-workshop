@@ -24,6 +24,7 @@ import { courseTracks, defaultTrack, enterTrack, resolveTrack, runWithTrack, sel
 import { allProgress } from "../web/course.mjs";
 import { doctorAllTracks } from "../web/setup.mjs";
 import { validateTrackCourse, acceptanceRun } from "../web/track-validate.mjs";
+import { issueCertificate, recordPass, verifyCertificate } from "../web/certificate.mjs";
 const args = process.argv.slice(2),
   command = args[0],
   contentFlag = args.indexOf("--content");
@@ -129,6 +130,13 @@ async function main() {
   const tracked = command !== undefined && courseTracks(content).length > 0;
   // A learner's state from before the course had tracks moves into the default track, once.
   if (tracked) migrateLegacyStateOnce(content);
+  // Verifying a record reads only that file: no course and no track needed.
+  if (command === "certificate" && args.includes("--verify")) {
+    const file = flagValue("--verify");
+    const check = verifyCertificate(JSON.parse(await readFile(resolve(file), "utf8")));
+    if (!check.valid) throw new Error("Not valid: " + check.reason);
+    return console.log("Valid certificate record (verification " + check.code + ")");
+  }
   if (command === "tracks") return console.log(JSON.stringify(tracksSummary(), null, 2));
   if (command === "track") {
     if (!tracked) throw new Error("This course has no tracks");
@@ -175,9 +183,16 @@ async function main() {
     const result = await testLab(content, id, {
       emit: (e) => process.stdout.write(e.text),
     });
+    if (result.passed) await recordPass(content, id);
     console.log(result.passed ? "\nPASS" : "\nFAIL\n" + result.output);
     process.exitCode = result.passed ? 0 : 1;
     return;
+  }
+  if (command === "certificate") {
+    const { record, path } = await issueCertificate(content, { name: args.includes("--name") ? flagValue("--name") : undefined });
+    console.log("Certificate of completion: " + record.course.title + " (" + record.steps.length + " hands-on step" + (record.steps.length === 1 ? "" : "s") + " passed)");
+    console.log("Signed record: " + path);
+    return console.log("Verification: " + verifyCertificate(record).code);
   }
   if (command === "validate") {
     if (args.includes("--track")) throw new Error("This course declares no tracks; validate it without --track");
@@ -290,7 +305,7 @@ async function main() {
     return;
   }
   throw new Error(
-    "Usage: workshop setup [--json]|doctor [--json] [--all-tracks]|list|set <id>|reset <id>|test <id>|diff <id>|diff <side> <side>|saved <id> [list|save|restore <savedId>]|update [--offline|--apply --confirm update [--stash]]|progress [--all-tracks]|validate [--run] [--track <id>] [--json]|tracks|track [<id>]|start --content <path> [--track <id>]",
+    "Usage: workshop setup [--json]|doctor [--json] [--all-tracks]|list|set <id>|reset <id>|test <id>|diff <id>|diff <side> <side>|saved <id> [list|save|restore <savedId>]|update [--offline|--apply --confirm update [--stash]]|progress [--all-tracks]|certificate [--name <name>]|certificate --verify <file>|validate [--run] [--track <id>] [--json]|tracks|track [<id>]|start --content <path> [--track <id>]",
   );
 }
 main().catch((error) => {

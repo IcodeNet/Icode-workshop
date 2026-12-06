@@ -2,7 +2,7 @@
 // contents, sandboxed Mermaid, the in-workshop browser, in-browser tests,
 // course pages, notifications and cloud-editor links.
 import { stepNumber } from "./ux/step-numbers.js";
-import { trackPath } from "./track-client.js";
+import { trackPath, withTrack } from "./track-client.js";
 import { isSignedIn, needsPortSignIn, onSignedIn, probeSandbox, signInUrl } from "./sandbox-signin.js";
 import React, { useEffect, useId, useLayoutEffect, useRef, useState, useCallback } from "react";
 import { mountQuestions } from "./questions.jsx";
@@ -875,9 +875,58 @@ export function CoursePage({ name, stepId, config, course, ids, completed, catal
           {next && (
             <button onClick={() => onChoose(next)}>Go to the next incomplete step ({stepNumber(labels, next)}) →</button>
           )}
+          <Certificate />
         </section>
       )}
     </Card>
+  );
+}
+
+/**
+ * Certificate of completion on the Finish page: shown once every hands-on
+ * step has a passing Your code run. Issuing signs a local record; the
+ * printable page opens in a new tab.
+ */
+export function Certificate() {
+  const [status, setStatus] = useState(null);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const nameId = useId();
+  useEffect(() => {
+    json("/certificate").then(setStatus).catch(() => setStatus(null));
+  }, []);
+  if (!status?.complete) return null;
+  const issue = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const issued = await json("/certificate", { method: "POST", body: JSON.stringify({ name }) });
+      setStatus((current) => ({ ...current, issued }));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="certificate" aria-label="Certificate of completion" data-ui="certificate">
+      <h2>Certificate of completion</h2>
+      <p>{status.handsOn === 1 ? "You passed the hands-on step." : "You passed all " + status.handsOn + " hands-on steps."}</p>
+      {status.issued?.valid && (
+        <p>
+          <ExternalLink href={"/api/certificate/print" + withTrack()} data-ui="certificate-print">Open the printable certificate</ExternalLink>
+          {" · "}Verification {status.issued.code} · Signed record in <code>{status.issued.path}</code>
+        </p>
+      )}
+      <p>
+        <label htmlFor={nameId}>Name on the certificate (optional)</label>{" "}
+        <input id={nameId} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />{" "}
+        <Button onClick={issue} loading={busy}>{status.issued ? "Issue again" : "Issue certificate"}</Button>
+      </p>
+      {error && <p role="alert">{error}</p>}
+      <p className="muted">The record is signed with a key kept in this course folder. It shows the record is unchanged since it was issued; it does not prove who wrote the code.</p>
+    </section>
   );
 }
 
