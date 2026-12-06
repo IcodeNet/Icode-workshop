@@ -2,6 +2,7 @@
 // issuing only once every hands-on step has a passing Your code run.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { nativeCourse } from "./test-support/workspace-course.mjs";
@@ -32,6 +33,11 @@ test("canonical JSON sorts keys at every level and has no whitespace", () => {
   assert.throws(() => canonicalJson({ a: NaN }), /no value/);
   assert.throws(() => canonicalJson({ a: undefined }), /plain JSON/);
   assert.throws(() => canonicalJson(new Date()), /plain JSON/);
+});
+
+test("canonical JSON orders keys by UTF-16 code unit", () => {
+  // U+1F600 is the surrogate pair D83D DE00, which sorts before U+FF61 by code unit (and after it by code point).
+  assert.equal(canonicalJson({ "\uFF61": 1, "\u{1F600}": 2, a: 3 }), '{"a":3,"\u{1F600}":2,"\uFF61":1}');
 });
 
 test("the learner's name is optional, one line and bounded", () => {
@@ -133,4 +139,39 @@ test("the printable page escapes text and shows the title, name, date, step coun
   assert.ok(html.includes(verificationCode(record)));
   assert.match(html, /@page \{ size: landscape/);
   assert.ok(!/<script/i.test(html));
+});
+
+test("a validly signed record of the wrong shape is refused and never reaches the page", async () => {
+  const root = await course();
+  await recordPass(root, "01");
+  await recordPass(root, "02");
+  const { record } = await issueCertificate(root, { name: "Ada" });
+  // Re-signed with another key, so only the shape check can refuse it.
+  const resign = (change) => {
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    const { signature, ...unsigned } = structuredClone(record);
+    change(unsigned);
+    const spki = publicKey.export({ type: "spki", format: "der" });
+    unsigned.publicKey = { algorithm: "Ed25519", spki: spki.toString("base64"), sha256: createHash("sha256").update(spki).digest("hex") };
+    return { ...unsigned, signature: sign(null, Buffer.from(canonicalJson(unsigned)), privateKey).toString("base64") };
+  };
+  assert.equal(verifyCertificate(resign(() => {})).valid, true, "a well-formed record signed with another key verifies against its own key");
+  const injected = resign((r) => (r.steps = { length: "<b>INJECT</b>" }));
+  assert.deepEqual(verifyCertificate(injected), { valid: false, reason: "The step list is invalid" });
+  assert.throws(() => certificatePage(injected), /step list/);
+  for (const [change, reason] of [
+    [(r) => (r.steps = [{ id: "01", passedAt: "<b>x</b>" }]), /step list/],
+    [(r) => (r.steps = [{ id: "<b>", passedAt: "2026-12-01T10:00:00.000Z" }]), /step list/],
+    [(r) => (r.steps = []), /step list/],
+    [(r) => (r.course.title = { toString: "<b>" }), /course title/],
+    [(r) => (r.learner = ["<b>"]), /learner/],
+    [(r) => (r.issuedAt = "<b>INJECT</b>"), /issue time/],
+    [(r) => (r.totalSteps = "<b>"), /step total/],
+    [(r) => (r.engine = "<b>"), /engine/],
+    [(r) => (r.course.manifest = { file: "course.json", sha256: "<b>" }), /manifest/],
+  ]) {
+    const crafted = resign(change);
+    assert.match(verifyCertificate(crafted).reason, reason);
+    assert.throws(() => certificatePage(crafted), reason);
+  }
 });

@@ -19,8 +19,8 @@ export const CERTIFICATE_FORMAT = "icode-workshop-certificate";
 const NAME_MAX = 100;
 
 /**
- * Canonical JSON: object keys sorted by code point at every level, no
- * whitespace. Only plain JSON values (strings, finite numbers, booleans,
+ * Canonical JSON: object keys sorted by UTF-16 code unit (JavaScript's
+ * default string order) at every level, no whitespace. Only plain JSON values (strings, finite numbers, booleans,
  * null, arrays, plain objects) are accepted.
  */
 export function canonicalJson(value) {
@@ -190,17 +190,41 @@ export function issueCertificate(root, { name, now = new Date() } = {}) {
 /** The issued record of this course (and track), if any. */
 export const readCertificate = (root) => readJson(certificatePath(root));
 
+const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const isTime = (value) => typeof value === "string" && value.length <= 40 && !Number.isNaN(Date.parse(value));
+const isText = (value, max) => typeof value === "string" && value.length <= max;
+const STEP_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
+const HEX = /^[0-9a-f]{64}$/;
+/** Why a record does not have the certificate's shape, or null when it does. */
+export function recordProblem(record) {
+  if (!isObject(record)) return "Not a certificate record";
+  if (record.format !== CERTIFICATE_FORMAT || record.version !== 1) return "Unknown certificate format";
+  const { course, engine, steps, publicKey } = record;
+  if (!isObject(course) || !isText(course.title, 500) || !course.title.trim()) return "The course title is missing or invalid";
+  if (course.repository !== null && !isText(course.repository, 500)) return "The course repository is invalid";
+  if (course.manifest !== null && (!isObject(course.manifest) || !isText(course.manifest.file, 100) || !HEX.test(String(course.manifest.sha256)))) return "The manifest hash is invalid";
+  if (course.track !== undefined && !isText(course.track, 100)) return "The track is invalid";
+  if (record.learner !== null && (!isText(record.learner, NAME_MAX) || /[\p{Cc}\p{Cf}]/u.test(record.learner))) return "The learner name is invalid";
+  if (!isTime(record.issuedAt)) return "The issue time is invalid";
+  if (!isObject(engine) || (engine.version !== undefined && !isText(engine.version, 100)) || (engine.commit !== undefined && !isText(engine.commit, 100))) return "The engine information is invalid";
+  if (!Array.isArray(steps) || !steps.length || steps.length > 10000) return "The step list is invalid";
+  for (const step of steps) if (!isObject(step) || typeof step.id !== "string" || !STEP_ID.test(step.id) || !isTime(step.passedAt)) return "The step list is invalid";
+  if (!Number.isInteger(record.totalSteps) || record.totalSteps < steps.length) return "The step total is invalid";
+  if (!isObject(publicKey) || publicKey.algorithm !== "Ed25519" || typeof publicKey.spki !== "string" || !HEX.test(String(publicKey.sha256))) return "The record has no valid public key";
+  if (typeof record.signature !== "string") return "The record has no signature";
+  return null;
+}
+
 /**
- * Check a record: format, the key fingerprint and the Ed25519 signature over
- * the canonical JSON of every field except `signature`.
+ * Check a record: its shape, the key fingerprint and the Ed25519 signature
+ * over the canonical JSON of every field except `signature`.
  */
 export function verifyCertificate(record) {
   const fail = (reason) => ({ valid: false, reason });
-  if (!record || typeof record !== "object" || Array.isArray(record)) return fail("Not a certificate record");
-  if (record.format !== CERTIFICATE_FORMAT || record.version !== 1) return fail("Unknown certificate format");
+  const problem = recordProblem(record);
+  if (problem) return fail(problem);
   const { signature, ...unsigned } = record;
   const key = record.publicKey;
-  if (typeof signature !== "string" || !key || key.algorithm !== "Ed25519" || typeof key.spki !== "string") return fail("The record has no signature or public key");
   let publicKey;
   try {
     publicKey = createPublicKey({ key: Buffer.from(key.spki, "base64"), format: "der", type: "spki" });
@@ -225,6 +249,8 @@ const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => ({ "&": "&a
 
 /** The printable page: plain HTML and inline print CSS, no scripts, no app chrome. */
 export function certificatePage(record) {
+  const problem = recordProblem(record);
+  if (problem) throw new Error(problem);
   const date = new Date(record.issuedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const steps = record.steps.length;
   const title = record.course.title;
@@ -253,7 +279,7 @@ h1 { font-size: 30pt; font-weight: normal; margin: 0; }
 <h1>Certificate of completion</h1>
 ${record.learner ? `<p class="learner">${escapeHtml(record.learner)}</p>\n<p class="facts">has completed</p>` : `<p class="facts">This certifies completion of</p>`}
 <p class="course">${escapeHtml(title)}</p>
-<p class="facts">${steps} hands-on ${steps === 1 ? "step" : "steps"} passed · ${escapeHtml(date)}</p>
+<p class="facts">${escapeHtml(steps)} hands-on ${steps === 1 ? "step" : "steps"} passed · ${escapeHtml(date)}</p>
 <p class="code">Verification: ${escapeHtml(verificationCode(record))}</p>
 <p class="note">A self-signed record kept on the learner's machine. Check the signed JSON record with <code>workshop certificate --verify &lt;file&gt;</code>.</p>
 </main>

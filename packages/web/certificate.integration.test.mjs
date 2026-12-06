@@ -79,6 +79,15 @@ test("certificate routes: pass recorded, issue refused until complete, printable
     assert.match(html, /Ada/);
     assert.match(html, /1 hands-on step passed/);
     assert.ok(html.includes(issued.body.code));
+    // A browser request without the session token, or from a foreign Origin, cannot issue.
+    const post = (headers) => fetch(api.base + "/certificate", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ name: "Mallory" }) });
+    let denied = await post({ origin: "http://127.0.0.1:5173", "sec-fetch-site": "same-origin" });
+    assert.equal(denied.status, 403);
+    assert.match((await denied.json()).error, /session/);
+    denied = await post({ origin: "https://attacker.example", "x-icode-session": "0".repeat(64) });
+    assert.equal(denied.status, 403);
+    assert.match((await denied.json()).error, /Origin denied/);
+    assert.match(await (await fetch(api.base + "/certificate/print")).text(), /Ada/);
     // A cross-site page cannot load it.
     assert.equal((await fetch(api.base + "/certificate/print", { headers: { "sec-fetch-site": "cross-site" } })).status, 403);
   } finally {

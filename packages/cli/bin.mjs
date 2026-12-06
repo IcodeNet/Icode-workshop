@@ -183,7 +183,8 @@ async function main() {
     const result = await testLab(content, id, {
       emit: (e) => process.stdout.write(e.text),
     });
-    if (result.passed) await recordPass(content, id);
+    // A failed write is logged and never changes the result or the exit code.
+    if (result.passed) await recordPass(content, id).catch((error) => console.error("Pass not recorded for " + id + ": " + error.message));
     console.log(result.passed ? "\nPASS" : "\nFAIL\n" + result.output);
     process.exitCode = result.passed ? 0 : 1;
     return;
