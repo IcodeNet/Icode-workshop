@@ -205,11 +205,23 @@ The **Update** tab (and `workshop update`) reports the course repository's branc
 
 ### CLI
 
-`workshop diff <side> <side> [--ignore-whitespace]`, `workshop saved <id> [list|save [label]|restore <savedId>]`, `workshop update [--offline]`, `workshop update --apply --confirm update [--stash]`. `workshop validate` also checks hooks, saved-playground limits and diff ignore rules.
+`workshop diff <side> <side> [--ignore-whitespace]`, `workshop saved <id> [list|save [label]|restore <savedId>]`, `workshop update [--offline]`, `workshop update --apply --confirm update [--stash]`. `workshop certificate [--name <name>]`, `workshop certificate --verify <file>` (see [Certificate of completion](#certificate-of-completion)). `workshop validate` also checks hooks, saved-playground limits and diff ignore rules.
 
 ### Workspace and diffs API
 
 `GET /api/diff?a=&b=&ws=ignore&context=3|10|all`, `GET /api/diff/file?a=&b=&path=`, `GET /api/touched?id=`, `POST /api/file/sync {id, name, from, remove?}`, `GET|POST|PATCH|DELETE /api/saved-playgrounds`, `POST /api/saved-playgrounds/restore {id, savedId}`, `GET|PUT /api/preferences`, `GET /api/update`, `POST /api/update/check`, `POST /api/update/apply {confirm: "update", stash?}` (NDJSON). Operations that set a playground return `hooks`, `saved` and `previewRestarted`; a refused pre hook returns 400 with `hooks`. All keep the Host/Origin/`Sec-Fetch-Site` checks; mutations take the mutation gate, and update waits for a running course action.
+
+## Certificate of completion
+
+When every hands-on step has a passing Your code run, the **Finish** page offers a certificate of completion. Hands-on steps are the steps with tests: a recap (`isRecap: true`) and a step whose starter holds no tests are not counted. Each passing Your code run (in the workbench or with `workshop test <id>`) is recorded with its time in `passes.json` in the course's state folder (`.workshop/`, or `.workshop/tracks/<track>/` in a course with tracks); Problem and Solution runs are not recorded. The CLI and the server each queue their own writes, so a pass recorded at the same instant by both can be lost (the file is never corrupted); running the tests again records it.
+
+**Issue certificate** (or `workshop certificate [--name <name>]`) writes `certificate.json` beside the progress. It holds the course title, the course repository from `course.json` (or `null`), the learner's display name if they entered one (optional, one line, at most 100 characters), the issue time, the engine version and git commit when the engine runs from its own checkout, every hands-on step id with the time of its most recent passing run, the SHA-256 of the course manifest (`course.json`, otherwise `workshop.json`), the track in a course with tracks, and the public key with its SHA-256 fingerprint. The record is signed with Ed25519 over its canonical JSON (keys sorted at every level, no whitespace, every field except `signature`). The key pair is generated once per course folder in `.workshop/certificate/`; the private key file is mode 0600 and never leaves the machine, and that folder holds its own `.gitignore` (`*`). Keep `.workshop/` in the course's `.gitignore` as well: a workshop update refuses to touch it. Issuing again signs a fresh record with the same key. The engine refuses to issue while any hands-on step has no passing run.
+
+**Open the printable certificate** opens `GET /api/certificate/print`, a page of its own with no app chrome and print CSS for A4 or Letter landscape. It shows the words "Certificate of completion", the course title, the learner's name, the issue date, the number of hands-on steps passed and a verification code: the first 16 hex digits of SHA-256 of the key fingerprint and the signature. `workshop certificate --verify <file>` checks any record and prints the same code.
+
+What it proves, and what it does not: the signature shows that the record is unchanged since it was issued with that key, and the code on the page ties the page to that record. It is a self-signed, local record. Anyone with the course folder can edit the tests (they are practice feedback, not an exam), record passes or generate another key and issue a new record. It is not tamper-proof proof of learning or of identity.
+
+API: `GET /api/certificate` (`{complete, handsOn, passed, missing, issued}`), `POST /api/certificate {name?}` (mutation gate), `GET /api/certificate/print` (HTML; 404 before a certificate is issued, 409 when the saved record does not verify).
 
 ## API
 

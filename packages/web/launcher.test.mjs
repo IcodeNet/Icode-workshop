@@ -146,8 +146,8 @@ test(
       const { token } = JSON.parse(session.data);
       const choose = (origin, extra = {}) =>
         forwarded("/api/track", { method: "PUT", headers: { ...same, origin, "content-type": "application/json", "x-icode-session": token, ...extra }, body: JSON.stringify({ track: "alpha" }) });
-      // What the forwarder sends (Origin rewritten to localhost), and the forwarded origin itself.
-      for (const origin of ["http://localhost:5173", "https://" + uiHost]) {
+      // What the forwarder sends (Origin rewritten to localhost, over http or https), and the forwarded origin itself.
+      for (const origin of ["http://localhost:5173", "https://localhost:5173", "https://" + uiHost]) {
         const r = await choose(origin);
         assert.equal(r.status, 200, origin + " " + r.data);
         assert.equal(JSON.parse(r.data).selected, "alpha");

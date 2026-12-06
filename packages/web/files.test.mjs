@@ -7,6 +7,7 @@ import {
   rm,
   symlink,
   readFile,
+  realpath,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +24,8 @@ import {
   deleteProjectFile,
 } from "./files.mjs";
 test("nested files, rename, deletion, backup reset and path containment", async () => {
-  const root = await mkdtemp(join(tmpdir(), "icode-files-"));
+  // realpath: on macOS tmpdir() is under /var, a symlink to /private/var, and assertSafePath refuses symlinks.
+  const root = await mkdtemp(join(await realpath(tmpdir()), "icode-files-"));
   try {
     const starter = join(root, "exercises", "01", "problem");
     await mkdir(starter, { recursive: true });
