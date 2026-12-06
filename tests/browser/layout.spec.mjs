@@ -698,7 +698,7 @@ test.describe("late header notices at 1366×768", () => {
     await expectClickThenNotice(page, before);
   });
 
-  test("a press that never ends here (released over a frame or outside the window) does not hide a notice for long", async ({ page }) => {
+  test("a press whose release never reaches this page (as over a frame or outside the window) does not hide a notice for long", async ({ page }) => {
     const answer = await heldUpdate(page);
     const { before } = await stepAndShell(page);
     // Press on the sidebar's empty space and never release in this page.

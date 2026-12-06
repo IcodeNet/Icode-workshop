@@ -437,17 +437,18 @@ export function AppBrowser({ base, initialRoute = "/", kind = "sandbox", sandbox
   const baseUrl = new URL(base);
   const prefix = baseUrl.pathname.replace(/\/$/, "");
   const { port, retry, recheck } = usePortSignIn(sandboxOrigin, kind === "sandbox");
-  // An app page reports its address (nav.js) as its script runs, usually before the frame's load event, and again on
-  // in-app route changes. A page that loads and stays silent may have been sent to GitHub's sign-in page: check the
-  // port again (a JSON route is silent too, so only a failed check shows the prompt). Each document reports with its
-  // own random token, so only a document not heard from before counts for a load (`fresh`); route changes don't.
-  const docs = useRef(new Set());
+  // An app page reports its address (nav.js) as its script runs, on in-app route changes, and once more, flagged
+  // `loaded`, on its own load event. A page that loads and stays silent may have been sent to GitHub's sign-in page:
+  // check the port again (a JSON route is silent too, so only a failed check shows the prompt). Only a loaded report
+  // from a document other than the last one counts for a load (`fresh`): a page left before its load event (a click
+  // while an image loads) never counts for the page that replaces it. `doc` keeps only the current document's token.
+  const doc = useRef("");
   const fresh = useRef(0);
   const pending = useRef(false);
   const loaded = useRef(null);
   useLayoutEffect(() => {
     // A new frame element.
-    docs.current = new Set();
+    doc.current = "";
     fresh.current = 0;
     pending.current = false;
     clearTimeout(loaded.current);
@@ -483,9 +484,8 @@ export function AppBrowser({ base, initialRoute = "/", kind = "sandbox", sandbox
       const data = event.data;
       if (data?.type !== "icode:location" || typeof data.href !== "string" || data.href.length > 2000) return;
       const path = data.href.startsWith(prefix) ? data.href.slice(prefix.length) || "/" : data.href;
-      if (typeof data.doc === "string" && data.doc.length <= 64 && !docs.current.has(data.doc)) {
-        if (docs.current.size > 500) docs.current.clear();
-        docs.current.add(data.doc);
+      if (data.loaded === true && typeof data.doc === "string" && data.doc && data.doc.length <= 64 && data.doc !== doc.current) {
+        doc.current = data.doc;
         fresh.current++;
       }
       setAddress(path);

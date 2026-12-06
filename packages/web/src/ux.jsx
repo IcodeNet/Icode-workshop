@@ -433,8 +433,10 @@ export function useSteadyWhilePressed(ref) {
       // The box on screen, unrounded, back in the area's own CSS pixels: the
       // interface size is a CSS zoom on the app. The area is border-box sized.
       node.style.height = "currentCSSZoom" in node ? node.getBoundingClientRect().height / node.currentCSSZoom + "px" : getComputedStyle(node).height;
-      // A press inside the area (its scroll bar, a banner button) keeps its scrolling.
-      if (!node.contains(event.target)) node.style.overflow = "hidden";
+      // A press inside the area (its scroll bar, a banner button) keeps its scrolling. So does an area that already
+      // scrolls (banners past their height cap): hiding its overflow would take its scroll bar away during the press.
+      // Otherwise a newcomer is clipped instead of adding a scroll bar.
+      if (!node.contains(event.target) && node.scrollHeight <= node.clientHeight) node.style.overflow = "hidden";
     };
     const moved = (event) => {
       if (!locked) return;
