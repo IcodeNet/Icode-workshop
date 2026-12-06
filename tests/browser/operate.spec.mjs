@@ -28,6 +28,14 @@ async function portReleased(port, ms = 15000) {
   throw new Error("Port " + port + " still in use");
 }
 
+// Stops every preview the server runs and waits for the lesson 03 port, so a test that fails part-way never hands a
+// running preview (and its busy port) to the next test.
+async function stopAllPreviews(request) {
+  const { processes } = await (await request.get(API + "/processes")).json();
+  for (const { id } of processes.filter((p) => p.kind === "preview")) await request.post(API + "/processes/stop", { data: { id } });
+  await portReleased(await previewPort(request));
+}
+
 // Start app returns when the preview answers: the server polls the app's port for up to 100 attempts of at most
 // 400 ms each, so under load it can take far longer than an assertion's default 5 s. Wait for the state the server
 // reports (the button turns into Stop app), within that same bound, and only then for the frame.
@@ -46,6 +54,11 @@ async function stopPreview(page, port) {
   await expect(page.getByRole("button", { name: "Start app", exact: true })).toBeVisible({ timeout: PREVIEW_READY_MS });
   await portReleased(port);
 }
+
+// A test that starts a preview and fails before it stops it would leave the port busy for the next one.
+test.afterEach(async ({ request }) => {
+  await stopAllPreviews(request);
+});
 
 test("course action requires typed confirmation, renders ANSI and drives the cost banner", async ({
   page,
@@ -236,10 +249,15 @@ test("processes view lists previews and sidecars, shows sidecar logs and stops p
   await expect(table).toContainText("Sidecar: mock-api");
   await expect(table).toContainText("Preview 03 (playground)");
   await expect(table).toContainText(String(port));
+  // The log keeps the last 500 lines and the fixture's mock API logs a heartbeat every second, so its start-up line
+  // has left the log of a server that has run for more than about eight minutes (a full suite before this file).
+  // A restart writes a fresh one, whatever ran before.
+  await page.getByRole("button", { name: "Restart mock-api" }).click();
+  await expect(page.getByText(/running · pid \d+/)).toBeVisible();
   await page.getByRole("button", { name: "Logs mock-api" }).click();
   const logs = page.getByRole("log", { name: "Sidecar logs" });
-  await expect(logs).toContainText("[mock-api]");
-  await expect(logs.locator(".ansi-fg-cyan").first()).toHaveText(
+  await expect(logs).toContainText("[mock-api] restarting");
+  await expect(logs.locator(".ansi-fg-cyan").last()).toHaveText(
     "mock api listening",
   );
   await page
@@ -247,8 +265,6 @@ test("processes view lists previews and sidecars, shows sidecar logs and stops p
     .click();
   await expect(table).not.toContainText("Preview 03");
   await portReleased(port);
-  await page.getByRole("button", { name: "Restart mock-api" }).click();
-  await expect(page.getByText(/running · pid \d+/)).toBeVisible();
 });
 
 test("a foreign process on the preview port can be freed after confirmation", async ({
@@ -257,8 +273,8 @@ test("a foreign process on the preview port can be freed after confirmation", as
 }) => {
   test.setTimeout(2 * PREVIEW_READY_MS + PREVIEW_TEST_SLACK_MS); // a start and a stop
   const port = await previewPort(request);
-  // Wait for an earlier preview's process tree to release the port.
-  await portReleased(port);
+  // No workshop preview may hold the port, from this file or an earlier one.
+  await stopAllPreviews(request);
   const squatter = spawn(
     process.execPath,
     [
