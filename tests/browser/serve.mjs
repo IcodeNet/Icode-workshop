@@ -1,12 +1,15 @@
 import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
+import { API_ORIGIN, UI_ORIGIN, FIXTURE_ORIGIN, FIXTURE_PORT, API_PORT, UI_PORT, SANDBOX_PORT } from "../ports.mjs";
+// This run's own ports: the lesson 03 preview must not take one of them.
+const RESERVED = [API_PORT, UI_PORT, SANDBOX_PORT, FIXTURE_PORT].map(Number);
 async function freePort() {
   for (;;) {
     const server = createNetServer();
     await new Promise((r) => server.listen(0, "127.0.0.1", r));
     const { port } = server.address();
     await new Promise((r) => server.close(r));
-    if (![4317, 4318, 4403, 4404, 5173].includes(port)) return port;
+    if (![4317, 4318, 4403, 4404, 5173, ...RESERVED].includes(port)) return port;
   }
 }
 import { spawnSync } from "node:child_process";
@@ -23,21 +26,21 @@ const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
 // specs read it from the API, so a slow-to-release port never collides.
 manifest.preview = { ...manifest.preview, port: await freePort() };
 manifest.media = {
-  src: "http://127.0.0.1:4404/lesson.webm",
-  captions: "http://127.0.0.1:4404/lesson.vtt",
+  src: `${FIXTURE_ORIGIN}/lesson.webm`,
+  captions: `${FIXTURE_ORIGIN}/lesson.vtt`,
   transcript: "A preview is a running local application.",
 };
 manifest.tools = [
   {
     id: "fixture",
     title: "Fixture tool",
-    url: "http://127.0.0.1:4404",
+    url: FIXTURE_ORIGIN,
     mode: "embed",
   },
   {
     id: "external",
     title: "External fixture",
-    url: "http://127.0.0.1:4404",
+    url: FIXTURE_ORIGIN,
     mode: "external",
   },
 ];
@@ -98,7 +101,7 @@ Safe paragraph before the attacks.
 
 <a href="data:text/html,<script>alert(1)</script>">data link</a>
 
-<form action="http://127.0.0.1:4317/api/progress"><button>submit</button></form>
+<form action="${API_ORIGIN}/api/progress"><button>submit</button></form>
 
 <InlineFile file="../../../etc/passwd" />
 
@@ -134,12 +137,12 @@ const hostileApp = `<!doctype html><html><head><title>Hostile app</title></head>
 <script>
 (async () => {
   const results = {};
-  const targets = { api: ["http://127.0.0.1:4317/api/exercises"], ui: ["http://127.0.0.1:5173/api/exercises"], mutate: ["http://127.0.0.1:4317/api/progress", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "01", complete: true }) }], uiMutate: ["http://127.0.0.1:5173/api/progress", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "01", complete: true }) }] };
+  const targets = { api: ["${API_ORIGIN}/api/exercises"], ui: ["${UI_ORIGIN}/api/exercises"], mutate: ["${API_ORIGIN}/api/progress", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "01", complete: true }) }], uiMutate: ["${UI_ORIGIN}/api/progress", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "01", complete: true }) }] };
   for (const [key, args] of Object.entries(targets)) {
     try { const r = await fetch(...args); results[key] = "status " + r.status; } catch { results[key] = "blocked"; }
   }
   try { results.parent = String(window.parent.document.title); } catch { results.parent = "blocked"; }
-  try { window.top.location.href = "http://127.0.0.1:5173/?hijacked"; results.top = "navigated"; } catch { results.top = "blocked"; }
+  try { window.top.location.href = "${UI_ORIGIN}/?hijacked"; results.top = "navigated"; } catch { results.top = "blocked"; }
   document.getElementById("out").textContent = JSON.stringify(results);
 })();
 </script></body></html>`;
@@ -148,13 +151,13 @@ const hostileApp = `<!doctype html><html><head><title>Hostile app</title></head>
 // to reach it by navigating its frame, a popup or a top-level tab.
 const evilPaths = [join(process.cwd(), "bl1-evil.html"), join(process.cwd(), "packages", "web", "bl1-evil.html"), join(process.cwd(), "examples", "bl1-evil.html")];
 // The content spec plants course-like HTML at these paths during its test.
-const toFs = (path) => "http://127.0.0.1:5173/@fs" + (path.startsWith("/") ? "" : "/") + path.replaceAll("\\", "/");
+const toFs = (path) => `${UI_ORIGIN}/@fs` + (path.startsWith("/") ? "" : "/") + path.replaceAll("\\", "/");
 const escapeApp = `<!doctype html><html><head><title>Escape</title></head><body><pre id="out">idle</pre><script>
-const targets = ${JSON.stringify(["http://127.0.0.1:5173/bl1-evil.html", ...evilPaths.map(toFs), "http://127.0.0.1:5173/"])};
+const targets = ${JSON.stringify([`${UI_ORIGIN}/bl1-evil.html`, ...evilPaths.map(toFs), `${UI_ORIGIN}/`])};
 const go = new URLSearchParams(location.search).get("go");
 const index = Number(new URLSearchParams(location.search).get("i") || 0);
 if (go === "frame") location.href = targets[index];
-if (go === "spoof") location.href = "http://127.0.0.1:4404/spoof";
+if (go === "spoof") location.href = "${FIXTURE_ORIGIN}/spoof";
 if (go === "sw") navigator.serviceWorker.register("./sw.js").then(() => navigator.serviceWorker.ready).then(() => { document.getElementById("out").textContent = "registered"; }, (e) => { document.getElementById("out").textContent = "sw refused: " + e.name; });
 if (go === "popup") { let w = null; try { w = window.open(targets[index]); } catch {} document.getElementById("out").textContent = w ? "opened" : "popup blocked"; }
 </script></body></html>`;
@@ -434,7 +437,7 @@ createServer((req, res) => {
     // Another origin inside the app frame forges workshop messages (U5).
     return res.end('<h1>Spoof</h1><script>for (const m of [{ type: "icode:location", href: "/app/07/playground/spoofed" }, { type: "icode:mermaid", ok: true, height: 9999 }]) parent.postMessage(m, "*");</script>');
   res.end("<h1>Local service fixture</h1>");
-}).listen(4404, "127.0.0.1");
+}).listen(Number(FIXTURE_PORT), "127.0.0.1");
 // Update fixture: the course is a clone that is one commit behind its
 // upstream (a bare repository next to it), so "Update workshop" has work to do.
 const gitEnv = { ...process.env, GIT_AUTHOR_NAME: "Fixture", GIT_AUTHOR_EMAIL: "fixture@example.test", GIT_COMMITTER_NAME: "Fixture", GIT_COMMITTER_EMAIL: "fixture@example.test" };

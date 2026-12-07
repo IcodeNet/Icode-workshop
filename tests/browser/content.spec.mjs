@@ -4,8 +4,9 @@ import { test, expect } from "@playwright/test";
 import { readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { shot } from "./screenshots.mjs";
+import { API_ORIGIN, SANDBOX_ORIGIN, UI_ORIGIN } from "../ports.mjs";
 
-const SANDBOX = "http://127.0.0.1:4318";
+const SANDBOX = `${SANDBOX_ORIGIN}`;
 function guard(page) {
   const problems = [];
   page.on("pageerror", (e) => problems.push("pageerror: " + e.message));
@@ -21,7 +22,7 @@ async function openStep(page, label) {
 }
 
 test("lessons render Shiki code, callouts, a TOC, copy buttons and Mermaid in an opaque sandbox", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "http://127.0.0.1:5173" });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: `${UI_ORIGIN}` });
   const problems = guard(page);
   await page.goto("/");
   await openStep(page, /2\.2 A counter/);
@@ -50,7 +51,7 @@ test("lessons render Shiki code, callouts, a TOC, copy buttons and Mermaid in an
 test("simple app in the in-workshop browser, LinkToApp, address bar and in-browser tests without login", async ({ page }) => {
   const problems = guard(page);
   // The test fixes the playground's counter below: start from the starter, whatever an earlier run left.
-  const reset = await page.request.post("http://127.0.0.1:4317/api/reset", { data: { id: "04" } });
+  const reset = await page.request.post(`${API_ORIGIN}/api/reset`, { data: { id: "04" } });
   expect(reset.ok()).toBe(true);
   await page.goto("/");
   await openStep(page, /2\.2 A counter/);
@@ -68,7 +69,7 @@ test("simple app in the in-workshop browser, LinkToApp, address bar and in-brows
   await address.fill("javascript:alert(1)");
   await page.getByRole("button", { name: "Go" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "starts with /" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", /^http:\/\/127\.0\.0\.1:4318\/app\/04\/playground\//);
+  await expect(page.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", new RegExp("^" + SANDBOX_ORIGIN.replace(/\./g, "\\.") + "/app/04/playground/"));
   // Browser tests: first step passes, second fails on the problem code.
   await page.getByRole("button", { name: "Run browser tests" }).click();
   const results = page.getByRole("region", { name: "Browser test results" });
@@ -79,7 +80,7 @@ test("simple app in the in-workshop browser, LinkToApp, address bar and in-brows
   await expect(page.getByText(/log in|sign in/i)).toHaveCount(0);
   // Fix the playground and rerun.
   const fixed = await readFile("examples/exercises/04/solution/counter.mjs", "utf8");
-  const saved = await page.request.put("http://127.0.0.1:4317/api/file", { data: { id: "04", name: "counter.mjs", code: fixed } });
+  const saved = await page.request.put(`${API_ORIGIN}/api/file`, { data: { id: "04", name: "counter.mjs", code: fixed } });
   expect(saved.ok()).toBe(true);
   await page.getByRole("button", { name: "Run browser tests" }).click();
   await expect(results.locator(".browser-test")).toHaveClass(/passed/, { timeout: 30000 });
@@ -109,7 +110,7 @@ test("export app shows console output and exported values per variant", async ({
 
 test("hostile lesson cannot run script; hostile app cannot reach the API, the UI or the top window", async ({ page }) => {
   const problems = guard(page);
-  const before = await (await page.request.get("http://127.0.0.1:4317/api/progress")).json();
+  const before = await (await page.request.get(`${API_ORIGIN}/api/progress`)).json();
   await page.goto("/");
   await openStep(page, /3\.1 Hostile content/);
   const lesson = page.locator(".lesson-panel .lesson-html").first();
@@ -117,7 +118,7 @@ test("hostile lesson cannot run script; hostile app cannot reach the API, the UI
   await expect(lesson.locator("script, svg, iframe:not(.mermaid-frame), math, form, object, embed, style")).toHaveCount(0);
   // The engine sizes the Mermaid frame (style.height) when the sandbox reports its height: that one style is not lesson content.
   expect(await lesson.evaluate((el) => [...el.querySelectorAll("*")].flatMap((n) => [...n.attributes].filter((a) => !(a.name === "style" && n.matches("iframe.mermaid-frame") && /^height: \d+(\.\d+)?px;$/.test(a.value))).map((a) => a.name)).filter((a) => a.startsWith("on") || a === "style"))).toEqual([]);
-  expect(await lesson.evaluate((el) => [...el.querySelectorAll("[href],[src]")].map((n) => n.getAttribute("href") ?? n.getAttribute("src")).filter((u) => !/^(https:|#|http:\/\/127\.0\.0\.1:4318\/)/.test(u)))).toEqual([]);
+  expect(await lesson.evaluate((el, sandbox) => [...el.querySelectorAll("[href],[src]")].map((n) => n.getAttribute("href") ?? n.getAttribute("src")).filter((u) => !(u.startsWith("https:") || u.startsWith("#") || u.startsWith(sandbox + "/"))), SANDBOX_ORIGIN)).toEqual([]);
   await expect(lesson.getByText("javascript link")).toHaveAttribute("data-blocked-url", "scheme");
   // The diagram renders (or fails) inside the opaque sandbox only.
   const figure = lesson.locator("figure.mermaid-diagram");
@@ -135,7 +136,7 @@ test("hostile lesson cannot run script; hostile app cannot reach the API, the UI
   await page.waitForTimeout(500);
   expect(page.url()).not.toContain("hijacked");
   expect(await page.evaluate(() => window.__xss)).toBeUndefined();
-  const after = await (await page.request.get("http://127.0.0.1:4317/api/progress")).json();
+  const after = await (await page.request.get(`${API_ORIGIN}/api/progress`)).json();
   expect(after).toEqual(before);
   expect(problems).toEqual([]);
 });
@@ -198,18 +199,18 @@ fetch("/api/progress", { method: "PUT", headers: { "content-type": "application/
 });
 async function escapeAttempts({ page, context, request }) {
   const problems = guard(page);
-  const before = await (await request.get("http://127.0.0.1:4317/api/progress")).json();
+  const before = await (await request.get(`${API_ORIGIN}/api/progress`)).json();
   // Direct requests for the planted files are refused by the UI server.
   for (const path of ["/bl1-evil.html", "/@fs" + process.cwd().replaceAll("\\", "/").replace(/^(?!\/)/, "/") + "/bl1-evil.html", "/@fs" + process.cwd().replaceAll("\\", "/").replace(/^(?!\/)/, "/") + "/examples/bl1-evil.html", "/@fs" + process.cwd().replaceAll("\\", "/").replace(/^(?!\/)/, "/") + "/packages/web/bl1-evil.html"])
-    expect((await request.get("http://127.0.0.1:5173" + path)).status(), path).toBe(403);
+    expect((await request.get(`${UI_ORIGIN}` + path)).status(), path).toBe(403);
   // A same-site navigation to the UI itself is refused too.
-  expect((await request.get("http://127.0.0.1:5173/", { headers: { "sec-fetch-dest": "iframe", "sec-fetch-site": "same-site" } })).status()).toBe(403);
+  expect((await request.get(`${UI_ORIGIN}/`, { headers: { "sec-fetch-dest": "iframe", "sec-fetch-site": "same-site" } })).status()).toBe(403);
   // UI and API responses forbid framing; the UI has a strict CSP.
-  const ui = await request.get("http://127.0.0.1:5173/");
+  const ui = await request.get(`${UI_ORIGIN}/`);
   expect(ui.headers()["x-frame-options"]).toBe("DENY");
   expect(ui.headers()["content-security-policy"]).toMatch(/frame-ancestors 'none'/);
   expect(ui.headers()["content-security-policy"]).toMatch(/script-src 'self' 'nonce-/);
-  expect((await request.get("http://127.0.0.1:4317/api/exercises")).headers()["x-frame-options"]).toBe("DENY");
+  expect((await request.get(`${API_ORIGIN}/api/exercises`)).headers()["x-frame-options"]).toBe("DENY");
   await page.goto("/");
   await openStep(page, /3\.2 Escape attempt/);
   await page.getByRole("tab", { name: "Preview" }).click();
@@ -234,28 +235,28 @@ async function escapeAttempts({ page, context, request }) {
   // "Open in new tab" runs the app top-level on the sandbox origin; it still cannot reach the UI.
   const tab = await context.newPage();
   for (let i = 0; i < 5; i++) {
-    const response = await tab.goto(`http://127.0.0.1:4318/app/07/playground/?go=frame&i=${i}`).catch(() => null);
+    const response = await tab.goto(`${SANDBOX_ORIGIN}/app/07/playground/?go=frame&i=${i}`).catch(() => null);
     await tab.waitForLoadState().catch(() => {});
     await tab.waitForTimeout(500);
-    if (tab.url().startsWith("http://127.0.0.1:5173")) expect(await tab.content()).not.toContain("__pwned");
+    if (tab.url().startsWith(`${UI_ORIGIN}`)) expect(await tab.content()).not.toContain("__pwned");
     void response;
   }
   await tab.close();
   await page.waitForTimeout(500);
   expect(await page.title()).not.toBe("pwned");
   expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
-  expect(await (await request.get("http://127.0.0.1:4317/api/progress")).json()).toEqual(before);
+  expect(await (await request.get(`${API_ORIGIN}/api/progress`)).json()).toEqual(before);
   expect(problems).toEqual([]);
 }
 
 test("the API requires the per-session token for browser mutations; the UI sends it", async ({ request, page }) => {
-  const noToken = await request.put("http://127.0.0.1:4317/api/progress", { headers: { origin: "http://127.0.0.1:5173" }, data: { id: "01", complete: true } });
+  const noToken = await request.put(`${API_ORIGIN}/api/progress`, { headers: { origin: `${UI_ORIGIN}` }, data: { id: "01", complete: true } });
   expect(noToken.status()).toBe(403);
-  const wrong = await request.put("http://127.0.0.1:4317/api/progress", { headers: { origin: "http://127.0.0.1:5173", "x-icode-session": "0".repeat(64) }, data: { id: "01", complete: true } });
+  const wrong = await request.put(`${API_ORIGIN}/api/progress`, { headers: { origin: `${UI_ORIGIN}`, "x-icode-session": "0".repeat(64) }, data: { id: "01", complete: true } });
   expect(wrong.status()).toBe(403);
   // The token is not readable by navigation or by other sites.
-  expect((await request.get("http://127.0.0.1:4317/api/session")).status()).toBe(403);
-  expect((await request.get("http://127.0.0.1:4317/api/session", { headers: { "sec-fetch-site": "same-site", "sec-fetch-dest": "empty" } })).status()).toBe(403);
+  expect((await request.get(`${API_ORIGIN}/api/session`)).status()).toBe(403);
+  expect((await request.get(`${API_ORIGIN}/api/session`, { headers: { "sec-fetch-site": "same-site", "sec-fetch-dest": "empty" } })).status()).toBe(403);
   await page.goto("/");
   await openStep(page, /1\.1 Approved/);
   await page.getByRole("button", { name: "Mark complete" }).click();
@@ -267,7 +268,7 @@ test("the API requires the per-session token for browser mutations; the UI sends
 // Course apps must not install a persistent service worker on the
 // sandbox origin, and workers left by an earlier engine run are cleared on start.
 test("a course app cannot register a service worker on the sandbox origin", async ({ page, request }) => {
-  await request.post("http://127.0.0.1:4317/api/select", { data: { id: "07" } });
+  await request.post(`${API_ORIGIN}/api/select`, { data: { id: "07" } });
   await page.goto("/");
   await openStep(page, /3\.2 Escape attempt/);
   await page.getByRole("tab", { name: "Preview" }).click();
@@ -278,34 +279,34 @@ test("a course app cannot register a service worker on the sandbox origin", asyn
   await expect(app.locator("#out")).toHaveText(/^sw refused: /);
   // Directly, as a top-level page on the sandbox origin, too.
   const tab = await page.context().newPage();
-  await tab.goto("http://127.0.0.1:4318/app/07/playground/?go=sw");
+  await tab.goto(`${SANDBOX_ORIGIN}/app/07/playground/?go=sw`);
   await expect(tab.locator("#out")).toHaveText(/^sw refused: /);
   expect(await tab.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
-  const script = await request.get("http://127.0.0.1:4318/app/07/playground/sw.js", { headers: { "service-worker": "script" } });
+  const script = await request.get(`${SANDBOX_ORIGIN}/app/07/playground/sw.js`, { headers: { "service-worker": "script" } });
   expect(script.status()).toBe(403);
   await tab.close();
 });
 
 test("a stale service worker from an older engine is cleared when the workshop starts", async ({ browser, request }) => {
-  await request.post("http://127.0.0.1:4317/api/select", { data: { id: "07" } });
+  await request.post(`${API_ORIGIN}/api/select`, { data: { id: "07" } });
   const context = await browser.newContext();
   try {
     // Simulate an engine without the fix: serve the worker script past the guard.
-    await context.route("http://127.0.0.1:4318/app/07/playground/sw.js", (route) =>
+    await context.route(`${SANDBOX_ORIGIN}/app/07/playground/sw.js`, (route) =>
       route.fulfill({ status: 200, contentType: "text/javascript", body: "self.addEventListener('install', () => self.skipWaiting());\nself.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));\nself.addEventListener('fetch', (e) => e.respondWith(new Response('<h1>SW owned</h1>', { headers: { 'content-type': 'text/html' } })));" }),
     );
     const app = await context.newPage();
-    await app.goto("http://127.0.0.1:4318/app/07/playground/?go=sw");
+    await app.goto(`${SANDBOX_ORIGIN}/app/07/playground/?go=sw`);
     await expect(app.locator("#out")).toHaveText("registered");
     await app.reload();
     await expect(app.getByRole("heading", { name: "SW owned" })).toBeVisible();
-    await context.unroute("http://127.0.0.1:4318/app/07/playground/sw.js");
+    await context.unroute(`${SANDBOX_ORIGIN}/app/07/playground/sw.js`);
     // Opening the workshop resets the sandbox origin once per engine start.
     const ui = await context.newPage();
-    await ui.goto("http://127.0.0.1:5173/");
+    await ui.goto(`${UI_ORIGIN}/`);
     await expect.poll(() => ui.evaluate(() => localStorage.getItem("icode-sandbox-generation")), { timeout: 10000 }).not.toBeNull();
     await expect(ui.locator('iframe[title="Sandbox reset"]')).toHaveCount(0);
-    await app.goto("http://127.0.0.1:4318/app/07/playground/");
+    await app.goto(`${SANDBOX_ORIGIN}/app/07/playground/`);
     await expect(app.locator("#out")).toHaveText("idle");
     expect(await app.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
   } finally {

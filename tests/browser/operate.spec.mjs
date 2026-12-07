@@ -7,8 +7,9 @@ import { readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { shot } from "./screenshots.mjs";
+import { API_ORIGIN } from "../ports.mjs";
 
-const API = "http://127.0.0.1:4317/api";
+const API = `${API_ORIGIN}/api`;
 // The fixture gives lesson 03's preview a free port; read it, never assume 4403.
 async function previewPort(request) {
   return (await (await request.get(API + "/exercise?id=03")).json()).preview.port;

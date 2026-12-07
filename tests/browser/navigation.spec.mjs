@@ -5,6 +5,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { shot } from "./screenshots.mjs";
+import { UI_ORIGIN } from "../ports.mjs";
 
 const THEMES = ["dark", "light", "high-contrast"];
 test.use({ viewport: { width: 1366, height: 768 } });
@@ -40,7 +41,7 @@ async function openAllModules(page) {
   await putPreferences(page, { modules: Object.fromEntries(ids.map((id) => [id, true])) });
 }
 test.afterEach(async ({ page }) => {
-  if (page.url().startsWith("http://127.0.0.1:5173")) await openAllModules(page).catch(() => {});
+  if (page.url().startsWith(`${UI_ORIGIN}`)) await openAllModules(page).catch(() => {});
 });
 async function modulePrefs(page) {
   return page.evaluate(async () => (await (await fetch("/api/preferences")).json()).ui.modules);

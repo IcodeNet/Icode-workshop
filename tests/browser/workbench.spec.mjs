@@ -7,6 +7,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expectEditor, fillEditor, moreAction } from "./editor.mjs";
 import { shot } from "./screenshots.mjs";
 import { headerSettled, startFresh } from "./fresh-state.mjs";
+import { UI_ORIGIN } from "../ports.mjs";
 
 const THEMES = ["dark", "light", "high-contrast"];
 test.use({ viewport: { width: 1366, height: 768 } });
@@ -29,7 +30,7 @@ async function putPreferences(page, ui) {
 // Preferences are stored on the shared fixture course: put back the theme, the pane layout (a test may
 // collapse panes) and the Compare layout, so later specs start from the default workbench.
 test.afterEach(async ({ page }) => {
-  if (page.url().startsWith("http://127.0.0.1:5173")) await putPreferences(page, { theme: "dark", layout: {}, diffLayout: "auto" }).catch(() => {});
+  if (page.url().startsWith(`${UI_ORIGIN}`)) await putPreferences(page, { theme: "dark", layout: {}, diffLayout: "auto" }).catch(() => {});
 });
 const workbench = (page) => page.locator("#pane-workbench");
 const strip = (page) => page.getByRole("region", { name: "What to do" });

@@ -1,10 +1,11 @@
 // GitHub Codespaces: every sandbox frame and image waits for the private preview port's sign-in. The sandbox is
 // faked at an https origin: until "signed in", each request there gets GitHub's sign-in page, which never reports.
 import { test, expect } from "@playwright/test";
+import { SANDBOX_ORIGIN, UI_ORIGIN } from "../ports.mjs";
 
 const FAKE = "https://fluffy-space-4318.app.github.dev";
-const SANDBOX = "http://127.0.0.1:4318";
-const UI = "http://127.0.0.1:5173";
+const SANDBOX = `${SANDBOX_ORIGIN}`;
+const UI = `${UI_ORIGIN}`;
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 // The UI's CSP names the real local sandbox; this spec moves it to the fake origin.
 test.use({ bypassCSP: true });

@@ -21,6 +21,8 @@ const real = (p) => {
 };
 // Local: 127.0.0.1 only. In GitHub Codespaces: the exact forwarded https origins (see origins.mjs).
 const origins = publicOrigins();
+// 5173 unless WORKSHOP_UI_PORT says otherwise (the browser tests pick a free port per run).
+const UI_PORT = Number(process.env.WORKSHOP_UI_PORT ?? 5173);
 export const UI_ORIGIN = origins.ui;
 const api = "http://127.0.0.1:" + (process.env.WORKSHOP_API_PORT || "4317");
 const nonce = randomBytes(18).toString("base64url");
@@ -34,7 +36,7 @@ export function uiCsp(nonceValue = nonce, o = origins) {
     "img-src 'self' data: https: http://127.0.0.1:* http://localhost:*",
     "media-src 'self' https: http:",
     "font-src 'self' data:",
-    o.codespace ? `connect-src 'self' ${o.hmrOrigin}` : "connect-src 'self' ws://127.0.0.1:5173 ws://localhost:5173",
+    o.codespace ? `connect-src 'self' ${o.hmrOrigin}` : `connect-src 'self' ws://127.0.0.1:${UI_PORT} ws://localhost:${UI_PORT}`,
     // Sandbox origin, previews and loopback tools only; in a codespace, the forwarded sandbox origin only.
     o.codespace ? `frame-src ${o.sandbox}` : "frame-src http://127.0.0.1:* http://localhost:*",
     "worker-src 'self'",
@@ -70,7 +72,7 @@ export default defineConfig({
   html: { cspNonce: nonce },
   server: {
     host: "127.0.0.1",
-    port: 5173,
+    port: UI_PORT,
     strictPort: true,
     cors: { origin: UI_ORIGIN },
     // Behind Codespaces forwarding: the exact forwarded host, and HMR over wss on 443.
@@ -89,7 +91,7 @@ export default defineConfig({
   },
   preview: {
     host: "127.0.0.1",
-    port: 5173,
+    port: UI_PORT,
     strictPort: true,
     cors: { origin: UI_ORIGIN },
     ...(origins.codespace ? { allowedHosts: [origins.uiHost] } : {}),

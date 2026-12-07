@@ -6,9 +6,10 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { shot } from "../browser/screenshots.mjs";
+import { API_ORIGIN } from "../ports.mjs";
 
 test.describe.configure({ mode: "serial" });
-const API = "http://127.0.0.1:4317/api";
+const API = `${API_ORIGIN}/api`;
 const INSTALL = "https://example.com/fixture-sdk/install";
 function guard(page) {
   const problems = [];
