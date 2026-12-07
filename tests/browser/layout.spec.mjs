@@ -661,20 +661,19 @@ async function heldUpdate(page, state = {}) {
     release();
     await update;
     // Rendered, and held back while the press lasts.
-    await expect(page.locator('.header-banners [aria-label="Workshop update"]')).toHaveCount(1);
+    await expect(page.locator('.activity-bar [aria-label="Workshop update"]')).toHaveCount(1);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   };
 }
 const centre = (b) => ({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 });
-/** The click opened the step, then the notice showed in the header and pushed the panes down. */
+/** The click opened the step, then the notice showed over the panes without moving them. */
 async function expectClickThenNotice(page, before) {
   const shell = page.locator(".shell");
   const banner = page.getByRole("region", { name: "Workshop update" });
   await expect(page.getByRole("region", { name: "Output messages" }).first()).toContainText("workspace is ready");
   await expect(banner).toBeVisible();
   await expect(banner.getByRole("button", { name: "Review update" })).toBeInViewport({ ratio: 1 });
-  await expect.poll(async () => (await box(shell)).top).toBeGreaterThan(before.shell.top);
-  expect((await box(shell)).top).toBe((await box(page.locator(".app-header"))).bottom);
+  expect(await box(shell), "the notice does not move the panes").toEqual(before.shell);
   expect(await page.locator(".header-banners").getAttribute("style")).toBeFalsy();
 }
 async function stepAndShell(page) {
@@ -707,7 +706,7 @@ test.describe("late header notices at 1366×768", () => {
     await page.mouse.down();
     await answer();
     await expect(page.getByRole("region", { name: "Workshop update" })).toBeVisible({ timeout: 6000 });
-    await expect.poll(async () => (await box(page.locator(".shell"))).top).toBeGreaterThan(before.shell.top);
+    expect((await box(page.locator(".shell"))).top).toBe(before.shell.top);
     await page.mouse.up();
   });
 
@@ -729,6 +728,34 @@ test.describe("late header notices at 1366×768", () => {
     }
   });
 });
+
+for (const viewport of [{ width: 390, height: 800 }, { width: 1366, height: 768 }]) {
+  test.describe(`late update notice at ${viewport.width}px`, () => {
+    test.use({ viewport });
+
+    test("the update notice appears over the page and moves nothing, and stays readable and reachable", async ({ page }) => {
+      const answer = await heldUpdate(page);
+      const content = page.locator(".shell .sidebar");
+      const lesson = page.locator(".shell");
+      await expect(content).toBeAttached();
+      const before = { shell: await box(lesson), sidebar: await box(content), header: await box(page.locator(".app-header")) };
+      await answer();
+      const banner = page.getByRole("region", { name: "Workshop update" });
+      await expect(banner).toBeVisible();
+      expect(await box(lesson), "shell did not move").toEqual(before.shell);
+      expect(await box(content), "sidebar did not move").toEqual(before.sidebar);
+      expect(await box(page.locator(".app-header")), "header did not grow").toEqual(before.header);
+      const review = banner.getByRole("button", { name: "Review update" });
+      await expect(review).toBeInViewport({ ratio: 1 });
+      // Reachable by keyboard, and on top of whatever it overlays.
+      await review.focus();
+      await expect(review).toBeFocused();
+      const hit = await review.evaluate((n) => { const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });
+      expect(hit, "the button is not covered").toBe(true);
+      await expect(banner).toContainText("Update available.");
+    });
+  });
+}
 
 test.describe("late header notices on a touch screen", () => {
   test.use({ viewport: { width: 1366, height: 768 }, hasTouch: true });

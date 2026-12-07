@@ -273,9 +273,9 @@ export function UpdateBanner({ onOpen }) {
   }, []);
   if (!status?.behind) return null;
   return (
-    <div className="indicator-banners" role="region" aria-label="Workshop update">
+    <div className="indicator-banners update-overlay" role="region" aria-label="Workshop update">
       <p className="indicator info">
-        <strong>Workshop update available.</strong> {status.message}{" "}
+        <strong>Update available.</strong> <span className="update-message">{status.message}</span>{" "}
         <button onClick={onOpen}>Review update</button>
       </p>
     </div>

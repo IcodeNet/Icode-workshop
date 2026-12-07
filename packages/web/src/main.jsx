@@ -1679,6 +1679,8 @@ function App({ trackInfo = null }) {
             Cancel test run
           </button>
         )}
+        {/* The update check answers after the first paint. Its notice sits inside this row, out of the layout, so it never moves the panes. */}
+        <UpdateBanner onOpen={() => setPanel("update")} />
       </div>
       {/* Status, cost, setup and course notices stay in the header: they are
           in view whatever the panes below are scrolled to. */}
@@ -1691,7 +1693,6 @@ function App({ trackInfo = null }) {
         />
         <IndicatorBanner indicators={indicators} />
         <SetupBanner />
-        <UpdateBanner onOpen={() => setPanel("update")} />
         <Notifications sandboxOrigin={sandboxOrigin} />
       </div>
       </header>
