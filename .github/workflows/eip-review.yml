@@ -6,13 +6,18 @@ name: EIP Review
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  # A push to main publishes the baseline (the findings already on main). The same file must
+  # serve both events, because a PR run only accepts a baseline from this workflow file.
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+  # Cancel superseded pull request runs, but never a baseline publish on main.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   eip:
@@ -20,7 +25,10 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     # The reusable workflow requests these scopes, so the caller grants them:
     # pull-requests and issues for the sticky comment and risk label,
-    # security-events for the SARIF upload to Code Scanning.
+    # security-events for the SARIF upload to Code Scanning. GitHub checks every job of the called
+    # workflow at startup, so these stay granted on push runs too, where only the baseline job
+    # (contents: read) actually runs. The draft check applies to pull requests only: on a push the
+    # draft field is empty, so the condition is true.
     permissions:
       contents: read
       pull-requests: write
@@ -34,4 +42,10 @@ jobs:
       policy-path: .github/eip/policy.yml
       advisory-only: true
       artifact-prefix: eip
+      # Keep review records 30 days, the window the dashboard issue reads (default is 14).
+      artifact-retention-days: 30
+      # Push runs on main upload the baseline; pull request runs download it to mark existing findings.
+      # No baseline-token secret: this repository is public, so artefacts are readable without one.
+      publish-baseline: true
+      use-baseline: true
       # The Review Host reads its rules from the policy file above.

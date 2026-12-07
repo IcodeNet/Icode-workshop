@@ -1,0 +1,21 @@
+# EIP dashboard issue: one living status issue per repository, rebuilt on a schedule and edited
+# in place only when something changed. Informational only; it never blocks a pull request.
+# Pinned to the EIP v1.8.0 commit. See docs/dashboard-issue.md in the EIP repository.
+name: EIP dashboard issue
+
+on:
+  schedule:
+    - cron: "23 5 * * 1-5" # weekdays at 05:23 UTC, off the hour
+  workflow_dispatch:
+
+permissions:
+  contents: read      # check out the repository
+  issues: write       # create the label, create, edit, reopen and pin the issue
+  actions: read       # list the review workflow's runs and download their dashboard records
+  pull-requests: read # list the open pull requests
+
+jobs:
+  dashboard:
+    uses: IcodeNet/icode-engineering-intelligence-platform/.github/workflows/eip-dashboard-issue.yml@7e7f721c3bbee2611f8a252f7cafb20e0b0f710c # v1.8.0
+    with:
+      eip-ref: 7e7f721c3bbee2611f8a252f7cafb20e0b0f710c
