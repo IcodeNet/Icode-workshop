@@ -42,6 +42,8 @@ jobs:
       policy-path: .github/eip/policy.yml
       advisory-only: true
       artifact-prefix: eip
+      # Keep review records 30 days, the window the dashboard issue reads (default is 14).
+      artifact-retention-days: 30
       # Push runs on main upload the baseline; pull request runs download it to mark existing findings.
       # No baseline-token secret: this repository is public, so artefacts are readable without one.
       publish-baseline: true
