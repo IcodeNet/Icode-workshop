@@ -366,7 +366,7 @@ export function IndicatorBanner({ indicators }) {
                   ? "Warning"
                   : "Note"}
           </strong>{" "}
-          {item.message}
+          <span className="notice-detail">{item.message}</span>
         </p>
       ))}
     </div>
@@ -389,12 +389,15 @@ export function SetupBanner() {
     <div className="indicator-banners" role="region" aria-label="Setup check">
       {checks.map((check) => (
         <p key={check.name} className="indicator warning">
-          <strong>{check.name}</strong> {check.message}{" "}
-          {check.fix && (
-            <>
-              Run <code>{check.fix}</code>{" "}
-            </>
-          )}
+          <strong>{check.name}</strong>{" "}
+          <span className="notice-detail">
+            {check.message}{" "}
+            {check.fix && (
+              <>
+                Run <code>{check.fix}</code>{" "}
+              </>
+            )}
+          </span>
           <button onClick={load}>Check again</button>
         </p>
       ))}

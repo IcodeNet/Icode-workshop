@@ -2,7 +2,7 @@
 // validated localStorage mirror), theme, keyboard shortcuts, scroll
 // restoration, connection status, the exercise warning banner and per-panel
 // error boundaries. Course-supplied strings are rendered as React text only.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { DEFAULT_UI, DENSITIES, EDITOR_FONTS, MOTION, THEMES, UI_SCALES, safePreferences, validatePreferences } from "./ux/preferences.js";
 import { COMMANDS, checkBinding, createMatcher, eventToBinding, normalizeBinding, resolveBindings } from "./ux/shortcuts.js";
 import { Keys } from "./palette.jsx";
@@ -373,11 +373,11 @@ export function ConnectionBanner({ connection }) {
   return (
     <section className="connection-banner" role="region" aria-labelledby="connection-title">
       <strong id="connection-title">The workshop server is not reachable.</strong>
-      <p>
+      <p className="notice-detail">
         Unsaved edits stay in this page. Saving, tests and previews need the server: start it again with <code>workshop start</code> if it stopped.
       </p>
       {seconds !== null && (
-        <p className="countdown" aria-live="off">
+        <p className="countdown notice-detail" aria-live="off">
           Next automatic check in {seconds} s.
         </p>
       )}
@@ -389,81 +389,61 @@ export function ConnectionBanner({ connection }) {
 }
 
 /**
- * Header notices answer after the first paint (the update check about 1.5 s
- * after load), and each one pushes the panes down. A notice that arrives
- * between a press and its release would move the element under the pointer,
- * so the release lands elsewhere and the click is lost. While the primary
- * button or a finger is down, the banner area keeps its height (a newcomer
- * waits, clipped); it takes its new height, and the notice shows, once the
- * click has been delivered. No space is reserved at any other time.
- *
- * A lock never sticks: a release over an iframe or outside the window never
- * reaches this page, so a move with no button down, a context menu, a hidden
- * page, a blur, or a few seconds without pointer activity also end it.
+ * Notices (server not reachable, cost, setup, course notices, an update) answer after the first paint, so none of them
+ * may take room in the layout: each would push the panes down and move what the learner is about to press. They live
+ * in a dock at the right end of the activity row, out of the layout. Collapsed, each is one short line (the server
+ * notice keeps its Retry button). "Notice details" opens the full notices over the panes until it is pressed again or
+ * Escape is pressed. While a test run is busy the dock is hidden, so it never covers "Cancel test run".
  */
-const STEADY_IDLE_MS = 3000;
-const STEADY_NO_CLICK_MS = 400;
-export function useSteadyWhilePressed(ref) {
+export function NoticeDock({ busy = false, children }) {
+  const [open, setOpen] = useState(false);
+  const [info, setInfo] = useState({ count: 0, critical: "", first: "" });
+  const [narrow, setNarrow] = useState(() => window.matchMedia?.("(max-width: 700px)").matches ?? false);
+  const items = useRef(null);
+  const id = useId();
+  const shown = open && !busy;
   useEffect(() => {
-    let timer = 0;
-    let locked = false;
-    const wait = (ms) => {
-      clearTimeout(timer);
-      timer = setTimeout(unlock, ms);
+    const query = window.matchMedia?.("(max-width: 700px)");
+    if (!query) return;
+    const change = () => setNarrow(query.matches);
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  // What the dock holds, read from the notices themselves: how many, and whether one is critical (server down, cost).
+  useEffect(() => {
+    const node = items.current;
+    if (!node) return;
+    const read = () => {
+      const all = [...node.querySelectorAll(".connection-banner, .warning-banner, .indicator, .notification")];
+      const critical = node.querySelector(".connection-banner") ? "Server not reachable" : node.querySelector(".indicator.danger") ? "Cost alert" : "";
+      const first = all[0]?.querySelector("strong")?.textContent?.trim() ?? "";
+      setInfo((old) => (old.count === all.length && old.critical === critical && old.first === first ? old : { count: all.length, critical, first }));
     };
-    function unlock() {
-      clearTimeout(timer);
-      if (!locked) return;
-      locked = false;
-      const node = ref.current;
-      if (node) for (const key of ["height", "overflow", "display"]) node.style[key] = "";
-    }
-    const lock = (event) => {
-      if (event.button !== 0) return;
-      unlock();
-      const node = ref.current;
-      if (!node) return;
-      locked = true;
-      wait(STEADY_IDLE_MS);
-      if (!node.offsetHeight) {
-        // An empty area is hidden; locked at zero it would still show its padding.
-        node.style.display = "none";
-        return;
-      }
-      // The box on screen, unrounded, back in the area's own CSS pixels: the
-      // interface size is a CSS zoom on the app. The area is border-box sized.
-      node.style.height = "currentCSSZoom" in node ? node.getBoundingClientRect().height / node.currentCSSZoom + "px" : getComputedStyle(node).height;
-      // A press inside the area (its scroll bar, a banner button) keeps its scrolling. So does an area that already
-      // scrolls (banners past their height cap): hiding its overflow would take its scroll bar away during the press.
-      // Otherwise a newcomer is clipped instead of adding a scroll bar.
-      if (!node.contains(event.target) && node.scrollHeight <= node.clientHeight) node.style.overflow = "hidden";
-    };
-    const moved = (event) => {
-      if (!locked) return;
-      if (event.buttons === 0) unlock();
-      else wait(STEADY_IDLE_MS);
-    };
-    // A tap's click comes in a later task than its pointerup: release on the
-    // click itself (its target is already chosen), or shortly after a press
-    // that makes no click.
-    const released = () => locked && wait(STEADY_NO_CLICK_MS);
-    const hidden = () => document.visibilityState === "hidden" && unlock();
-    const listeners = [
-      [window, "pointerdown", lock, true],
-      [window, "pointermove", moved, true],
-      [window, "pointerup", released, true],
-      [window, "click", unlock, true],
-      [window, "pointercancel", unlock, true],
-      [window, "contextmenu", unlock, true],
-      [window, "blur", unlock, false],
-      [document, "visibilitychange", hidden, false],
-    ];
-    for (const [target, type, fn, capture] of listeners) target.addEventListener(type, fn, capture);
-    return () => {
-      for (const [target, type, fn, capture] of listeners) target.removeEventListener(type, fn, capture);
-      unlock();
-    };
-  }, [ref]);
+    read();
+    const watch = new MutationObserver(read);
+    watch.observe(node, { childList: true, subtree: true, characterData: true });
+    return () => watch.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!shown) return;
+    const onKey = (event) => event.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [shown]);
+  // Several notices do not fit side by side on a phone: one summary line names the most urgent, and the details open the rest.
+  const summary = narrow && info.count > 1 && !shown && !busy;
+  const urgent = info.critical || info.first;
+  return (
+    <div className="notice-dock" data-open={shown || undefined} data-summary={summary || undefined}>
+      {busy && info.critical && <span className="notice-dock-marker" data-testid="notice-marker">{info.critical === "Cost alert" ? "Cost alert" : "Server down"}</span>}
+      <button type="button" className="notice-dock-toggle" aria-expanded={shown} aria-controls={id} onClick={() => setOpen((v) => !v)} data-testid={summary ? "notice-summary" : undefined} title={summary ? info.count + " notices, the most urgent first: " + urgent + ". Press to see them." : undefined}>
+        {shown ? "Hide notice details" : summary ? (info.critical === "Server not reachable" ? "Server down" : urgent) + " and " + (info.count - 1) + " more" : "Notice details"}
+      </button>
+      <div id={id} className="notice-dock-items" ref={items}>
+        {children}
+      </div>
+    </div>
+  );
 }
 
 // ---------- exercise warning banner ----------

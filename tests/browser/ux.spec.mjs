@@ -534,11 +534,15 @@ test("warning banner when course exercise files change; dismiss and don't-warn-a
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     const banner = page.getByRole("region", { name: /Warning: Files in the course’s exercises folder changed|Warning: Files in the course's exercises folder changed/ });
     await expect(banner).toBeVisible({ timeout: 15000 });
+    // The notice is one line in the dock; its list and buttons are in the details.
+    const toggle = page.locator(".notice-dock-toggle");
+    await toggle.click();
     await expect(banner.getByRole("list", { name: "Changed files" })).toContainText("exercises/03/problem/stray-edit.txt");
     await banner.getByRole("button", { name: "Dismiss" }).click();
     await expect(banner).toHaveCount(0);
     await page.reload();
     await expect(banner).toBeVisible({ timeout: 15000 });
+    await toggle.click();
     const saved = page.waitForResponse((r) => r.url().endsWith("/api/preferences") && r.request().method() === "PUT" && r.ok());
     await banner.getByRole("button", { name: "Don’t warn me again" }).click();
     await expect(banner).toHaveCount(0);
