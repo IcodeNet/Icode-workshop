@@ -213,7 +213,7 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByRole("button", { name: "Commands", exact: true })).toBeInViewport({ ratio: 1 });
     });
 
-    test(`the header keeps its place while panes scroll, and stacked banners push the panes down (${size})`, async ({ page }) => {
+    test(`the header keeps its place while panes scroll, and stacked banners do not move the panes (${size})`, async ({ page }) => {
       // Every notice answers from a route and is awaited by its response, so
       // the header holds exactly the banners this test turns on.
       const state = { cost: false };
@@ -242,17 +242,10 @@ for (const viewport of VIEWPORTS) {
         await expect(down).toBeVisible();
         await expect(cost).toBeVisible();
         await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-        const stacked = { ...(await geometry(page)), cost: await box(cost), down: await box(down) };
-        expect(stacked.header.top).toBe(0);
-        expect(stacked.header.height).toBeGreaterThan(plain.header.height + 60);
-        // The panes start where the header ends: no banner covers content.
-        expect(stacked.shell.top).toBe(stacked.header.bottom);
-        // Boxes are rounded to whole pixels: allow one pixel either way.
-        expect(Math.abs(stacked.lesson.top - plain.lesson.top - (stacked.header.height - plain.header.height))).toBeLessThanOrEqual(1);
-        expect(stacked.lesson.bottom).toBeLessThanOrEqual(viewport.height);
-        expect(Math.min(stacked.cost.top, stacked.down.top)).toBeGreaterThanOrEqual(0);
-        expect(stacked.cost.bottom <= stacked.down.top || stacked.down.bottom <= stacked.cost.top, "banners do not overlap").toBe(true);
-        expect(Math.max(stacked.cost.bottom, stacked.down.bottom)).toBeLessThanOrEqual(stacked.header.bottom);
+        const stacked = await geometry(page);
+        // The notices sit in the dock, out of the layout: nothing moved.
+        expect(stacked).toEqual(plain);
+        await expect(page.locator(".notice-dock")).toBeInViewport({ ratio: 1 });
         await expectPageFixed(page);
 
         // Scroll every pane to its end: header, status and banners stay put.
@@ -262,9 +255,9 @@ for (const viewport of VIEWPORTS) {
         await expect.poll(() => scrollTop(lesson)).toBeGreaterThan(500);
         const scrolled = await geometry(page);
         expect(scrolled.header.top).toBe(0);
-        expect(scrolled.header.height).toBeGreaterThanOrEqual(stacked.header.height);
+        expect(scrolled.header.height).toBe(plain.header.height);
         expect(scrolled.shell.top).toBe(scrolled.header.bottom);
-        for (const locator of [cost, down, page.locator(".connection-status"), page.locator(".activity-bar"), page.getByRole("button", { name: "Commands", exact: true })]) await expect(locator).toBeInViewport({ ratio: 1 });
+        for (const locator of [down, page.locator(".connection-status"), page.locator(".activity-bar"), page.getByRole("button", { name: "Commands", exact: true })]) await expect(locator).toBeInViewport({ ratio: 1 });
         // Nothing of the lesson shows through or over the header.
         const covering = await page.evaluate(() => {
           const h = document.querySelector(".app-header").getBoundingClientRect();
@@ -275,12 +268,11 @@ for (const viewport of VIEWPORTS) {
         // check may get there first, which clears the banner the same way.
         await page.unroute("**/api/health");
         const healthy = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/health" && r.ok(), { timeout: 0 });
-        await page.evaluate(() => [...document.querySelectorAll(".header-banners button")].find((b) => b.textContent === "Retry now")?.click());
+        await page.evaluate(() => [...document.querySelectorAll(".notice-dock button")].find((b) => b.textContent === "Retry now")?.click());
         await healthy;
         await expect(down).toHaveCount(0);
-        // With one banner fewer the panes move back up by its height.
-        await expect.poll(async () => (await box(shell)).top).toBe((await box(header)).bottom);
-        expect((await box(header)).height).toBeLessThan(stacked.header.height);
+        // With one banner fewer the panes are still where they were.
+        expect(await geometry(page)).toEqual(plain);
       } finally {
         await page.unroute("**/api/health").catch(() => {});
         state.cost = false;
@@ -675,7 +667,6 @@ async function expectClickThenNotice(page, before) {
   await expect(banner).toBeVisible();
   await expect(banner.getByRole("button", { name: "Review update" })).toBeInViewport({ ratio: 1 });
   expect(await box(shell), "the notice does not move the panes").toEqual(before.shell);
-  expect(await page.locator(".header-banners").getAttribute("style")).toBeFalsy();
 }
 async function stepAndShell(page) {
   const step = page.getByRole("button", { name: /1\.1 Approved documents only/ }).first();
@@ -696,37 +687,6 @@ test.describe("late header notices at 1366×768", () => {
     expect(await box(page.locator(".shell"))).toEqual(before.shell);
     await page.mouse.up();
     await expectClickThenNotice(page, before);
-  });
-
-  test("a press whose release never reaches this page (as over a frame or outside the window) does not hide a notice for long", async ({ page }) => {
-    const answer = await heldUpdate(page);
-    const { before } = await stepAndShell(page);
-    // Press on the sidebar's empty space and never release in this page.
-    const side = await box(sidebar(page));
-    await page.mouse.move(side.left + 4, side.bottom - 4);
-    await page.mouse.down();
-    await answer();
-    await expect(page.getByRole("region", { name: "Workshop update" })).toBeVisible({ timeout: 6000 });
-    expect((await box(page.locator(".shell"))).top).toBe(before.shell.top);
-    await page.mouse.up();
-  });
-
-  test("the held height is exact at every interface size: a press moves nothing, not even a fraction of a pixel", async ({ page }) => {
-    await fixNotices(page, { cost: true });
-    await loadWithNotices(page, () => page.goto("/"));
-    await expect(page.getByRole("region", { name: "Course status" })).toBeVisible();
-    const side = await box(sidebar(page));
-    for (const zoom of [0.875, 1, 1.125, 1.25, 1.5]) {
-      await page.evaluate((z) => document.querySelector(".app").style.setProperty("--ui-zoom", String(z)), zoom);
-      const top = () => page.evaluate(() => document.querySelector(".shell").getBoundingClientRect().top);
-      const free = await top();
-      await page.mouse.move(side.left + 4, Math.min(side.bottom, 700) - 4);
-      await page.mouse.down();
-      expect(await page.locator(".header-banners").getAttribute("style"), "locked at " + zoom).toContain("height");
-      expect(await top(), "shell top at " + zoom).toBe(free);
-      await page.mouse.up();
-      await expect(page.locator(".header-banners")).not.toHaveAttribute("style", /height/);
-    }
   });
 });
 

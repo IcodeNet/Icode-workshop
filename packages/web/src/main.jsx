@@ -60,7 +60,7 @@ import {
   usePreferences,
   useScrollRestore,
   useShortcuts,
-  useSteadyWhilePressed,
+  NoticeDock,
   useTheme,
   useWarnings,
 } from "./ux.jsx";
@@ -1410,9 +1410,6 @@ function App({ trackInfo = null }) {
     );
   };
   const reviewItems = useReviewItems();
-  // Late header notices never move the panes between a press and its release.
-  const bannersRef = useRef(null);
-  useSteadyWhilePressed(bannersRef);
   // Opens a check question (review list and palette): its step, then focus.
   function openQuestion(step, qid) {
     setPage(null);
@@ -1660,7 +1657,7 @@ function App({ trackInfo = null }) {
       <p id="results-live" className="visually-hidden" aria-live="polite" aria-atomic="true">
         {announcement}
       </p>
-      <div className="activity-row">
+      <div className="activity-row" data-busy={busy || undefined}>
         <div
           className="activity-bar"
           role="log"
@@ -1681,21 +1678,19 @@ function App({ trackInfo = null }) {
             </button>
           )}
         </div>
-        {/* The update check answers after the first paint. Its notice sits beside the status row (not inside its live log), out of the layout, so it never moves the panes. */}
-        <UpdateBanner busy={busy} onOpen={() => setPanel("update")} />
-      </div>
-      {/* Status, cost, setup and course notices stay in the header: they are
-          in view whatever the panes below are scrolled to. */}
-      <div className="header-banners" ref={bannersRef}>
-        <ConnectionBanner connection={connection} />
-        <WarningBanner
-          warnings={warnings}
-          dismissed={prefs.ui.dismissedWarnings}
-          onDismissForever={(id) => prefs.update({ dismissedWarnings: [...prefs.ui.dismissedWarnings, id] })}
-        />
-        <IndicatorBanner indicators={indicators} />
-        <SetupBanner />
-        <Notifications sandboxOrigin={sandboxOrigin} />
+        {/* Every notice answers after the first paint. They sit in a dock beside the status row (not inside its live log), out of the layout, so none of them moves the panes or covers Cancel. */}
+        <NoticeDock busy={busy}>
+          <UpdateBanner busy={busy} onOpen={() => setPanel("update")} />
+          <ConnectionBanner connection={connection} />
+          <WarningBanner
+            warnings={warnings}
+            dismissed={prefs.ui.dismissedWarnings}
+            onDismissForever={(id) => prefs.update({ dismissedWarnings: [...prefs.ui.dismissedWarnings, id] })}
+          />
+          <IndicatorBanner indicators={indicators} />
+          <SetupBanner />
+          <Notifications sandboxOrigin={sandboxOrigin} />
+        </NoticeDock>
       </div>
       </header>
       <UiNotice notice={ui.notice} onDismiss={ui.dismiss} />

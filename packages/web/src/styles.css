@@ -1470,7 +1470,7 @@ html, body { height: 100%; }
 }
 /* Panes are the containing block of what they scroll, so hidden helper text
    and other positioned content inside them moves with them. */
-.app, .app .sidebar, .app .content, .lesson-panel, .workspace-column, .header-banners { position: relative; }
+.app, .app .sidebar, .app .content, .lesson-panel, .workspace-column { position: relative; }
 .app-header { flex: none; position: relative; z-index: 5; }
 .app .topbar { height: 56px; padding: 0 var(--space-4); }
 .app .hippo-logo { width: 40px; height: 40px; }
@@ -1481,29 +1481,33 @@ html, body { height: 100%; }
 @media (max-width: 800px) {
   .app .topbar { height: auto; min-height: 56px; padding: var(--space-2) var(--space-4); }
 }
-.header-banners {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  max-height: 34vh;
-  overflow-y: auto;
-  background: var(--panel-2);
-  border-bottom: 1px solid var(--line);
-}
-.header-banners:empty { display: none; }
-/* The update notice arrives late (the check answers about 1.5 s after load). It sits at the right end of the activity row,
-   out of the layout, so its arrival never shifts the panes; one line, its message shortened with an ellipsis. */
+/* Notices (server not reachable, cost, setup, course notices, update) answer after the first paint. They sit in a dock at
+   the right end of the activity row, out of the layout, so none of them moves the panes. Collapsed, each is one short
+   line; "Notice details" opens them in full over the panes. The dock is hidden while a test run is busy, so it never
+   covers "Cancel test run". */
 .activity-row { position: relative; }
-.activity-row > .update-overlay { position: absolute; right: var(--space-4); top: 0; bottom: 0; max-width: calc(100% - 6rem); margin: 0; display: flex; align-items: center; background: var(--panel-2); }
-.activity-row > .update-overlay .indicator { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin: 0; padding: 0 var(--space-2); white-space: nowrap; font-size: var(--text-sm); }
-.activity-row > .update-overlay .indicator strong, .activity-row > .update-overlay .indicator button { flex: none; margin: 0; }
-.header-banners > *, .header-banners .indicator-banners, .header-banners .notifications { margin: 0; }
-.header-banners :is(.connection-banner, .warning-banner) p { margin: var(--space-1) 0; }
-/* Compact rows: a notice says what it must in as little height as it can. */
-.header-banners { font-size: var(--text-ui); line-height: 1.4; }
-.header-banners :is(.indicator, .notification, .connection-banner, .warning-banner) { padding: var(--space-2) var(--space-3); }
-.header-banners .notification { align-items: center; }
-.header-banners .notification > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-0) var(--space-2); min-width: 0; }
+.notice-dock { position: absolute; top: 0; bottom: 0; right: var(--space-4); max-width: calc(100% - 5rem); display: flex; align-items: center; gap: var(--space-2); min-width: 0; pointer-events: none; font-size: var(--text-sm); line-height: 1.4; z-index: 6; }
+.notice-dock > * { pointer-events: auto; }
+.notice-dock-toggle { flex: none; }
+.notice-dock:not(:has(.notice-dock-items > :not(.visually-hidden))) .notice-dock-toggle { display: none; }
+.notice-dock-items { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.notice-dock-items > :not(.visually-hidden) { margin: 0; min-width: 0; }
+.notice-dock-items :is(.indicator-banners, .notifications) { display: flex; gap: var(--space-2); margin: 0; min-width: 0; }
+.notice-dock-items :is(.connection-banner, .warning-banner, .indicator, .notification) { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin: 0; padding: 0 var(--space-2); white-space: nowrap; background: var(--panel-2); }
+.notice-dock-items :is(.connection-banner, .warning-banner, .indicator, .notification) > strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.notice-dock-items :is(.connection-banner, .warning-banner, .indicator, .notification) button { flex: none; margin: 0; }
+.notice-dock-items .notification > div { display: flex; align-items: center; min-width: 0; }
+.notice-dock:not([data-open]) :is(.notice-detail, .connection-banner > p, .warning-banner > :is(p, ul, .actions), .notification > div > :not(strong)) { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.activity-row[data-busy] .notice-dock-toggle, .activity-row[data-busy] .notice-dock-items > :not(.visually-hidden) { display: none; }
+/* Opened by the learner: the full notices, over the top of the panes until closed (Escape or the button). */
+.notice-dock[data-open] { left: 0; right: 0; bottom: auto; max-width: none; max-height: 50vh; overflow-y: auto; flex-direction: column; align-items: stretch; padding: var(--space-2) var(--space-4); background: var(--panel-2); border-bottom: 1px solid var(--line); pointer-events: auto; font-size: var(--text-ui); }
+.notice-dock[data-open] .notice-dock-toggle { align-self: flex-end; }
+.notice-dock[data-open] .notice-dock-items { display: grid; }
+.notice-dock[data-open] .notice-dock-items :is(.indicator-banners, .notifications) { display: grid; }
+.notice-dock[data-open] .notice-dock-items :is(.connection-banner, .warning-banner, .indicator, .notification) { display: block; white-space: normal; padding: var(--space-2) var(--space-3); }
+.notice-dock[data-open] .notification { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.notice-dock[data-open] .notification > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-0) var(--space-2); }
+.notice-dock[data-open] :is(.connection-banner, .warning-banner) p { margin: var(--space-1) 0; }
 .app .shell { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
 .app .sidebar { min-height: 0; overflow-y: auto; padding: var(--space-4) var(--space-4); overscroll-behavior: contain; }
 .app .content { min-height: 0; min-width: 0; overflow-y: auto; padding: var(--space-4) var(--space-4); overscroll-behavior: contain; }
@@ -1581,7 +1585,6 @@ html, body { height: 100%; }
   html, body { height: auto; }
   .app { height: auto; min-height: 100vh; display: block; overflow: visible; }
   .app .topbar { height: auto; min-height: 56px; }
-  .header-banners { max-height: none; overflow: visible; }
   .app .shell { grid-template-rows: none; }
   .app .sidebar, .app .content, .app .content.lesson-view { overflow: visible; }
   .app .content.lesson-view { display: block; }
@@ -1721,6 +1724,11 @@ html, body { height: 100%; }
 .connection-status .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--success); flex: none; }
 .connection-status[data-state="offline"] .dot, .connection-status[data-state="down"] .dot { background: var(--danger); }
 .connection-status[data-state="checking"] .dot { background: var(--warning); }
+/* On a phone the words would wrap the top bar onto another line and push the panes down when the server goes away; the
+   dot changes colour and the words stay for screen readers (the notice in the activity row says it in sight). */
+@media (max-width: 700px) {
+  .connection-status .status-text { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+}
 
 .app .step-heading { flex: none; }
 
