@@ -661,7 +661,7 @@ async function heldUpdate(page, state = {}, opts = {}) {
     release();
     await update;
     // Rendered, and held back while the press lasts.
-    await expect(page.locator('.activity-bar [aria-label="Workshop update"]')).toHaveCount(opts.busy ? 0 : 1);
+    await expect(page.locator('.activity-row [aria-label="Workshop update"]')).toHaveCount(opts.busy ? 0 : 1);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   };
 }

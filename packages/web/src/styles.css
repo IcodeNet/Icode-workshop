@@ -1493,10 +1493,10 @@ html, body { height: 100%; }
 .header-banners:empty { display: none; }
 /* The update notice arrives late (the check answers about 1.5 s after load). It sits at the right end of the activity row,
    out of the layout, so its arrival never shifts the panes; one line, its message shortened with an ellipsis. */
-.activity-bar { position: relative; }
-.activity-bar > .update-overlay { position: absolute; right: var(--space-4); top: 0; bottom: 0; max-width: calc(100% - 6rem); margin: 0; display: flex; align-items: center; background: var(--panel-2); }
-.activity-bar > .update-overlay .indicator { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin: 0; padding: 0 var(--space-2); white-space: nowrap; font-size: var(--text-sm); }
-.activity-bar > .update-overlay .indicator strong, .activity-bar > .update-overlay .indicator button { flex: none; margin: 0; }
+.activity-row { position: relative; }
+.activity-row > .update-overlay { position: absolute; right: var(--space-4); top: 0; bottom: 0; max-width: calc(100% - 6rem); margin: 0; display: flex; align-items: center; background: var(--panel-2); }
+.activity-row > .update-overlay .indicator { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin: 0; padding: 0 var(--space-2); white-space: nowrap; font-size: var(--text-sm); }
+.activity-row > .update-overlay .indicator strong, .activity-row > .update-overlay .indicator button { flex: none; margin: 0; }
 .header-banners > *, .header-banners .indicator-banners, .header-banners .notifications { margin: 0; }
 .header-banners :is(.connection-banner, .warning-banner) p { margin: var(--space-1) 0; }
 /* Compact rows: a notice says what it must in as little height as it can. */
