@@ -27,6 +27,33 @@ export function validCodespaceName(value, port) {
   );
 }
 
+/** The web UI's port when WORKSHOP_UI_PORT is not set. */
+export const DEFAULT_UI_PORT = 5173;
+
+/**
+ * The web UI's port, checked once, here. With WORKSHOP_UI_PORT unset it is 5173 (the web UI's usual port). When it is
+ * set it must be a whole number from 1 to 65535 written in plain digits (no spaces, sign, host, leading zeros or
+ * trailing text); anything else, including an empty value, throws, so nothing starts with a wrong or permissive origin.
+ */
+export function uiPortFrom(env = process.env) {
+  const raw = env.WORKSHOP_UI_PORT;
+  if (raw === undefined) return DEFAULT_UI_PORT;
+  const port = typeof raw === "string" && /^[1-9][0-9]{0,4}$/.test(raw) ? Number(raw) : NaN;
+  if (!(port >= 1 && port <= 65535))
+    throw new Error(`WORKSHOP_UI_PORT must be a whole number from 1 to 65535; got '${raw}'.`);
+  return port;
+}
+
+/** For programs that start from the command line: the checked UI port, or print the message and stop with exit code 1. */
+export function uiPortOrStop(env = process.env) {
+  try {
+    return uiPortFrom(env);
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
+}
+
 /**
  * The origins for this process. Local: { codespace: false, ui: "http://127.0.0.1:5173", sandbox:
  * "http://127.0.0.1:<sandboxPort>" }. In a codespace: { codespace: true, ui: "https://<name>-5173.<domain>", sandbox:
@@ -36,7 +63,7 @@ export function validCodespaceName(value, port) {
 export function publicOrigins(
   env = process.env,
   {
-    uiPort = Number(env.WORKSHOP_UI_PORT ?? 5173),
+    uiPort = uiPortFrom(env),
     sandboxPort = Number(env.WORKSHOP_SANDBOX_PORT ?? 4318),
   } = {},
 ) {
@@ -90,7 +117,7 @@ export function publicOrigins(
  * naming the forwarded UI host, so a request the forwarder sent to the UI port. Callers still check Sec-Fetch-Site, which the browser sets and the forwarder keeps. A refused Origin is logged
  * once by the API with its X-Forwarded-Host, so a change in what the forwarder sends shows in the terminal.
  */
-export function acceptsUiOrigin(origins, origin, forwardedHost, uiPort = Number(process.env.WORKSHOP_UI_PORT ?? 5173)) {
+export function acceptsUiOrigin(origins, origin, forwardedHost, uiPort = uiPortFrom(process.env)) {
   if (origin === origins.ui) return true;
   if (!origins.codespace) return false;
   const host = typeof forwardedHost === "string" ? forwardedHost.trim().toLowerCase().replace(/:443$/, "") : "";

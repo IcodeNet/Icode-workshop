@@ -1,3 +1,4 @@
+import { uiPortFrom } from "./origins.mjs";
 import { courseEnvironment } from "./setup.mjs";
 import { executionWorkspace } from "./variants.mjs";
 import { startProcess } from "../adapter-api/node.mjs";
@@ -15,7 +16,7 @@ export function validatePreview(preview) {
     !Number.isInteger(preview.port) ||
     preview.port < 1024 ||
     preview.port > 65535 ||
-    [4317, 5173, Number(process.env.WORKSHOP_API_PORT ?? 4317), Number(process.env.WORKSHOP_UI_PORT ?? 5173), Number(process.env.WORKSHOP_SANDBOX_PORT ?? 4318)].includes(preview.port)
+    [4317, 5173, Number(process.env.WORKSHOP_API_PORT ?? 4317), uiPortFrom(process.env), Number(process.env.WORKSHOP_SANDBOX_PORT ?? 4318)].includes(preview.port)
   )
     throw new Error("Invalid preview configuration");
   return { command: preview.command, port: preview.port };
