@@ -762,39 +762,42 @@ for (const viewport of [{ width: 390, height: 800 }, { width: 768, height: 900 }
     test.use({ viewport });
 
     test("the notice never moves the page or covers Cancel test run", async ({ page }) => {
-      const answer = await heldUpdate(page, {}, { busy: true });
-      const panes = page.getByRole("tablist", { name: "Panes" });
-      const narrow = viewport.width <= 800;
-      await page.waitForFunction(() => document.querySelector("#pane-steps button.exercise"));
-      const expand = page.getByRole("button", { name: "Expand steps", exact: true });
-      if (await expand.isVisible()) await expand.click();
-      await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /1\.1 Approved/ }).click();
-      if (narrow) {
-        await panes.getByRole("tab", { name: /^Your code/ }).click();
-        await expect(panes.getByRole("tab", { name: /^Your code/ })).toHaveAttribute("aria-selected", "true");
+      try {
+        const answer = await heldUpdate(page, {}, { busy: true });
+        const panes = page.getByRole("tablist", { name: "Panes" });
+        const narrow = viewport.width <= 800;
+        await page.waitForFunction(() => document.querySelector("#pane-steps button.exercise"));
+        const expand = page.getByRole("button", { name: "Expand steps", exact: true });
+        if (await expand.isVisible()) await expand.click();
+        await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /1\.1 Approved/ }).click();
+        if (narrow) {
+          await panes.getByRole("tab", { name: /^Your code/ }).click();
+          await expect(panes.getByRole("tab", { name: /^Your code/ })).toHaveAttribute("aria-selected", "true");
+        }
+        const inner = page.getByRole("tab", { name: "Your code", exact: true });
+        if ((await inner.count()) && (await inner.first().isVisible())) await inner.first().click();
+        page.once("dialog", (d) => d.accept("slow.test.mjs"));
+        await (await moreAction(page, "New file")).click();
+        await fillEditor(page, 'import test from "node:test"; test("slow", async () => { await new Promise(r => setTimeout(r, 10000)); });');
+        await page.getByLabel("Your code editor").press("Control+s");
+        await page.getByRole("button", { name: "Run tests", exact: true }).click();
+        await expect(page.getByLabel("Workshop activity")).toContainText("Running playground tests");
+        const cancel = page.getByRole("button", { name: "Cancel test run" });
+        await expect(cancel).toBeVisible();
+        const before = { shell: await box(page.locator(".shell")), header: await box(page.locator(".app-header")) };
+        await answer();
+        expect(await box(page.locator(".shell")), "shell did not move").toEqual(before.shell);
+        expect(await box(page.locator(".app-header")), "header did not grow").toEqual(before.header);
+        await cancel.click({ timeout: 3000 });
+        await expect(page.getByLabel("Workshop activity")).toContainText("Ready");
+        const banner = page.getByRole("region", { name: "Workshop update" });
+        await expect(banner).toBeVisible();
+        await expect(banner).toContainText("A newer version of the workshop is available.");
+      } finally {
+        // Whether the test passed or failed: stop any run, then remove the slow file, so later specs sharing this course never run it.
+        await page.getByRole("button", { name: "Cancel test run" }).click({ timeout: 1000 }).catch(() => {});
+        await expect.poll(async () => (await page.request.delete("/api/file", { data: { id: "01", name: "slow.test.mjs" } })).ok() || (await page.request.get("/api/file?id=01&name=slow.test.mjs")).status() >= 400, { timeout: 15000 }).toBe(true);
       }
-      const inner = page.getByRole("tab", { name: "Your code", exact: true });
-      if ((await inner.count()) && (await inner.first().isVisible())) await inner.first().click();
-      page.once("dialog", (d) => d.accept("slow.test.mjs"));
-      await (await moreAction(page, "New file")).click();
-      await fillEditor(page, 'import test from "node:test"; test("slow", async () => { await new Promise(r => setTimeout(r, 10000)); });');
-      await page.getByLabel("Your code editor").press("Control+s");
-      await page.getByRole("button", { name: "Run tests", exact: true }).click();
-      await expect(page.getByLabel("Workshop activity")).toContainText("Running playground tests");
-      const cancel = page.getByRole("button", { name: "Cancel test run" });
-      await expect(cancel).toBeVisible();
-      const before = { shell: await box(page.locator(".shell")), header: await box(page.locator(".app-header")) };
-      await answer();
-      expect(await box(page.locator(".shell")), "shell did not move").toEqual(before.shell);
-      expect(await box(page.locator(".app-header")), "header did not grow").toEqual(before.header);
-      await cancel.click({ timeout: 3000 });
-      await expect(page.getByLabel("Workshop activity")).toContainText("Ready");
-      // Remove the slow test file: later specs share this course and would run it.
-      page.once("dialog", (d) => d.accept());
-      await (await moreAction(page, "Delete")).click();
-      const banner = page.getByRole("region", { name: "Workshop update" });
-      await expect(banner).toBeVisible();
-      await expect(banner).toContainText("A newer version of the workshop is available.");
     });
   });
 }
