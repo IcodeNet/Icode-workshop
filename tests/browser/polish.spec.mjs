@@ -36,6 +36,15 @@ const recordBeats = (page) =>
     new MutationObserver(() => el.dataset.anim && window.__beats.push(el.dataset.anim)).observe(el, { attributes: true, attributeFilter: ["data-anim"] });
   });
 const beats = (page) => page.evaluate(() => window.__beats.splice(0));
+// The logo is paused: a beat that was already under way (or whose timer fired
+// just before the pause took hold) is over and forgotten, so only a beat that
+// plays while paused is counted. The clock runs in real time between our steps,
+// so on a slow runner such a beat can fall in that gap.
+async function pausedAndQuiet(page) {
+  await expect(logo(page)).toHaveAttribute("data-motion", "paused");
+  await expect(logo(page)).not.toHaveAttribute("data-anim", /./);
+  await beats(page);
+}
 // Advance the fake clock in short steps so React renders each beat.
 async function wait(page, ms) {
   for (let t = 0; t < ms; t += 250) {
@@ -78,7 +87,7 @@ test("the logo shines or blinks every 6–10 s and blinks on hover, but never du
     await route.continue();
   });
   await page.getByRole("button", { name: "Run tests", exact: true }).click();
-  await expect(logo(page)).toHaveAttribute("data-motion", "paused");
+  await pausedAndQuiet(page);
   await wait(page, 30_000);
   await logo(page).hover();
   await wait(page, 1_000);
@@ -93,7 +102,7 @@ test("the logo shines or blinks every 6–10 s and blinks on hover, but never du
   await page.locator(".heading h1").click();
   await page.keyboard.press("?");
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
-  await expect(logo(page)).toHaveAttribute("data-motion", "paused");
+  await pausedAndQuiet(page);
   await wait(page, 30_000);
   expect(await beats(page)).toEqual([]);
   await page.keyboard.press("Escape");
@@ -104,7 +113,7 @@ test("the logo shines or blinks every 6–10 s and blinks on hover, but never du
     Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await expect(logo(page)).toHaveAttribute("data-motion", "paused");
+  await pausedAndQuiet(page);
   await wait(page, 30_000);
   expect(await beats(page)).toEqual([]);
 });
