@@ -5,6 +5,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { shot } from "./screenshots.mjs";
+import { UI_ORIGIN } from "../ports.mjs";
 
 test.use({ viewport: { width: 1366, height: 768 }, storageState: { cookies: [], origins: [] } });
 
@@ -42,7 +43,7 @@ async function openStep(page, label = /1\.1 Approved/) {
 const tour = (page) => page.getByRole("dialog", { name: /./ }).filter({ has: page.locator("#tour-title") });
 
 test.afterEach(async ({ page }) => {
-  if (page.url().startsWith("http://127.0.0.1:5173")) await putPreferences(page, { theme: "dark", motion: "system", tourDone: true, logoAnimation: true }).catch(() => {});
+  if (page.url().startsWith(`${UI_ORIGIN}`)) await putPreferences(page, { theme: "dark", motion: "system", tourDone: true, logoAnimation: true }).catch(() => {});
 });
 
 test("the tour starts on the first step, highlights each stop, and moves with the keyboard", async ({ page }) => {

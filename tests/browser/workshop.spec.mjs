@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { expectEditor, fillEditor, moreAction, moreControl } from "./editor.mjs";
 import { readFile } from "node:fs/promises";
 import { shot } from "./screenshots.mjs";
+import { API_ORIGIN, FIXTURE_ORIGIN, UI_ORIGIN } from "../ports.mjs";
 test("Node and Python learner journeys, multi-file CRUD, persistence, compare and reset", async ({
   page,
 }) => {
@@ -140,22 +141,22 @@ test("local tools embed an allowed service and keep external-only services outsi
   await expect(page.locator("iframe")).toHaveCount(0);
   await expect(
     page.getByRole("link", { name: "Open External fixture externally" }),
-  ).toHaveAttribute("href", "http://127.0.0.1:4404/");
+  ).toHaveAttribute("href", `${FIXTURE_ORIGIN}/`);
 });
 
 test("API rejects hostile browser origins, host headers and traversal", async ({
   request,
 }) => {
-  const origin = await request.post("http://127.0.0.1:4317/api/select", {
+  const origin = await request.post(`${API_ORIGIN}/api/select`, {
     headers: { origin: "https://untrusted.example" },
     data: { id: "01" },
   });
   expect(origin.status()).toBe(403);
-  const host = await request.get("http://127.0.0.1:4317/api/exercises", {
+  const host = await request.get(`${API_ORIGIN}/api/exercises`, {
     headers: { host: "untrusted.example" },
   });
   expect(host.status()).toBe(403);
-  const path = await request.put("http://127.0.0.1:4317/api/file", {
+  const path = await request.put(`${API_ORIGIN}/api/file`, {
     data: { id: "01", name: "../escape", code: "bad" },
   });
   expect(path.status()).toBe(400);
@@ -186,7 +187,7 @@ test("hippo, module navigation, independent reference execution and durable prog
   ).toBeVisible();
   const context = await browser.newContext();
   const other = await context.newPage();
-  await other.goto("http://127.0.0.1:5173");
+  await other.goto(`${UI_ORIGIN}`);
   await other.getByRole("button", { name: /1\.1 Approved/ }).click();
   await expect(
     other.getByRole("button", { name: "Mark incomplete", exact: true }),

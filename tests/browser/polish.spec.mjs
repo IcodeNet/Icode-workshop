@@ -4,6 +4,7 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { COMMANDS, FIXED_SHORTCUTS, resolveBindings } from "../../packages/web/src/ux/shortcuts.js";
 import { shot } from "./screenshots.mjs";
+import { UI_ORIGIN } from "../ports.mjs";
 
 test.use({ viewport: { width: 1366, height: 768 } });
 
@@ -49,7 +50,7 @@ async function wait(page, ms) {
 }
 
 test.afterEach(async ({ page }) => {
-  if (page.url().startsWith("http://127.0.0.1:5173")) await putPreferences(page, { theme: "dark", motion: "system", logoAnimation: true, layout: {} }).catch(() => {});
+  if (page.url().startsWith(`${UI_ORIGIN}`)) await putPreferences(page, { theme: "dark", motion: "system", logoAnimation: true, layout: {} }).catch(() => {});
 });
 
 test("the logo shines or blinks every 6–10 s and blinks on hover, but never during a test run or with a dialog open", async ({ page }) => {

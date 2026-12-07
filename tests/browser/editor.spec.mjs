@@ -6,6 +6,7 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { editorText, expectEditor, moreAction, moreControl } from "./editor.mjs";
 import { headerSettled } from "./fresh-state.mjs";
+import { UI_ORIGIN } from "../ports.mjs";
 
 const SAMPLES = { "sample.ts": "ts", "sample.js": "js", "sample.json": "json", "sample.py": "py", "Sample.cs": "cs", "notes.md": "md", "config.yaml": "yaml" };
 
@@ -41,7 +42,7 @@ async function openPlaygroundFile(page, name) {
 }
 
 test.afterEach(async ({ page }) => {
-  if (page.url().startsWith("http://127.0.0.1:5173")) await putPreferences(page, { theme: "dark", softWrap: false }).catch(() => {});
+  if (page.url().startsWith(`${UI_ORIGIN}`)) await putPreferences(page, { theme: "dark", softWrap: false }).catch(() => {});
 });
 
 // The first highlight after the servers start pays one-off costs: the server

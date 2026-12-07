@@ -5,6 +5,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { shot } from "./screenshots.mjs";
+import { UI_ORIGIN } from "../ports.mjs";
 
 // A module title that is cut off on one line in a 1366 sidebar, and one far longer than any course should use.
 const LONG = "Module 3 · Provision and load (live)";
@@ -88,7 +89,7 @@ async function check(page, name, longLines) {
 }
 
 test.afterEach(async ({ page }) => {
-  if (page.url().startsWith("http://127.0.0.1:5173")) await openAllModules(page).catch(() => {});
+  if (page.url().startsWith(`${UI_ORIGIN}`)) await openAllModules(page).catch(() => {});
 });
 
 test.describe("1366×768", () => {

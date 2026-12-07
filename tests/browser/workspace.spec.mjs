@@ -4,13 +4,14 @@ import { test, expect } from "@playwright/test";
 import { expectEditor, fillEditor, moreAction, moreControl } from "./editor.mjs";
 import { readFile } from "node:fs/promises";
 import { shot } from "./screenshots.mjs";
+import { UI_ORIGIN } from "../ports.mjs";
 
 const problem01 = await readFile("examples/exercises/01/problem/index.mjs", "utf8");
 const solution01 = await readFile("examples/exercises/01/solution/index.mjs", "utf8");
 
 // Choosing a Compare layout ("u") is kept in the shared fixture course's preferences: put it back.
 test.afterEach(async ({ page }) => {
-  if (!page.url().startsWith("http://127.0.0.1:5173")) return;
+  if (!page.url().startsWith(`${UI_ORIGIN}`)) return;
   await page
     .evaluate(async () => {
       const { token } = await (await fetch("/api/session")).json();

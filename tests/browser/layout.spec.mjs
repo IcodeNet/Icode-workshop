@@ -6,8 +6,9 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { expectEditor, fillEditor, moreAction, moreControl } from "./editor.mjs";
+import { UI_ORIGIN } from "../ports.mjs";
 
-const UI = "http://127.0.0.1:5173";
+const UI = `${UI_ORIGIN}`;
 const VIEWPORTS = [
   { width: 1366, height: 768 },
   { width: 1440, height: 900 },

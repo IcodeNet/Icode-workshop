@@ -36,7 +36,7 @@ export function validCodespaceName(value, port) {
 export function publicOrigins(
   env = process.env,
   {
-    uiPort = 5173,
+    uiPort = Number(env.WORKSHOP_UI_PORT ?? 5173),
     sandboxPort = Number(env.WORKSHOP_SANDBOX_PORT ?? 4318),
   } = {},
 ) {
@@ -90,7 +90,7 @@ export function publicOrigins(
  * naming the forwarded UI host, so a request the forwarder sent to the UI port. Callers still check Sec-Fetch-Site, which the browser sets and the forwarder keeps. A refused Origin is logged
  * once by the API with its X-Forwarded-Host, so a change in what the forwarder sends shows in the terminal.
  */
-export function acceptsUiOrigin(origins, origin, forwardedHost, uiPort = 5173) {
+export function acceptsUiOrigin(origins, origin, forwardedHost, uiPort = Number(process.env.WORKSHOP_UI_PORT ?? 5173)) {
   if (origin === origins.ui) return true;
   if (!origins.codespace) return false;
   const host = typeof forwardedHost === "string" ? forwardedHost.trim().toLowerCase().replace(/:443$/, "") : "";

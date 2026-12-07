@@ -8,6 +8,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { UI_ORIGIN } from "../ports.mjs";
 
 const courseRoot = () => readFile((process.env.ICODE_BROWSER_ROOT_FILE || join(tmpdir(), "icode-browser-root.txt")), "utf8");
 function guard(page) {
@@ -91,7 +92,7 @@ async function axe(page, label, include) {
 }
 
 test.afterEach(async ({ page }) => {
-  if (page.url().startsWith("http://127.0.0.1:5173")) await resetPreferences(page).catch(() => {});
+  if (page.url().startsWith(`${UI_ORIGIN}`)) await resetPreferences(page).catch(() => {});
 });
 
 test("palette: keyboard-only search across lessons, commands and files, ARIA combobox, focus trap and restore", async ({ page }) => {
