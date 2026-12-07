@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { acceptsUiOrigin, publicOrigins, uiPortFrom, validCodespaceName, validDomain } from "./origins.mjs";
+import { acceptsUiOrigin, publicOrigins, resetStartupUiPortForTests, uiPortFrom, validCodespaceName, validDomain } from "./origins.mjs";
 
 const CODESPACE = {
   CODESPACES: "true",
@@ -286,6 +286,7 @@ test("invalid WORKSHOP_UI_PORT values fail closed with one clear message", () =>
 test("an invalid WORKSHOP_UI_PORT also stops acceptsUiOrigin and the tool and preview checks", async () => {
   const env = process.env.WORKSHOP_UI_PORT;
   process.env.WORKSHOP_UI_PORT = "5173abc";
+  resetStartupUiPortForTests();
   try {
     assert.throws(() => acceptsUiOrigin(publicOrigins({}), "http://127.0.0.1:5173"), /WORKSHOP_UI_PORT must be a whole number/);
     const { validateTools } = await import("./tools.mjs");
@@ -295,6 +296,66 @@ test("an invalid WORKSHOP_UI_PORT also stops acceptsUiOrigin and the tool and pr
   } finally {
     if (env === undefined) delete process.env.WORKSHOP_UI_PORT;
     else process.env.WORKSHOP_UI_PORT = env;
+    resetStartupUiPortForTests();
+  }
+});
+
+test("acceptsUiOrigin's cached path refuses a UI port that clashes with the sandbox or the API, every time", () => {
+  const env = process.env.WORKSHOP_UI_PORT;
+  const cs = publicOrigins(CODESPACE);
+  try {
+    process.env.WORKSHOP_UI_PORT = "4318"; // the sandbox's default port
+    resetStartupUiPortForTests();
+    for (let i = 0; i < 2; i++) assert.throws(() => acceptsUiOrigin(cs, "http://localhost:4318", cs.uiHost), /can't be 4318: that port is used by the sandbox/);
+    process.env.WORKSHOP_UI_PORT = "4317"; // the API's default port
+    resetStartupUiPortForTests();
+    assert.throws(() => acceptsUiOrigin(cs, "http://localhost:4317", cs.uiHost), /can't be 4317: that port is used by the API/);
+  } finally {
+    if (env === undefined) delete process.env.WORKSHOP_UI_PORT;
+    else process.env.WORKSHOP_UI_PORT = env;
+    resetStartupUiPortForTests();
+  }
+});
+
+test("acceptsUiOrigin keeps the startup port when the environment later turns bad", () => {
+  const env = process.env.WORKSHOP_UI_PORT;
+  const cs = publicOrigins(CODESPACE);
+  try {
+    process.env.WORKSHOP_UI_PORT = "5174";
+    resetStartupUiPortForTests();
+    assert.equal(acceptsUiOrigin(cs, "http://localhost:5174", cs.uiHost), true);
+    process.env.WORKSHOP_UI_PORT = "abc"; // bad value after a good first read: not seen
+    assert.equal(acceptsUiOrigin(cs, "http://localhost:5174", cs.uiHost), true);
+    assert.equal(acceptsUiOrigin(cs, "http://localhost:5175", cs.uiHost), false);
+  } finally {
+    if (env === undefined) delete process.env.WORKSHOP_UI_PORT;
+    else process.env.WORKSHOP_UI_PORT = env;
+    resetStartupUiPortForTests();
+  }
+});
+
+test("acceptsUiOrigin reads WORKSHOP_UI_PORT once and reuses it until the test reset", () => {
+  const env = process.env.WORKSHOP_UI_PORT;
+  const cs = publicOrigins(CODESPACE);
+  const host = cs.uiHost;
+  try {
+    process.env.WORKSHOP_UI_PORT = "5174";
+    resetStartupUiPortForTests();
+    assert.equal(acceptsUiOrigin(cs, "http://localhost:5174", host), true);
+    process.env.WORKSHOP_UI_PORT = "5175"; // changed after the first read: not seen
+    assert.equal(acceptsUiOrigin(cs, "http://localhost:5174", host), true);
+    assert.equal(acceptsUiOrigin(cs, "http://localhost:5175", host), false);
+    resetStartupUiPortForTests();
+    assert.equal(acceptsUiOrigin(cs, "http://localhost:5175", host), true);
+    assert.equal(acceptsUiOrigin(cs, "http://localhost:5174", host), false);
+    // A bad value is never remembered: it keeps failing closed, then recovers after the reset.
+    process.env.WORKSHOP_UI_PORT = "abc";
+    resetStartupUiPortForTests();
+    for (let i = 0; i < 2; i++) assert.throws(() => acceptsUiOrigin(cs, "http://localhost:5175", host), { message: "WORKSHOP_UI_PORT must be a whole number from 1 to 65535; got 'abc'." });
+  } finally {
+    if (env === undefined) delete process.env.WORKSHOP_UI_PORT;
+    else process.env.WORKSHOP_UI_PORT = env;
+    resetStartupUiPortForTests();
   }
 });
 

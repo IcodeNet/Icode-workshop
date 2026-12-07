@@ -121,6 +121,23 @@ export function publicOrigins(
   };
 }
 
+let startupPort;
+/**
+ * The UI port from process.env, read and checked the first time this fallback is needed, then reused so a call does
+ * not re-read the environment. server.mjs does not use it: it passes its own startup-checked port to acceptsUiOrigin,
+ * which skips this cache, so in production the cache goes unused. It serves callers that pass no port. A bad value
+ * throws and is not remembered, so every later call fails closed with the same message.
+ */
+function startupUiPort() {
+  if (startupPort === undefined) startupPort = uiPortFrom(process.env);
+  return startupPort;
+}
+
+/** Tests only: forget the remembered port so the next call re-reads process.env after a test changes WORKSHOP_UI_PORT. */
+export function resetStartupUiPortForTests() {
+  startupPort = undefined;
+}
+
 /**
  * Whether a browser request's Origin header names the workshop UI. Locally that is exactly `origins.ui`. In a
  * codespace it is the forwarded UI origin, or the one loopback origin that the Codespaces port forwarder writes in its
@@ -131,7 +148,7 @@ export function publicOrigins(
  * naming the forwarded UI host, so a request the forwarder sent to the UI port. Callers still check Sec-Fetch-Site, which the browser sets and the forwarder keeps. A refused Origin is logged
  * once by the API with its X-Forwarded-Host, so a change in what the forwarder sends shows in the terminal.
  */
-export function acceptsUiOrigin(origins, origin, forwardedHost, uiPort = uiPortFrom(process.env)) {
+export function acceptsUiOrigin(origins, origin, forwardedHost, uiPort = startupUiPort()) {
   if (origin === origins.ui) return true;
   if (!origins.codespace) return false;
   const host = typeof forwardedHost === "string" ? forwardedHost.trim().toLowerCase().replace(/:443$/, "") : "";
