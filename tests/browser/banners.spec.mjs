@@ -154,7 +154,7 @@ for (const viewport of VIEWPORTS) {
       expect(await layout(page)).toEqual(before);
     });
 
-    test("every banner at once moves nothing and covers no step", async ({ page }) => {
+    test("several banners at once move nothing and cover no control", async ({ page }) => {
       const answer = await routeNotices(page, {
         "/api/indicators": { indicators: [COST] },
         "/api/doctor": { checks: [SETUP] },
@@ -164,10 +164,35 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByLabel("Workshop activity")).toContainText("Ready");
       const before = await layout(page);
       await answer();
-      for (const name of ["Course status", "Setup check", "Workshop notifications"]) await expect(page.getByRole("region", { name })).toBeVisible();
+      const failed = page.waitForEvent("requestfailed", { predicate: (r) => new URL(r.url()).pathname === "/api/health", timeout: 0 });
+      await page.route("**/api/health", (route) => route.abort());
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await failed;
+      await frames(page);
       expect(await layout(page), "stacked banners moved the page").toEqual(before);
       await expectDockInRow(page);
-      await expectReachable(page, [page.getByRole("button", { name: "Notice details", exact: true })]);
+      const retry = page.getByRole("button", { name: "Retry now" });
+      const toggle = page.locator(".notice-dock-toggle");
+      await expectReachable(page, [retry, toggle]);
+      if (viewport.width <= 700) {
+        // One summary line names the most urgent notice and is read in full; the others wait in the details.
+        const summary = page.getByTestId("notice-summary");
+        await expect(summary).toBeVisible();
+        await expect(summary).toHaveText("Server down +3");
+        expect(await summary.evaluate((n) => n.scrollWidth <= n.clientWidth), "the summary is not cut off").toBe(true);
+      } else {
+        for (const name of ["Course status", "Setup check", "Workshop notifications"]) await expect(page.getByRole("region", { name })).toBeVisible();
+      }
+      // No two controls in the dock overlap.
+      const boxes = await Promise.all([retry, toggle].map((b) => box(b)));
+      expect(boxes[0].right <= boxes[1].left || boxes[1].right <= boxes[0].left, "Retry now and Notice details do not overlap").toBe(true);
+      const checked = page.waitForRequest((r) => new URL(r.url()).pathname === "/api/health");
+      await retry.click();
+      await checked;
+      expect(await layout(page)).toEqual(before);
+      // The details hold every notice in full.
+      await toggle.click();
+      for (const name of ["Course status", "Setup check", "Workshop notifications"]) await expect(page.getByRole("region", { name })).toBeVisible();
     });
   });
 }
@@ -216,10 +241,56 @@ for (const viewport of VIEWPORTS) {
         await cancel.click({ timeout: 3000 });
         await expect(page.getByLabel("Workshop activity")).toContainText("Ready");
         // After the run the banners show again, still without moving anything.
-        await expect(page.getByRole("region", { name: "Course status" })).toBeVisible();
+        await expect(page.locator(".notice-dock-toggle")).toBeVisible();
         await expectDockInRow(page);
       } finally {
         // Pass or fail: stop any run, then remove the slow file so later specs sharing this course never run it.
+        await page.unroute("**/api/health").catch(() => {});
+        await page.getByRole("button", { name: "Cancel test run" }).click({ timeout: 1000 }).catch(() => {});
+        await expect.poll(async () => (await page.request.delete("/api/file", { data: { id: "01", name: "banner-slow.test.mjs" } })).ok() || (await page.request.get("/api/file?id=01&name=banner-slow.test.mjs")).status() >= 400, { timeout: 15000 }).toBe(true);
+      }
+    });
+  });
+}
+
+for (const viewport of VIEWPORTS) {
+  test.describe(`server down during a test run at ${viewport.width}px`, () => {
+    test.use({ viewport });
+
+    test("a short marker stays in sight and Cancel test run can still be clicked", async ({ page }) => {
+      try {
+        await routeNotices(page);
+        await page.goto("/");
+        await openFirstStep(page);
+        await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /1\.1 Approved/ }).click();
+        if (viewport.width <= 800) await page.getByRole("tablist", { name: "Panes" }).getByRole("tab", { name: /^Your code/ }).click();
+        const inner = page.getByRole("tab", { name: "Your code", exact: true });
+        if ((await inner.count()) && (await inner.first().isVisible())) await inner.first().click();
+        page.once("dialog", (d) => d.accept("banner-slow.test.mjs"));
+        await (await moreAction(page, "New file")).click();
+        await fillEditor(page, 'import test from "node:test"; test("slow", async () => { await new Promise(r => setTimeout(r, 10000)); });');
+        await page.getByLabel("Your code editor").press("Control+s");
+        await page.getByRole("button", { name: "Run tests", exact: true }).click();
+        await expect(page.getByLabel("Workshop activity")).toContainText("Running playground tests");
+        const cancel = page.getByRole("button", { name: "Cancel test run" });
+        await expect(cancel).toBeVisible();
+        const before = await layout(page);
+        const failed = page.waitForEvent("requestfailed", { predicate: (r) => new URL(r.url()).pathname === "/api/health", timeout: 0 });
+        await page.route("**/api/health", (route) => route.abort());
+        await page.evaluate(() => window.dispatchEvent(new Event("online")));
+        await failed;
+        await frames(page);
+        const marker = page.getByTestId("notice-marker");
+        await expect(marker).toBeVisible();
+        await expect(marker).toHaveText("Server down");
+        expect(await marker.evaluate((n) => n.scrollWidth <= n.clientWidth), "the marker is not cut off").toBe(true);
+        expect(await layout(page), "the marker moved the page").toEqual(before);
+        const [m, c] = [await box(marker), await box(cancel)];
+        expect(m.right <= c.left || c.right <= m.left || m.bottom <= c.top || c.bottom <= m.top, "the marker does not overlap Cancel").toBe(true);
+        await expectReachable(page, [cancel]);
+        await cancel.click({ timeout: 3000 });
+        await expect(page.getByLabel("Workshop activity")).toContainText("Ready");
+      } finally {
         await page.unroute("**/api/health").catch(() => {});
         await page.getByRole("button", { name: "Cancel test run" }).click({ timeout: 1000 }).catch(() => {});
         await expect.poll(async () => (await page.request.delete("/api/file", { data: { id: "01", name: "banner-slow.test.mjs" } })).ok() || (await page.request.get("/api/file?id=01&name=banner-slow.test.mjs")).status() >= 400, { timeout: 15000 }).toBe(true);

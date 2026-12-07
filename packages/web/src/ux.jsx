@@ -397,20 +397,54 @@ export function ConnectionBanner({ connection }) {
  */
 export function NoticeDock({ busy = false, children }) {
   const [open, setOpen] = useState(false);
+  const [info, setInfo] = useState({ count: 0, critical: "", first: "" });
+  const [narrow, setNarrow] = useState(() => window.matchMedia?.("(max-width: 700px)").matches ?? false);
+  const items = useRef(null);
   const id = useId();
   const shown = open && !busy;
+  useEffect(() => {
+    const query = window.matchMedia?.("(max-width: 700px)");
+    if (!query) return;
+    const change = () => setNarrow(query.matches);
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  // What the dock holds, read from the notices themselves: how many, and whether one is critical (server down, cost).
+  useEffect(() => {
+    const node = items.current;
+    if (!node) return;
+    const read = () => {
+      const all = [...node.querySelectorAll(".connection-banner, .warning-banner, .indicator, .notification")];
+      const critical = node.querySelector(".connection-banner") ? "Server not reachable" : node.querySelector(".indicator.danger") ? "Cost alert" : "";
+      const first = all[0]?.querySelector("strong")?.textContent?.trim() ?? "";
+      setInfo((old) => (old.count === all.length && old.critical === critical && old.first === first ? old : { count: all.length, critical, first }));
+    };
+    read();
+    const watch = new MutationObserver(read);
+    watch.observe(node, { childList: true, subtree: true, characterData: true });
+    return () => watch.disconnect();
+  }, []);
   useEffect(() => {
     if (!shown) return;
     const onKey = (event) => event.key === "Escape" && setOpen(false);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [shown]);
+  // Several notices do not fit side by side on a phone: one summary line names the most urgent, and the details open the rest.
+  const summary = narrow && info.count > 1 && !shown && !busy;
+  const urgent = info.critical || info.first;
   return (
-    <div className="notice-dock" data-open={shown || undefined}>
+    <div className="notice-dock" data-open={shown || undefined} data-summary={summary || undefined}>
+      {busy && info.critical && <span className="notice-dock-marker" data-testid="notice-marker">{info.critical === "Cost alert" ? "Cost alert" : "Server down"}</span>}
+      {summary && (
+        <span className="notice-dock-summary" data-testid="notice-summary" title={info.count + " notices, the most urgent first: " + urgent}>
+          {info.critical === "Server not reachable" ? "Server down" : urgent} +{info.count - 1}
+        </span>
+      )}
       <button type="button" className="notice-dock-toggle" aria-expanded={shown} aria-controls={id} onClick={() => setOpen((v) => !v)}>
-        {shown ? "Hide notice details" : "Notice details"}
+        {shown ? "Hide notice details" : summary ? "Details" : "Notice details"}
       </button>
-      <div id={id} className="notice-dock-items">
+      <div id={id} className="notice-dock-items" ref={items}>
         {children}
       </div>
     </div>
