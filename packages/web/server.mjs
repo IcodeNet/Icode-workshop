@@ -53,6 +53,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import {
+  courseRoot,
   listFiles,
   variantRoot,
   validateFile,
@@ -90,7 +91,8 @@ import {
   playgroundsDir,
 } from "./workspaces.mjs";
 
-const root = resolve(
+// The real path of the course, so a course under a symlinked directory works; symlinks inside it are still refused.
+const root = courseRoot(
   process.env.WORKSHOP_CONTENT ??
     fileURLToPath(new URL("../../examples", import.meta.url)),
 );

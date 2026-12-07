@@ -22,6 +22,8 @@ import {
   writeProjectFile,
   renameProjectFile,
   deleteProjectFile,
+  assertSafePath,
+  courseRoot,
 } from "./files.mjs";
 test("nested files, rename, deletion, backup reset and path containment", async () => {
   // realpath: on macOS tmpdir() is under /var, a symlink to /private/var, and assertSafePath refuses symlinks.
@@ -60,5 +62,36 @@ test("nested files, rename, deletion, backup reset and path containment", async 
     );
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a course under a symlinked directory works through courseRoot; symlinks inside it are still refused", async () => {
+  // Like macOS, where /tmp and /var are symlinks: the course sits below a symlinked directory.
+  const base = await realpath(await mkdtemp(join(tmpdir(), "icode-root-")));
+  try {
+    const real = join(base, "real");
+    await mkdir(join(real, "course", "exercises", "01", "problem"), { recursive: true });
+    await writeFile(join(real, "course", "exercises", "01", "problem", "index.mjs"), "starter");
+    await symlink(real, join(base, "link"));
+    const given = join(base, "link", "course");
+    // The path as given goes through the symlink, so the walk from / refuses it.
+    await assert.rejects(assertSafePath(join(given, "exercises")), /Symlinks/);
+    const root = courseRoot(given);
+    assert.equal(root, join(real, "course"));
+    await selectWorkspace(root, "01");
+    await writeProjectFile(root, "01", "src/helper.mjs", "helper", { create: true });
+    assert.deepEqual(await listFiles(root, "01"), ["index.mjs", "src/helper.mjs"]);
+    assert.equal(await readProjectFile(root, "01", "src/helper.mjs"), "helper");
+    // Inside the root, symlinks and escapes are refused exactly as before.
+    await symlink(base, join(workspacePath(root, "01"), "out"));
+    await assert.rejects(writeProjectFile(root, "01", "out/escape", "bad"), /Symlinks/);
+    await assert.rejects(readProjectFile(root, "01", "out/real/course/exercises/01/problem/index.mjs"), /Symlinks/);
+    await assert.rejects(writeProjectFile(root, "01", "../escape", "bad"));
+    // A symlinked root itself resolves to its target, and a missing root stays as given.
+    await symlink(join(real, "course"), join(base, "course-link"));
+    assert.equal(courseRoot(join(base, "course-link")), join(real, "course"));
+    assert.equal(courseRoot(join(base, "missing")), join(base, "missing"));
+  } finally {
+    await rm(base, { recursive: true, force: true });
   }
 });

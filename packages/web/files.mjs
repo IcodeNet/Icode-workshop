@@ -11,7 +11,7 @@ import {
 import { resolve, join, dirname, parse, sep } from "node:path";
 import { workspacePath } from "./workspaces.mjs";
 import { validateId } from "../core/index.mjs";
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import { mayHoldQuestions } from "./markdown.mjs";
 
 // Apps layout: the lesson (README.md/.mdx at an app's root) lives inside the
@@ -45,6 +45,21 @@ async function safe(base, name) {
   validateFile(name);
   return assertSafePath(resolve(base, name));
 }
+/**
+ * The course root as a real path, resolved once at start-up. assertSafePath refuses a symlink anywhere on the path it
+ * checks, so every path built from this root has no symlink above the root (macOS /tmp and /var, a symlinked home or
+ * volume), and a symlink at or inside the root is still refused. The directories above the root are the learner's own
+ * choice of where the course lives, not content the course can change. A root that doesn't exist stays as given.
+ */
+export function courseRoot(path) {
+  const absolute = resolve(path);
+  try {
+    return realpathSync(absolute);
+  } catch {
+    return absolute;
+  }
+}
+/** The path itself, refused when it or any directory on the way to it is a symlink. */
 export async function assertSafePath(absolute) {
   let current = parse(absolute).root;
   for (const part of absolute.slice(current.length).split(sep)) {
