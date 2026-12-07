@@ -182,3 +182,29 @@ test.describe("laptop, 1366×768", () => {
     await expect(page.locator("#pane-output")).not.toHaveClass(/output-collapsed/);
   });
 });
+
+test.describe("phone, 390×844", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the step header's Next step button is fully visible and usable", async ({ page }) => {
+    await start(page);
+    await openStep(page, /^1\.2 Python/, "Python approved documents");
+    const next = page.getByRole("button", { name: "Next step", exact: true });
+    await expect(next).toBeVisible();
+    await expect(next).toBeEnabled();
+    const box = await next.boundingBox();
+    expect(box.x, "left edge inside the viewport").toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, "right edge inside the viewport").toBeLessThanOrEqual(390);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    // Nothing covers it: the topmost element at its centre is the button itself.
+    const covered = await next.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return !(top === el || el.contains(top));
+    });
+    expect(covered, "something covers the button").toBe(false);
+    const title = await page.locator(".heading h1").textContent();
+    await next.click();
+    await expect(page.locator(".heading h1")).not.toHaveText(title);
+  });
+});
