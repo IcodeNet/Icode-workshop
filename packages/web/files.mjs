@@ -8,10 +8,10 @@ import {
   rm,
   rename,
 } from "node:fs/promises";
-import { resolve, join, dirname, parse, sep } from "node:path";
+import { resolve, join, dirname, basename, parse, sep } from "node:path";
 import { workspacePath } from "./workspaces.mjs";
 import { validateId } from "../core/index.mjs";
-import { readFileSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { mayHoldQuestions } from "./markdown.mjs";
 
 // Apps layout: the lesson (README.md/.mdx at an app's root) lives inside the
@@ -45,6 +45,23 @@ async function safe(base, name) {
   validateFile(name);
   return assertSafePath(resolve(base, name));
 }
+/**
+ * Returns the course folder's true location on disk, with any shortcuts (symlinks) in the folders above it followed.
+ * Done once at start-up. Where the course lives is the learner's own choice (macOS /tmp and /var, a symlinked home or
+ * drive), not content the course controls. The course folder itself must not be a symlink, and nothing inside it may
+ * be one: in both cases the path is returned unresolved, so assertSafePath refuses it exactly as before. If the folder
+ * doesn't exist yet, the path is returned unchanged.
+ */
+export function courseRoot(path) {
+  const absolute = resolve(path);
+  try {
+    if (lstatSync(absolute).isSymbolicLink()) return absolute;
+    return join(realpathSync(dirname(absolute)), basename(absolute));
+  } catch {
+    return absolute;
+  }
+}
+/** The path itself, refused when it or any directory on the way to it is a symlink. */
 export async function assertSafePath(absolute) {
   let current = parse(absolute).root;
   for (const part of absolute.slice(current.length).split(sep)) {

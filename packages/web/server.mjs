@@ -53,6 +53,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import {
+  courseRoot,
   listFiles,
   variantRoot,
   validateFile,
@@ -90,7 +91,8 @@ import {
   playgroundsDir,
 } from "./workspaces.mjs";
 
-const root = resolve(
+// The course folder's true location: symlinked folders above it are followed; the folder itself and anything inside it must not be a symlink.
+const root = courseRoot(
   process.env.WORKSHOP_CONTENT ??
     fileURLToPath(new URL("../../examples", import.meta.url)),
 );
