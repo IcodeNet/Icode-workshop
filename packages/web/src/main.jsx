@@ -1680,7 +1680,7 @@ function App({ trackInfo = null }) {
           </button>
         )}
         {/* The update check answers after the first paint. Its notice sits inside this row, out of the layout, so it never moves the panes. */}
-        <UpdateBanner onOpen={() => setPanel("update")} />
+        <UpdateBanner busy={busy} onOpen={() => setPanel("update")} />
       </div>
       {/* Status, cost, setup and course notices stay in the header: they are
           in view whatever the panes below are scrolled to. */}

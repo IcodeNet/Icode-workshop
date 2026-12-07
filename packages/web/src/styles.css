@@ -1497,7 +1497,6 @@ html, body { height: 100%; }
 .activity-bar > .update-overlay { position: absolute; right: var(--space-4); top: 0; bottom: 0; max-width: calc(100% - 6rem); margin: 0; display: flex; align-items: center; background: var(--panel-2); }
 .activity-bar > .update-overlay .indicator { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin: 0; padding: 0 var(--space-2); white-space: nowrap; font-size: var(--text-sm); }
 .activity-bar > .update-overlay .indicator strong, .activity-bar > .update-overlay .indicator button { flex: none; margin: 0; }
-.activity-bar > .update-overlay .update-message { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .header-banners > *, .header-banners .indicator-banners, .header-banners .notifications { margin: 0; }
 .header-banners :is(.connection-banner, .warning-banner) p { margin: var(--space-1) 0; }
 /* Compact rows: a notice says what it must in as little height as it can. */

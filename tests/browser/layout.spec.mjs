@@ -5,7 +5,7 @@
 // one select component with the geometry of the buttons beside it.
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { expectEditor, moreAction, moreControl } from "./editor.mjs";
+import { expectEditor, fillEditor, moreAction, moreControl } from "./editor.mjs";
 
 const UI = "http://127.0.0.1:5173";
 const VIEWPORTS = [
@@ -648,7 +648,7 @@ for (const viewport of VIEWPORTS) {
 }
 
 /** Hold the update check's answer (the course is behind) until the test calls `answer`, and wait for the answer to render. */
-async function heldUpdate(page, state = {}) {
+async function heldUpdate(page, state = {}, opts = {}) {
   await fixNotices(page, state);
   let release;
   const answered = new Promise((done) => (release = done));
@@ -661,7 +661,7 @@ async function heldUpdate(page, state = {}) {
     release();
     await update;
     // Rendered, and held back while the press lasts.
-    await expect(page.locator('.activity-bar [aria-label="Workshop update"]')).toHaveCount(1);
+    await expect(page.locator('.activity-bar [aria-label="Workshop update"]')).toHaveCount(opts.busy ? 0 : 1);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   };
 }
@@ -753,6 +753,45 @@ for (const viewport of [{ width: 390, height: 800 }, { width: 1366, height: 768 
       const hit = await review.evaluate((n) => { const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });
       expect(hit, "the button is not covered").toBe(true);
       await expect(banner).toContainText("Update available.");
+    });
+  });
+}
+
+for (const viewport of [{ width: 390, height: 800 }, { width: 768, height: 900 }, { width: 1366, height: 768 }]) {
+  test.describe(`update notice during a test run at ${viewport.width}px`, () => {
+    test.use({ viewport });
+
+    test("the notice never moves the page or covers Cancel test run", async ({ page }) => {
+      const answer = await heldUpdate(page, {}, { busy: true });
+      const panes = page.getByRole("tablist", { name: "Panes" });
+      const narrow = viewport.width <= 800;
+      await page.waitForFunction(() => document.querySelector("#pane-steps button.exercise"));
+      const expand = page.getByRole("button", { name: "Expand steps", exact: true });
+      if (await expand.isVisible()) await expand.click();
+      await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /1\.1 Approved/ }).click();
+      if (narrow) {
+        await panes.getByRole("tab", { name: /^Your code/ }).click();
+        await expect(panes.getByRole("tab", { name: /^Your code/ })).toHaveAttribute("aria-selected", "true");
+      }
+      const inner = page.getByRole("tab", { name: "Your code", exact: true });
+      if ((await inner.count()) && (await inner.first().isVisible())) await inner.first().click();
+      page.once("dialog", (d) => d.accept("slow.test.mjs"));
+      await (await moreAction(page, "New file")).click();
+      await fillEditor(page, 'import test from "node:test"; test("slow", async () => { await new Promise(r => setTimeout(r, 10000)); });');
+      await page.getByLabel("Your code editor").press("Control+s");
+      await page.getByRole("button", { name: "Run tests", exact: true }).click();
+      await expect(page.getByLabel("Workshop activity")).toContainText("Running playground tests");
+      const cancel = page.getByRole("button", { name: "Cancel test run" });
+      await expect(cancel).toBeVisible();
+      const before = { shell: await box(page.locator(".shell")), header: await box(page.locator(".app-header")) };
+      await answer();
+      expect(await box(page.locator(".shell")), "shell did not move").toEqual(before.shell);
+      expect(await box(page.locator(".app-header")), "header did not grow").toEqual(before.header);
+      await cancel.click({ timeout: 3000 });
+      await expect(page.getByLabel("Workshop activity")).not.toContainText("Running playground tests");
+      const banner = page.getByRole("region", { name: "Workshop update" });
+      await expect(banner).toBeVisible();
+      await expect(banner).toContainText("A newer version of the workshop is available.");
     });
   });
 }

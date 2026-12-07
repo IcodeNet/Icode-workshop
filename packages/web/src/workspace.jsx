@@ -259,8 +259,10 @@ export function SavedPanel({ selected, refreshKey, busy, setBusy, onRestored, on
   );
 }
 
+const UPDATE_TEXT = "A newer version of the workshop is available.";
+
 /** Banner when the last fetch (the server checks once at startup) found updates. */
-export function UpdateBanner({ onOpen }) {
+export function UpdateBanner({ onOpen, busy = false }) {
   const [status, setStatus] = useState(null);
   useEffect(() => {
     const load = () => request("/update").then(setStatus).catch(() => {});
@@ -271,11 +273,12 @@ export function UpdateBanner({ onOpen }) {
       clearInterval(timer);
     };
   }, []);
-  if (!status?.behind) return null;
+  // While a test run is busy the row holds the Cancel button: the notice waits, and shows again afterwards.
+  if (!status?.behind || busy) return null;
   return (
     <div className="indicator-banners update-overlay" role="region" aria-label="Workshop update">
       <p className="indicator info">
-        <strong>Update available.</strong> <span className="update-message">{status.message}</span>{" "}
+        <strong title={UPDATE_TEXT}>Update available.</strong> <span className="visually-hidden">{UPDATE_TEXT}</span>{" "}
         <button onClick={onOpen}>Review update</button>
       </p>
     </div>
