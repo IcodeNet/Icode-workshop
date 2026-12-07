@@ -145,7 +145,7 @@ The lesson view has four panes: **Steps** (the course sidebar), **Lesson**, **Wo
 
 ## Known limits
 
-- **`launcher.test.mjs` and the Playwright web servers use fixed ports** (5173, 4317, 4318). They fail whenever another workshop or test run holds those ports on the same machine. A free port needs a `WORKSHOP_UI_PORT` threaded through `vite.config.mjs` (`UI_ORIGIN`), `allowedOrigin` in `server.mjs`, the CSP `connect-src` and the sandbox `frame-ancestors`.
+- **Test runs pick their own ports.** `launcher.test.mjs` and the three Playwright configs choose free ports for the UI, API, sandbox and the fixture service (`tests/free-ports.mjs`), so two runs on one machine do not collide. The UI port is `WORKSHOP_UI_PORT` (default 5173), read by `vite.config.mjs` and `origins.mjs`; set any of `WORKSHOP_UI_PORT`, `WORKSHOP_API_PORT`, `WORKSHOP_SANDBOX_PORT`, `ICODE_FIXTURE_PORT` yourself to pin one. Normal `npm start` still uses 5173, 4317 and 4318.
 - Remap rules (reserved keys, conflicts) are enforced in the UI only. The API validates the schema and the binding grammar. Confirmations are unaffected either way.
 - "Allow animations" cannot bring back the workbench entrance animation under the OS reduce setting: that animation is defined only for `prefers-reduced-motion: no-preference`.
 - Palette entries for lessons and course actions are a snapshot taken when the palette opens. Commands re-check their state when they run.

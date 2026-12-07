@@ -6,6 +6,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { API_ORIGIN, SANDBOX_ORIGIN } from "../ports.mjs";
 
 // Each test starts with no saved answers: answers are kept by the server in
 // the fixture course's .workshop/progress.json (and mirrored in the browser,
@@ -27,14 +28,14 @@ test.beforeEach(async () => {
   await rename(temp, file);
 });
 
-const API = "http://127.0.0.1:4317/api";
+const API = `${API_ORIGIN}/api`;
 const SECRETS = /fail closed|Failing closed|server-side filter is|authoritative status source|HOSTILE-EXPLANATION/i;
 // The Mermaid sandbox frame (script-src 'self') blocks inline handlers in
 // hostile diagram labels. Mermaid's sanitiser parses every label as HTML at
 // every supported securityLevel, and some Chromium builds report the blocked
 // handler while it parses; nothing runs. With `sandboxReports`, exactly that report from the
 // sandbox frame is collected there instead of counting as a problem.
-const SANDBOX = "http://127.0.0.1:4318";
+const SANDBOX = `${SANDBOX_ORIGIN}`;
 const BLOCKED_HANDLER = /^Executing inline event handler violates the following Content Security Policy directive 'script-src 'self''\..*The action has been blocked\.$/;
 function guard(page, sandboxReports) {
   const problems = [];

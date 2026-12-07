@@ -5,9 +5,10 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { editorText, expectEditor, fillEditor, moreAction } from "../browser/editor.mjs";
+import { API_ORIGIN, UI_ORIGIN } from "../ports.mjs";
 
 test.describe.configure({ mode: "serial" });
-const API = "http://127.0.0.1:4317/api";
+const API = `${API_ORIGIN}/api`;
 function guard(page) {
   const problems = [];
   page.on("pageerror", (e) => problems.push("pageerror: " + e.message));
@@ -221,7 +222,7 @@ test("deep links carry the track; unknown and hostile track values fall back to 
     await expect(page.getByRole("alert")).toContainText("The link names a track this course does not have");
     await expect(page.locator(".sidebar")).toHaveCount(0);
   }
-  expect(sent.filter((value) => /etc|nope|NODE|img/.test(value) && !value.startsWith("http://127.0.0.1:5173/?track="))).toEqual([]);
+  expect(sent.filter((value) => /etc|nope|NODE|img/.test(value) && !value.startsWith(`${UI_ORIGIN}/?track=`))).toEqual([]);
   expect((await api(request, "/tracks")).body.selected).toBe("python");
   // Choosing from there keeps the step of the link.
   await page.locator('.track-card[data-track="node"]').click();

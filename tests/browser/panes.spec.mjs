@@ -6,6 +6,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { DEFAULT_LAYOUTS } from "../../packages/web/src/ux/layout.js";
+import { UI_ORIGIN } from "../ports.mjs";
 
 const CONFIGS = [
   { name: "1366×768", use: { viewport: { width: 1366, height: 768 } } },
@@ -102,7 +103,7 @@ async function drag(page, locator, dx, dy) {
 }
 
 test.afterEach(async ({ page }) => {
-  if (page.url().startsWith("http://127.0.0.1:5173")) await resetPreferences(page).catch(() => {});
+  if (page.url().startsWith(`${UI_ORIGIN}`)) await resetPreferences(page).catch(() => {});
 });
 
 for (const config of CONFIGS) {
