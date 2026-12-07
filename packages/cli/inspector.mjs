@@ -2,10 +2,12 @@
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { npmCLI, courseEnvironment } from "../web/setup.mjs";
-const root = resolve(process.env.WORKSHOP_CONTENT || process.cwd());
+import { courseRoot } from "../web/files.mjs";
+// The course folder's true location: symlinked folders above it are followed; the folder itself and anything inside it must not be a symlink.
+const root = courseRoot(process.env.WORKSHOP_CONTENT || process.cwd());
 const require = createRequire(join(root, "package.json"));
 const cli = join(
   dirname(require.resolve("@modelcontextprotocol/inspector/package.json")),

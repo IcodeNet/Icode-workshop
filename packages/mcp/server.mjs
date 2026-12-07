@@ -3,15 +3,16 @@ import { lessonText } from "../web/lessons.mjs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { resolve, join } from "node:path";
+import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { courseConfig, readProgress, allProgress } from "../web/course.mjs";
 import { migrateLegacyStateOnce } from "../core/legacy-state.mjs";
 import { courseTracks, resolveTrack, runWithTrack, selectedTrack, trackSteps } from "../core/tracks.mjs";
 import { labConfig } from "../web/runtime.mjs";
-import { listFiles, readProjectFile } from "../web/files.mjs";
+import { courseRoot, listFiles, readProjectFile } from "../web/files.mjs";
 import { diffSides, parseSide, touchedFiles } from "../web/diff.mjs";
-const root = resolve(
+// The course folder's true location: symlinked folders above it are followed; the folder itself and anything inside it must not be a symlink.
+const root = courseRoot(
   process.env.WORKSHOP_CONTENT || process.argv[2] || "examples",
 );
 // A learner's state from before the course had tracks moves into the default track, once (stdout is the protocol).
