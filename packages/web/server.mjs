@@ -6,7 +6,7 @@ import { handleCertificate } from "./certificate-routes.mjs";
 import { recordPass } from "./certificate.mjs";
 import { createSandboxServer } from "./sandbox.mjs";
 import { SANDBOX_PORT } from "./content-config.mjs";
-import { acceptsUiOrigin, publicOrigins } from "./origins.mjs";
+import { acceptsUiOrigin, publicOrigins, uiPortOrStop } from "./origins.mjs";
 import { integrationStatus, readIntegration } from "./integrations.mjs";
 import { planMigration, migrateWorkspace } from "./migration.mjs";
 import { askTutor, tutorConfig } from "./tutor.mjs";
@@ -102,7 +102,8 @@ const port = Number(process.env.WORKSHOP_API_PORT ?? 4317);
 const host = "127.0.0.1";
 // The UI's origin and the sandbox's: 127.0.0.1 locally, the exact forwarded https origins in GitHub Codespaces.
 // The API itself stays internal: its Host allow-list below is loopback only, reached through the UI's proxy.
-const origins = publicOrigins(process.env, { sandboxPort: SANDBOX_PORT });
+const UI_PORT = uiPortOrStop(process.env);
+const origins = publicOrigins(process.env, { uiPort: UI_PORT, sandboxPort: SANDBOX_PORT });
 if (origins.refused) console.error("Codespaces origins not used: " + origins.refused);
 const allowedOrigin = origins.ui;
 // In a codespace, say once per Origin why a browser request was refused, so a forwarding change can be diagnosed.

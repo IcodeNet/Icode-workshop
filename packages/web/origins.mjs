@@ -27,6 +27,47 @@ export function validCodespaceName(value, port) {
   );
 }
 
+/** The web UI's port when WORKSHOP_UI_PORT is not set. */
+export const DEFAULT_UI_PORT = 5173;
+/** The API's port (WORKSHOP_API_PORT) and the sandbox's port (WORKSHOP_SANDBOX_PORT) when not set. */
+const DEFAULT_API_PORT = 4317;
+const DEFAULT_SANDBOX_PORT = 4318;
+
+/**
+ * The web UI's port, checked once, here. With WORKSHOP_UI_PORT unset it is 5173 (the web UI's usual port). When it is
+ * set it must be a whole number from 1 to 65535 written in plain digits (no spaces, sign, host, leading zeros or
+ * trailing text); anything else, including an empty value, throws, so nothing starts with a wrong or permissive origin.
+ * It also throws if the port equals the sandbox's or the API's configured port (env values count, not just defaults).
+ * Previews pick their own ports, which previews.mjs already refuses when they equal the UI port.
+ */
+export function uiPortFrom(env = process.env) {
+  const raw = env.WORKSHOP_UI_PORT;
+  const port = raw === undefined ? DEFAULT_UI_PORT : typeof raw === "string" && /^[1-9][0-9]{0,4}$/.test(raw) ? Number(raw) : NaN;
+  if (!(port >= 1 && port <= 65535))
+    throw new Error(`WORKSHOP_UI_PORT must be a whole number from 1 to 65535; got '${raw}'.`);
+  // The UI must not share a port, and so an origin, with another workshop service. The sandbox most of all: the
+  // sandbox is the isolated area where learner code runs, and it only stays isolated because its origin differs.
+  for (const [name, what, fallback] of [
+    ["WORKSHOP_SANDBOX_PORT", "the sandbox (the isolated area where learner code runs)", DEFAULT_SANDBOX_PORT],
+    ["WORKSHOP_API_PORT", "the API (the server the UI talks to)", DEFAULT_API_PORT],
+  ]) {
+    const other = env[name] === undefined ? fallback : Number(env[name]);
+    if (other === port)
+      throw new Error(`WORKSHOP_UI_PORT can't be ${port}: that port is used by ${what}. Pick another port.`);
+  }
+  return port;
+}
+
+/** For programs that start from the command line: the checked UI port, or print the message and stop with exit code 1. */
+export function uiPortOrStop(env = process.env) {
+  try {
+    return uiPortFrom(env);
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
+}
+
 /**
  * The origins for this process. Local: { codespace: false, ui: "http://127.0.0.1:5173", sandbox:
  * "http://127.0.0.1:<sandboxPort>" }. In a codespace: { codespace: true, ui: "https://<name>-5173.<domain>", sandbox:
@@ -36,7 +77,7 @@ export function validCodespaceName(value, port) {
 export function publicOrigins(
   env = process.env,
   {
-    uiPort = Number(env.WORKSHOP_UI_PORT ?? 5173),
+    uiPort = uiPortFrom(env),
     sandboxPort = Number(env.WORKSHOP_SANDBOX_PORT ?? 4318),
   } = {},
 ) {
@@ -90,7 +131,7 @@ export function publicOrigins(
  * naming the forwarded UI host, so a request the forwarder sent to the UI port. Callers still check Sec-Fetch-Site, which the browser sets and the forwarder keeps. A refused Origin is logged
  * once by the API with its X-Forwarded-Host, so a change in what the forwarder sends shows in the terminal.
  */
-export function acceptsUiOrigin(origins, origin, forwardedHost, uiPort = Number(process.env.WORKSHOP_UI_PORT ?? 5173)) {
+export function acceptsUiOrigin(origins, origin, forwardedHost, uiPort = uiPortFrom(process.env)) {
   if (origin === origins.ui) return true;
   if (!origins.codespace) return false;
   const host = typeof forwardedHost === "string" ? forwardedHost.trim().toLowerCase().replace(/:443$/, "") : "";

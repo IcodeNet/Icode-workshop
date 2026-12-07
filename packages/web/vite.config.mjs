@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { publicOrigins } from "./origins.mjs";
+import { publicOrigins, uiPortOrStop } from "./origins.mjs";
 import { createNavigationGuard } from "./ui-guard.mjs";
 
 // The UI origin must never serve course content: a sandboxed
@@ -20,9 +20,9 @@ const real = (p) => {
   }
 };
 // Local: 127.0.0.1 only. In GitHub Codespaces: the exact forwarded https origins (see origins.mjs).
-const origins = publicOrigins();
-// 5173 unless WORKSHOP_UI_PORT says otherwise (the browser tests pick a free port per run).
-const UI_PORT = Number(process.env.WORKSHOP_UI_PORT ?? 5173);
+// 5173 unless WORKSHOP_UI_PORT says otherwise (the browser tests pick a free port per run); checked once, in origins.mjs.
+const UI_PORT = uiPortOrStop(process.env);
+const origins = publicOrigins(process.env, { uiPort: UI_PORT });
 export const UI_ORIGIN = origins.ui;
 const api = "http://127.0.0.1:" + (process.env.WORKSHOP_API_PORT || "4317");
 const nonce = randomBytes(18).toString("base64url");
