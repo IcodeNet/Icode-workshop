@@ -178,7 +178,7 @@ for (const viewport of VIEWPORTS) {
         // One summary line names the most urgent notice and is read in full; the others wait in the details.
         const summary = page.getByTestId("notice-summary");
         await expect(summary).toBeVisible();
-        await expect(summary).toHaveText("Server down +3");
+        await expect(summary).toHaveText("Server down and 3 more");
         expect(await summary.evaluate((n) => n.scrollWidth <= n.clientWidth), "the summary is not cut off").toBe(true);
       } else {
         for (const name of ["Course status", "Setup check", "Workshop notifications"]) await expect(page.getByRole("region", { name })).toBeVisible();

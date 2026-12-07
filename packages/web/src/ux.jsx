@@ -436,13 +436,8 @@ export function NoticeDock({ busy = false, children }) {
   return (
     <div className="notice-dock" data-open={shown || undefined} data-summary={summary || undefined}>
       {busy && info.critical && <span className="notice-dock-marker" data-testid="notice-marker">{info.critical === "Cost alert" ? "Cost alert" : "Server down"}</span>}
-      {summary && (
-        <span className="notice-dock-summary" data-testid="notice-summary" title={info.count + " notices, the most urgent first: " + urgent}>
-          {info.critical === "Server not reachable" ? "Server down" : urgent} +{info.count - 1}
-        </span>
-      )}
-      <button type="button" className="notice-dock-toggle" aria-expanded={shown} aria-controls={id} onClick={() => setOpen((v) => !v)}>
-        {shown ? "Hide notice details" : summary ? "Details" : "Notice details"}
+      <button type="button" className="notice-dock-toggle" aria-expanded={shown} aria-controls={id} onClick={() => setOpen((v) => !v)} data-testid={summary ? "notice-summary" : undefined} title={summary ? info.count + " notices, the most urgent first: " + urgent + ". Press to see them." : undefined}>
+        {shown ? "Hide notice details" : summary ? (info.critical === "Server not reachable" ? "Server down" : urgent) + " and " + (info.count - 1) + " more" : "Notice details"}
       </button>
       <div id={id} className="notice-dock-items" ref={items}>
         {children}
