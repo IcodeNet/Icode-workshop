@@ -735,6 +735,12 @@ for (const viewport of [{ width: 390, height: 800 }, { width: 1366, height: 768 
 
     test("the update notice appears over the page and moves nothing, and stays readable and reachable", async ({ page }) => {
       const answer = await heldUpdate(page);
+      // The polite live region is in the page, empty, before the update arrives, and outside the activity log.
+      const live = page.getByTestId("update-announcement");
+      await expect(live).toBeAttached();
+      await expect(live).toHaveAttribute("aria-live", "polite");
+      await expect(live).toHaveText("");
+      expect(await live.evaluate((n) => !n.closest('[aria-label="Workshop activity"]')), "outside the activity log").toBe(true);
       const content = page.locator(".shell .sidebar");
       const lesson = page.locator(".shell");
       await expect(content).toBeAttached();
@@ -753,6 +759,7 @@ for (const viewport of [{ width: 390, height: 800 }, { width: 1366, height: 768 
       const hit = await review.evaluate((n) => { const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });
       expect(hit, "the button is not covered").toBe(true);
       await expect(banner).toContainText("Update available.");
+      await expect(live).toHaveText("A newer version of the workshop is available. Use Review update to see it.");
     });
   });
 }
@@ -788,11 +795,13 @@ for (const viewport of [{ width: 390, height: 800 }, { width: 768, height: 900 }
         await answer();
         expect(await box(page.locator(".shell")), "shell did not move").toEqual(before.shell);
         expect(await box(page.locator(".app-header")), "header did not grow").toEqual(before.header);
+        await expect(page.getByTestId("update-announcement"), "nothing is announced during a run").toHaveText("");
         await cancel.click({ timeout: 3000 });
         await expect(page.getByLabel("Workshop activity")).toContainText("Ready");
         const banner = page.getByRole("region", { name: "Workshop update" });
         await expect(banner).toBeVisible();
         await expect(banner).toContainText("A newer version of the workshop is available.");
+        await expect(page.getByTestId("update-announcement"), "announced after the run ends").toHaveText("A newer version of the workshop is available. Use Review update to see it.");
       } finally {
         // Whether the test passed or failed: stop any run, then remove the slow file, so later specs sharing this course never run it.
         await page.getByRole("button", { name: "Cancel test run" }).click({ timeout: 1000 }).catch(() => {});

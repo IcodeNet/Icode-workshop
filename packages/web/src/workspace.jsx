@@ -259,6 +259,7 @@ export function SavedPanel({ selected, refreshKey, busy, setBusy, onRestored, on
   );
 }
 
+const UPDATE_ANNOUNCEMENT = "A newer version of the workshop is available. Use Review update to see it.";
 const UPDATE_TEXT = "A newer version of the workshop is available.";
 
 /** Banner when the last fetch (the server checks once at startup) found updates. */
@@ -273,8 +274,27 @@ export function UpdateBanner({ onOpen, busy = false }) {
       clearInterval(timer);
     };
   }, []);
+  // Said once per update, and only while no test run is busy: it is put into the live region after the run ends, and
+  // the text then stays unchanged, so a re-render (or the next 30 s check) never repeats it.
+  const behind = Boolean(status?.behind);
+  const [announced, setAnnounced] = useState(false);
+  useEffect(() => {
+    if (!behind) setAnnounced(false);
+    else if (!busy) setAnnounced(true);
+  }, [behind, busy]);
   // While a test run is busy the row holds the Cancel button: the notice waits, and shows again afterwards.
-  if (!status?.behind || busy) return null;
+  const show = behind && !busy;
+  return (
+    <>
+      <p className="visually-hidden" aria-live="polite" aria-atomic="true" data-testid="update-announcement">
+        {announced ? UPDATE_ANNOUNCEMENT : ""}
+      </p>
+      {show && <UpdateNotice onOpen={onOpen} />}
+    </>
+  );
+}
+
+function UpdateNotice({ onOpen }) {
   return (
     <div className="indicator-banners update-overlay" role="region" aria-label="Workshop update">
       <p className="indicator info">
