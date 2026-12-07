@@ -185,7 +185,7 @@ test("workshop update: check, typed confirmation, fast-forward and post-update h
   await expect(page.getByRole("article")).not.toContainText("Updated upstream");
   // The server fetched once at startup, so a banner announces the update.
   const banner = page.getByRole("region", { name: "Workshop update" });
-  await expect(banner).toContainText("1 update(s) available");
+  await expect(banner).toContainText("Update available");
   await banner.getByRole("button", { name: "Review update" }).click();
   await expect(page.getByLabel("Update status")).toContainText("1 update(s) available");
   await page.getByRole("button", { name: "Check for updates", exact: true }).click();

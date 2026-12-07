@@ -788,7 +788,10 @@ for (const viewport of [{ width: 390, height: 800 }, { width: 768, height: 900 }
       expect(await box(page.locator(".shell")), "shell did not move").toEqual(before.shell);
       expect(await box(page.locator(".app-header")), "header did not grow").toEqual(before.header);
       await cancel.click({ timeout: 3000 });
-      await expect(page.getByLabel("Workshop activity")).not.toContainText("Running playground tests");
+      await expect(page.getByLabel("Workshop activity")).toContainText("Ready");
+      // Remove the slow test file: later specs share this course and would run it.
+      page.once("dialog", (d) => d.accept());
+      await (await moreAction(page, "Delete")).click();
       const banner = page.getByRole("region", { name: "Workshop update" });
       await expect(banner).toBeVisible();
       await expect(banner).toContainText("A newer version of the workshop is available.");
