@@ -330,3 +330,27 @@ test("the CLI start command, the API server and the Vite config stop with the me
     assert.equal(vite.stderr.trim(), message);
   }
 });
+
+test("WORKSHOP_UI_PORT can't share a port with the sandbox or the API, defaults or env values", () => {
+  const sandbox = "WORKSHOP_UI_PORT can't be 4318: that port is used by the sandbox (the isolated area where learner code runs). Pick another port.";
+  assert.throws(() => uiPortFrom({ WORKSHOP_UI_PORT: "4318" }), { message: sandbox });
+  assert.throws(() => publicOrigins({ WORKSHOP_UI_PORT: "4318" }), { message: sandbox });
+  assert.throws(() => publicOrigins({ ...CODESPACE, WORKSHOP_UI_PORT: "4318" }), { message: sandbox });
+  assert.throws(() => uiPortFrom({ WORKSHOP_UI_PORT: "4400", WORKSHOP_SANDBOX_PORT: "4400" }), /can't be 4400: that port is used by the sandbox/);
+  assert.throws(() => uiPortFrom({ WORKSHOP_SANDBOX_PORT: "5173" }), /can't be 5173: that port is used by the sandbox/, "the default UI port against a sandbox env value");
+  assert.throws(() => uiPortFrom({ WORKSHOP_UI_PORT: "4317" }), /can't be 4317: that port is used by the API/);
+  assert.throws(() => uiPortFrom({ WORKSHOP_UI_PORT: "4500", WORKSHOP_API_PORT: "4500" }), /can't be 4500: that port is used by the API/);
+  // With the sandbox moved, 4318 is a free port for the UI, and the old defaults still work.
+  assert.equal(uiPortFrom({ WORKSHOP_UI_PORT: "4318", WORKSHOP_SANDBOX_PORT: "4400" }), 4318);
+  assert.equal(uiPortFrom({ WORKSHOP_UI_PORT: "5174", WORKSHOP_SANDBOX_PORT: "4400", WORKSHOP_API_PORT: "4500" }), 5174);
+});
+
+test("the CLI start command refuses a UI port equal to the sandbox port", () => {
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  const run = spawnSync(process.execPath, ["packages/cli/bin.mjs", "start", "--content", "examples"], {
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, WORKSHOP_UI_PORT: "4318" },
+    cwd: root, encoding: "utf8", timeout: 15000,
+  });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /can't be 4318: that port is used by the sandbox/);
+});
