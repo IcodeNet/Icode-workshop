@@ -479,6 +479,9 @@ test("hostile preferences in localStorage or sent to the API are never applied",
 test("connection status: server down banner with retry, recovery", async ({ page }) => {
   // Machines with only a loopback interface report navigator.onLine = false.
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "onLine", { get: () => true }));
+  // This test compares every live region between two moments. The update check answers about 1.5 s after load and
+  // would put its one-time announcement into a live region in between, so the check is answered "up to date" here.
+  await page.route("**/api/update", (route) => route.fulfill({ json: { behind: 0 } }));
   await page.goto("/");
   const status = page.locator(".connection-status");
   await expect(status).toHaveText("Connected");

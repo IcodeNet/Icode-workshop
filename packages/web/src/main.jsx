@@ -1660,25 +1660,29 @@ function App({ trackInfo = null }) {
       <p id="results-live" className="visually-hidden" aria-live="polite" aria-atomic="true">
         {announcement}
       </p>
-      <div
-        className="activity-bar"
-        role="log"
-        aria-live="polite"
-        aria-label="Workshop activity"
-      >
-        {busy ? (
-          <>
-            <span className="spinner" aria-hidden="true" />
-            {activity || "Working"} <span aria-live="off">· {elapsed}s</span>
-          </>
-        ) : (
-          "Ready"
-        )}
-        {busy && testController.current && (
-          <button onClick={() => testController.current?.abort()}>
-            Cancel test run
-          </button>
-        )}
+      <div className="activity-row">
+        <div
+          className="activity-bar"
+          role="log"
+          aria-live="polite"
+          aria-label="Workshop activity"
+        >
+          {busy ? (
+            <>
+              <span className="spinner" aria-hidden="true" />
+              {activity || "Working"} <span aria-live="off">· {elapsed}s</span>
+            </>
+          ) : (
+            "Ready"
+          )}
+          {busy && testController.current && (
+            <button onClick={() => testController.current?.abort()}>
+              Cancel test run
+            </button>
+          )}
+        </div>
+        {/* The update check answers after the first paint. Its notice sits beside the status row (not inside its live log), out of the layout, so it never moves the panes. */}
+        <UpdateBanner busy={busy} onOpen={() => setPanel("update")} />
       </div>
       {/* Status, cost, setup and course notices stay in the header: they are
           in view whatever the panes below are scrolled to. */}
@@ -1691,7 +1695,6 @@ function App({ trackInfo = null }) {
         />
         <IndicatorBanner indicators={indicators} />
         <SetupBanner />
-        <UpdateBanner onOpen={() => setPanel("update")} />
         <Notifications sandboxOrigin={sandboxOrigin} />
       </div>
       </header>
