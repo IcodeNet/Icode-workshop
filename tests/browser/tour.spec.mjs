@@ -334,12 +334,38 @@ test("the hippo sits in the tour and in help, hidden from assistive technology a
   expect(await help.ariaSnapshot()).not.toMatch(/img/);
 });
 
+// Resolves once the mark has shown no animation for 600 ms (a blink lasts
+// about 260 ms). Used between blinks, so each cue starts from a still mark.
+const quiet = (hippo, ms = 600) =>
+  hippo.evaluate(
+    (n, ms) =>
+      new Promise((resolve) => {
+        let timer;
+        const check = () => {
+          clearTimeout(timer);
+          if (!n.dataset.anim) timer = setTimeout(done, ms);
+        };
+        const done = () => {
+          observer.disconnect();
+          resolve();
+        };
+        const observer = new MutationObserver(check);
+        observer.observe(n, { attributes: true, attributeFilter: ["data-anim"] });
+        check();
+      }),
+    ms,
+  );
+
 test("the hippo blinks when the stop changes and on hover, and is pleased on the last stop", async ({ page }) => {
   await fresh(page, { motion: "allow" });
   await openStep(page);
   const dialog = tour(page);
   const hippo = mark(dialog);
   await expect(hippo).toHaveAttribute("data-motion", "animated");
+  // The mark blinks once as the tour opens. Let that finish first: a cue that
+  // arrives while a blink is still showing leaves data-anim at "blink", which
+  // is no change for the record below (slow runners, such as CI, hit this).
+  await quiet(hippo);
   // A record of every animation the mark plays.
   await hippo.evaluate((n) => {
     window.__hippo = [];
@@ -348,6 +374,7 @@ test("the hippo blinks when the stop changes and on hover, and is pleased on the
   const played = () => page.evaluate(() => window.__hippo.slice());
   await dialog.getByRole("button", { name: "Next", exact: true }).click();
   await expect.poll(played).toContain("blink");
+  await quiet(hippo);
   await page.evaluate(() => (window.__hippo.length = 0));
   await page.mouse.move(0, 0);
   await dialog.hover();
