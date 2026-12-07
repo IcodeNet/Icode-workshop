@@ -65,7 +65,7 @@ test("nested files, rename, deletion, backup reset and path containment", async 
   }
 });
 
-test("a course under a symlinked directory works through courseRoot; symlinks inside it are still refused", async () => {
+test("a course under a symlinked directory works through courseRoot; a symlinked course folder and symlinks inside it are still refused", async () => {
   // Like macOS, where /tmp and /var are symlinks: the course sits below a symlinked directory.
   const base = await realpath(await mkdtemp(join(tmpdir(), "icode-root-")));
   try {
@@ -87,9 +87,11 @@ test("a course under a symlinked directory works through courseRoot; symlinks in
     await assert.rejects(writeProjectFile(root, "01", "out/escape", "bad"), /Symlinks/);
     await assert.rejects(readProjectFile(root, "01", "out/real/course/exercises/01/problem/index.mjs"), /Symlinks/);
     await assert.rejects(writeProjectFile(root, "01", "../escape", "bad"));
-    // A symlinked root itself resolves to its target, and a missing root stays as given.
+    // A course folder that is itself a symlink is not followed: it stays as given and is refused as before.
     await symlink(join(real, "course"), join(base, "course-link"));
-    assert.equal(courseRoot(join(base, "course-link")), join(real, "course"));
+    assert.equal(courseRoot(join(base, "course-link")), join(base, "course-link"));
+    await assert.rejects(listFiles(courseRoot(join(base, "course-link")), "01"), /Symlinks/);
+    // A missing root stays as given.
     assert.equal(courseRoot(join(base, "missing")), join(base, "missing"));
   } finally {
     await rm(base, { recursive: true, force: true });

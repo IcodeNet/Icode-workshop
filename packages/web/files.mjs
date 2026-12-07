@@ -8,10 +8,10 @@ import {
   rm,
   rename,
 } from "node:fs/promises";
-import { resolve, join, dirname, parse, sep } from "node:path";
+import { resolve, join, dirname, basename, parse, sep } from "node:path";
 import { workspacePath } from "./workspaces.mjs";
 import { validateId } from "../core/index.mjs";
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { mayHoldQuestions } from "./markdown.mjs";
 
 // Apps layout: the lesson (README.md/.mdx at an app's root) lives inside the
@@ -46,15 +46,17 @@ async function safe(base, name) {
   return assertSafePath(resolve(base, name));
 }
 /**
- * The course root as a real path, resolved once at start-up. assertSafePath refuses a symlink anywhere on the path it
- * checks, so every path built from this root has no symlink above the root (macOS /tmp and /var, a symlinked home or
- * volume), and a symlink at or inside the root is still refused. The directories above the root are the learner's own
- * choice of where the course lives, not content the course can change. A root that doesn't exist stays as given.
+ * Returns the course folder's true location on disk, with any shortcuts (symlinks) in the folders above it followed.
+ * Done once at start-up. Where the course lives is the learner's own choice (macOS /tmp and /var, a symlinked home or
+ * drive), not content the course controls. The course folder itself must not be a symlink, and nothing inside it may
+ * be one: in both cases the path is returned unresolved, so assertSafePath refuses it exactly as before. If the folder
+ * doesn't exist yet, the path is returned unchanged.
  */
 export function courseRoot(path) {
   const absolute = resolve(path);
   try {
-    return realpathSync(absolute);
+    if (lstatSync(absolute).isSymbolicLink()) return absolute;
+    return join(realpathSync(dirname(absolute)), basename(absolute));
   } catch {
     return absolute;
   }

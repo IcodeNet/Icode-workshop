@@ -11,7 +11,7 @@ import { courseTracks, resolveTrack, runWithTrack, selectedTrack, trackSteps } f
 import { labConfig } from "../web/runtime.mjs";
 import { courseRoot, listFiles, readProjectFile } from "../web/files.mjs";
 import { diffSides, parseSide, touchedFiles } from "../web/diff.mjs";
-// The real path of the course, so a course under a symlinked directory works; symlinks inside it are still refused.
+// The course folder's true location: symlinked folders above it are followed; the folder itself and anything inside it must not be a symlink.
 const root = courseRoot(
   process.env.WORKSHOP_CONTENT || process.argv[2] || "examples",
 );

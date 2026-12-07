@@ -91,7 +91,7 @@ import {
   playgroundsDir,
 } from "./workspaces.mjs";
 
-// The real path of the course, so a course under a symlinked directory works; symlinks inside it are still refused.
+// The course folder's true location: symlinked folders above it are followed; the folder itself and anything inside it must not be a symlink.
 const root = courseRoot(
   process.env.WORKSHOP_CONTENT ??
     fileURLToPath(new URL("../../examples", import.meta.url)),

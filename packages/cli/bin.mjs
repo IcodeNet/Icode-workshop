@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { courseConfig, readProgress } from "../web/course.mjs";
 import { selectWorkspace, replaceWorkspace } from "../web/workspaces.mjs";
 import { testLab, labConfig } from "../web/runtime.mjs";
-import { listFiles, readProjectFile } from "../web/files.mjs";
+import { courseRoot, listFiles, readProjectFile } from "../web/files.mjs";
 import { courseOperations } from "../web/operations.mjs";
 import { resolveHooks } from "../web/hooks.mjs";
 import { readFile } from "node:fs/promises";
@@ -28,7 +28,8 @@ import { issueCertificate, recordPass, verifyCertificate } from "../web/certific
 const args = process.argv.slice(2),
   command = args[0],
   contentFlag = args.indexOf("--content");
-const content = resolve(contentFlag < 0 ? "." : (args[contentFlag + 1] ?? "."));
+// The course folder's true location: symlinked folders above it are followed; the folder itself and anything inside it must not be a symlink.
+const content = courseRoot(contentFlag < 0 ? "." : (args[contentFlag + 1] ?? "."));
 const id = args[1];
 const flagValue = (name) => {
   const at = args.indexOf(name);
