@@ -300,6 +300,40 @@ test("an invalid WORKSHOP_UI_PORT also stops acceptsUiOrigin and the tool and pr
   }
 });
 
+test("acceptsUiOrigin's cached path refuses a UI port that clashes with the sandbox or the API, every time", () => {
+  const env = process.env.WORKSHOP_UI_PORT;
+  const cs = publicOrigins(CODESPACE);
+  try {
+    process.env.WORKSHOP_UI_PORT = "4318"; // the sandbox's default port
+    resetStartupUiPortForTests();
+    for (let i = 0; i < 2; i++) assert.throws(() => acceptsUiOrigin(cs, "http://localhost:4318", cs.uiHost), /can't be 4318: that port is used by the sandbox/);
+    process.env.WORKSHOP_UI_PORT = "4317"; // the API's default port
+    resetStartupUiPortForTests();
+    assert.throws(() => acceptsUiOrigin(cs, "http://localhost:4317", cs.uiHost), /can't be 4317: that port is used by the API/);
+  } finally {
+    if (env === undefined) delete process.env.WORKSHOP_UI_PORT;
+    else process.env.WORKSHOP_UI_PORT = env;
+    resetStartupUiPortForTests();
+  }
+});
+
+test("acceptsUiOrigin keeps the startup port when the environment later turns bad", () => {
+  const env = process.env.WORKSHOP_UI_PORT;
+  const cs = publicOrigins(CODESPACE);
+  try {
+    process.env.WORKSHOP_UI_PORT = "5174";
+    resetStartupUiPortForTests();
+    assert.equal(acceptsUiOrigin(cs, "http://localhost:5174", cs.uiHost), true);
+    process.env.WORKSHOP_UI_PORT = "abc"; // bad value after a good first read: not seen
+    assert.equal(acceptsUiOrigin(cs, "http://localhost:5174", cs.uiHost), true);
+    assert.equal(acceptsUiOrigin(cs, "http://localhost:5175", cs.uiHost), false);
+  } finally {
+    if (env === undefined) delete process.env.WORKSHOP_UI_PORT;
+    else process.env.WORKSHOP_UI_PORT = env;
+    resetStartupUiPortForTests();
+  }
+});
+
 test("acceptsUiOrigin reads WORKSHOP_UI_PORT once and reuses it until the test reset", () => {
   const env = process.env.WORKSHOP_UI_PORT;
   const cs = publicOrigins(CODESPACE);

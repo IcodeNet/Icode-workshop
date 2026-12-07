@@ -123,9 +123,10 @@ export function publicOrigins(
 
 let startupPort;
 /**
- * The UI port from process.env, read and checked once (the first time it is needed; server.mjs forces that at startup
- * by passing its own checked port) and then reused, so a request never re-reads the environment. A bad value throws
- * and is not remembered, so every later call fails closed with the same message.
+ * The UI port from process.env, read and checked the first time this fallback is needed, then reused so a call does
+ * not re-read the environment. server.mjs does not use it: it passes its own startup-checked port to acceptsUiOrigin,
+ * which skips this cache, so in production the cache goes unused. It serves callers that pass no port. A bad value
+ * throws and is not remembered, so every later call fails closed with the same message.
  */
 function startupUiPort() {
   if (startupPort === undefined) startupPort = uiPortFrom(process.env);
