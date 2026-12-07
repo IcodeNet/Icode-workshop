@@ -1,3 +1,5 @@
+import { uiPortFrom } from "./origins.mjs";
+
 /** Tool URLs are explicit lesson metadata; never fetched or proxied by the API. */
 export function validateTools(tools = []) {
   if (!Array.isArray(tools) || tools.length > 10)
@@ -17,7 +19,7 @@ export function validateTools(tools = []) {
       !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
       url.username ||
       url.password ||
-      ["4317", "5173", String(process.env.WORKSHOP_API_PORT ?? 4317), String(process.env.WORKSHOP_UI_PORT ?? 5173), String(process.env.WORKSHOP_SANDBOX_PORT ?? 4318)].includes(url.port)
+      ["4317", "5173", String(process.env.WORKSHOP_API_PORT ?? 4317), String(uiPortFrom(process.env)), String(process.env.WORKSHOP_SANDBOX_PORT ?? 4318)].includes(url.port)
     )
       throw new Error("Tools require a separate loopback HTTP service");
     if (!["embed", "external"].includes(tool.mode))

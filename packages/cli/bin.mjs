@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { uiPortFrom } from "../web/origins.mjs";
 import { setupCourse, doctor, reportSummary } from "../web/setup.mjs";
 import { resolve } from "node:path";
 import { createRequire } from "node:module";
@@ -269,6 +270,7 @@ async function main() {
     return;
   }
   if (command === "start") {
+    uiPortFrom(process.env); // a bad WORKSHOP_UI_PORT stops here, before anything starts
     const cwd = fileURLToPath(new URL("../web/", import.meta.url));
     const env = { ...process.env, WORKSHOP_CONTENT: content };
     const require = createRequire(
