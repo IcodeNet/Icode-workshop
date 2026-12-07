@@ -215,35 +215,44 @@ export function recordProblem(record) {
   return null;
 }
 
+// Plain-English reasons for the system codes a file read can fail with.
+const READ_FAILURES = {
+  EMFILE: "too many files open",
+  ENFILE: "too many files open on this computer",
+  EIO: "the disk reported an error",
+  EBUSY: "the file is in use by another program",
+  ELOOP: "the path loops back on itself through shortcuts",
+  ENAMETOOLONG: "the path is too long",
+};
+
 /**
  * Read a certificate record from a file for `workshop certificate --verify <file>`.
  * Every way this can fail throws an Error whose message is a plain sentence saying
  * what went wrong and what to do, so the CLI can print it without a stack trace.
  */
 export async function readCertificateFile(file) {
-  if (typeof file !== "string" || !file.trim() || file.startsWith("--")) {
-    throw new Error("No certificate file given. Use: workshop certificate --verify <file>");
-  }
   const path = resolve(file);
   let text;
   try {
     text = await readFile(path, "utf8");
   } catch (error) {
     if (error?.code === "ENOENT" || error?.code === "ENOTDIR") {
-      throw new Error("No certificate file at " + path + ". Check the path, or create one with `workshop certificate`.");
+      throw new Error("No certificate file at " + path + ". Check the path, or create one with `workshop certificate`, which saves certificate.json.");
     }
-    if (error?.code === "EISDIR") throw new Error(path + " is a folder, not a certificate file. Give the path of the certificate .json file.");
+    if (error?.code === "EISDIR") throw new Error(path + " is a folder, not a certificate file. Give the path of the certificate.json file.");
     if (error?.code === "EACCES" || error?.code === "EPERM") throw new Error("Cannot read " + path + ": permission denied. Check the file's permissions.");
-    throw new Error("Cannot read " + path + " (" + (error?.code ?? "unknown error") + "). Check the path and try again.");
+    const code = error?.code;
+    const reason = READ_FAILURES[code] ?? "an unexpected problem";
+    throw new Error("Couldn't read the certificate file at " + path + " (" + reason + (code ? ", " + code : "") + "). Try again.");
   }
   let record;
   try {
     record = JSON.parse(text);
   } catch {
-    throw new Error(path + " is not valid JSON, so it is not a certificate record. Use the .json file that `workshop certificate` created, and do not edit it.");
+    throw new Error(path + " is not valid JSON, so it is not a certificate record. Use the certificate.json file that `workshop certificate` created, and do not edit it.");
   }
   if (!isObject(record) || record.format !== CERTIFICATE_FORMAT) {
-    throw new Error(path + " is not an Icode Workshop certificate record. Use the .json file that `workshop certificate` created.");
+    throw new Error(path + " is not an Icode Workshop certificate record. Use the certificate.json file that `workshop certificate` created.");
   }
   return record;
 }
