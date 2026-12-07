@@ -6,9 +6,11 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { fileURLToPath } from "node:url";
 import { courseWithLinks } from "../web/test-support/symlinked-course.mjs";
 
+// Like the symlink tests in hooks.test.mjs: creating symlinks needs special rights on Windows, so this skips there.
+const noSymlinks = { skip: process.platform === "win32" && "creating symlinks needs special rights on Windows" };
 const mcpServer = fileURLToPath(new URL("./server.mjs", import.meta.url));
 
-test("the MCP server loads a course under a symlinked folder and refuses a symlinked course folder", async (t) => {
+test("the MCP server loads a course under a symlinked folder and refuses a symlinked course folder", noSymlinks, async (t) => {
   const course = await courseWithLinks();
   t.after(course.clean);
   const read = async (root) => {

@@ -8,10 +8,11 @@ import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:net";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { courseWithLinks } from "./test-support/symlinked-course.mjs";
 
+// Like the symlink tests in hooks.test.mjs: creating symlinks needs special rights on Windows, so those tests skip there.
+const noSymlinks = { skip: process.platform === "win32" && "creating symlinks needs special rights on Windows" };
 const file = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const webServer = file("./server.mjs");
 const cliBin = file("../cli/bin.mjs");
@@ -26,7 +27,7 @@ const freePort = () =>
     probe.on("error", reject);
   });
 
-test("the CLI loads a course under a symlinked folder and refuses a symlinked course folder", async () => {
+test("the CLI loads a course under a symlinked folder and refuses a symlinked course folder", noSymlinks, async () => {
   const course = await courseWithLinks();
   try {
     const run = (root) => spawnSync(process.execPath, [cliBin, "validate", "--content", root], { encoding: "utf8", timeout: 120000 });
@@ -40,7 +41,7 @@ test("the CLI loads a course under a symlinked folder and refuses a symlinked co
   }
 });
 
-test("the web server loads a course under a symlinked folder and refuses a symlinked course folder", async (t) => {
+test("the web server loads a course under a symlinked folder and refuses a symlinked course folder", noSymlinks, async (t) => {
   const course = await courseWithLinks();
   t.after(course.clean);
   const get = async (root) => {
