@@ -298,3 +298,37 @@ for (const viewport of VIEWPORTS) {
     });
   });
 }
+
+// The phone summary line counts what the learner sees: every different notice once, nothing twice.
+test.describe("notice summary count at 390px", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  const WARNING = { id: "summary-test-warning", key: "k1", title: "Files changed outside the editor", message: "A file changed on disk.", paths: ["a.txt"], more: 0 };
+  async function open(page, held, serverDown) {
+    const answer = await routeNotices(page, held);
+    await page.goto("/");
+    await expect(page.getByLabel("Workshop activity")).toContainText("Ready");
+    await answer();
+    if (serverDown) {
+      const failed = page.waitForEvent("requestfailed", { predicate: (r) => new URL(r.url()).pathname === "/api/health", timeout: 0 });
+      await page.route("**/api/health", (route) => route.abort());
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await failed;
+    }
+    await frames(page);
+  }
+
+  test("four different notices read 'Server down and 3 more'", async ({ page }) => {
+    await open(page, { "/api/indicators": { indicators: [COST] }, "/api/warnings": { warnings: [WARNING] }, "/api/notifications": { notifications: [NOTE] } }, true);
+    await expect(page.getByTestId("notice-summary")).toHaveText("Server down and 3 more");
+  });
+
+  test("two notices read 'Cost alert and 1 more'", async ({ page }) => {
+    await open(page, { "/api/indicators": { indicators: [COST] }, "/api/doctor": { checks: [SETUP] } }, false);
+    await expect(page.getByTestId("notice-summary")).toHaveText("Cost alert and 1 more");
+  });
+
+  test("server down with one other notice reads 'Server down and 1 more'", async ({ page }) => {
+    await open(page, { "/api/notifications": { notifications: [NOTE] } }, true);
+    await expect(page.getByTestId("notice-summary")).toHaveText("Server down and 1 more");
+  });
+});
