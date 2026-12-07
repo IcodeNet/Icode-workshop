@@ -24,7 +24,7 @@ import { courseTracks, defaultTrack, enterTrack, resolveTrack, runWithTrack, sel
 import { allProgress } from "../web/course.mjs";
 import { doctorAllTracks } from "../web/setup.mjs";
 import { validateTrackCourse, acceptanceRun } from "../web/track-validate.mjs";
-import { issueCertificate, recordPass, verifyCertificate } from "../web/certificate.mjs";
+import { issueCertificate, readCertificateFile, recordPass, verifyCertificate } from "../web/certificate.mjs";
 const args = process.argv.slice(2),
   command = args[0],
   contentFlag = args.indexOf("--content");
@@ -134,7 +134,7 @@ async function main() {
   // Verifying a record reads only that file: no course and no track needed.
   if (command === "certificate" && args.includes("--verify")) {
     const file = flagValue("--verify");
-    const check = verifyCertificate(JSON.parse(await readFile(resolve(file), "utf8")));
+    const check = verifyCertificate(await readCertificateFile(file));
     if (!check.valid) throw new Error("Not valid: " + check.reason);
     return console.log("Valid certificate record (verification " + check.code + ")");
   }

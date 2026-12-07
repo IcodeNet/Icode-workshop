@@ -216,6 +216,39 @@ export function recordProblem(record) {
 }
 
 /**
+ * Read a certificate record from a file for `workshop certificate --verify <file>`.
+ * Every way this can fail throws an Error whose message is a plain sentence saying
+ * what went wrong and what to do, so the CLI can print it without a stack trace.
+ */
+export async function readCertificateFile(file) {
+  if (typeof file !== "string" || !file.trim() || file.startsWith("--")) {
+    throw new Error("No certificate file given. Use: workshop certificate --verify <file>");
+  }
+  const path = resolve(file);
+  let text;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    if (error?.code === "ENOENT" || error?.code === "ENOTDIR") {
+      throw new Error("No certificate file at " + path + ". Check the path, or create one with `workshop certificate`.");
+    }
+    if (error?.code === "EISDIR") throw new Error(path + " is a folder, not a certificate file. Give the path of the certificate .json file.");
+    if (error?.code === "EACCES" || error?.code === "EPERM") throw new Error("Cannot read " + path + ": permission denied. Check the file's permissions.");
+    throw new Error("Cannot read " + path + " (" + (error?.code ?? "unknown error") + "). Check the path and try again.");
+  }
+  let record;
+  try {
+    record = JSON.parse(text);
+  } catch {
+    throw new Error(path + " is not valid JSON, so it is not a certificate record. Use the .json file that `workshop certificate` created, and do not edit it.");
+  }
+  if (!isObject(record) || record.format !== CERTIFICATE_FORMAT) {
+    throw new Error(path + " is not an Icode Workshop certificate record. Use the .json file that `workshop certificate` created.");
+  }
+  return record;
+}
+
+/**
  * Check a record: its shape, the key fingerprint and the Ed25519 signature
  * over the canonical JSON of every field except `signature`.
  */

@@ -5,8 +5,12 @@ import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { nativeCourse } from "./test-support/workspace-course.mjs";
-import { canonicalJson, certificatePage, certificateStatus, cleanName, issueCertificate, recordPass, verificationCode, verifyCertificate } from "./certificate.mjs";
+import { canonicalJson, certificatePage, certificateStatus, cleanName, issueCertificate, readCertificateFile, recordPass, verificationCode, verifyCertificate } from "./certificate.mjs";
 
 const PASSING = 'import test from "node:test";\ntest("ok", () => {});\n';
 // Step 01 and 02 have tests; 03 has none; 04 is a recap.
@@ -174,4 +178,70 @@ test("a validly signed record of the wrong shape is refused and never reaches th
     assert.match(verifyCertificate(crafted).reason, reason);
     assert.throws(() => certificatePage(crafted), reason);
   }
+});
+
+// `workshop certificate --verify <file>` prints one friendly line, never a stack trace.
+const bin = fileURLToPath(new URL("../cli/bin.mjs", import.meta.url));
+const verifyFile = (file) => spawnSync(process.execPath, [bin, "certificate", "--verify", file], { encoding: "utf8" });
+const friendly = (result, pattern) => {
+  assert.notEqual(result.status, 0, "exits non-zero");
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr.trim(), pattern);
+  assert.equal(result.stderr.trim().split("\n").length, 1, "one line only");
+  assert.doesNotMatch(result.stderr, /\bat .*\(|node:internal|ENOENT|SyntaxError|EISDIR/);
+};
+
+test("verify: a missing file gets a friendly message", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cert-verify-"));
+  friendly(verifyFile(join(dir, "nope.json")), /^No certificate file at .*nope\.json\. Check the path, or create one with `workshop certificate`\.$/);
+  await assert.rejects(readCertificateFile(join(dir, "nope.json")), /No certificate file at/);
+});
+
+test("verify: a folder gets a friendly message", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cert-verify-"));
+  await mkdir(join(dir, "folder"));
+  friendly(verifyFile(join(dir, "folder")), /is a folder, not a certificate file/);
+});
+
+test("verify: a file that is not JSON gets a friendly message", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cert-verify-"));
+  await writeFile(join(dir, "bad.json"), "{ not json");
+  friendly(verifyFile(join(dir, "bad.json")), /is not valid JSON, so it is not a certificate record/);
+});
+
+test("verify: JSON that is not a certificate gets a friendly message", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cert-verify-"));
+  for (const [name, body] of [["array.json", "[]"], ["other.json", '{"hello":"world"}'], ["null.json", "null"]]) {
+    await writeFile(join(dir, name), body);
+    friendly(verifyFile(join(dir, name)), /is not an Icode Workshop certificate record/);
+  }
+});
+
+test("verify: a missing file argument gets a friendly message", () => {
+  const result = spawnSync(process.execPath, [bin, "certificate", "--verify"], { encoding: "utf8" });
+  assert.notEqual(result.status, 0);
+  assert.equal(result.stderr.trim(), "--verify needs a value");
+});
+
+test("verify: a changed record is reported as not valid, and an unchanged one passes", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cert-verify-"));
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const spki = publicKey.export({ type: "spki", format: "der" }).toString("base64");
+  const unsigned = {
+    format: "icode-workshop-certificate", version: 1,
+    course: { title: "Demo", repository: null, manifest: null },
+    learner: "Ada", issuedAt: "2026-01-01T00:00:00.000Z", engine: {},
+    steps: [{ id: "01", passedAt: "2026-01-01T00:00:00.000Z" }], totalSteps: 1,
+    publicKey: { algorithm: "Ed25519", spki, sha256: createHash("sha256").update(Buffer.from(spki, "base64")).digest("hex") },
+  };
+  const record = { ...unsigned, signature: sign(null, Buffer.from(canonicalJson(unsigned)), privateKey).toString("base64") };
+  await writeFile(join(dir, "good.json"), JSON.stringify(record));
+  const good = verifyFile(join(dir, "good.json"));
+  assert.equal(good.status, 0, good.stderr);
+  assert.match(good.stdout, /^Valid certificate record/);
+  await writeFile(join(dir, "tampered.json"), JSON.stringify({ ...record, learner: "Mallory" }));
+  const bad = verifyFile(join(dir, "tampered.json"));
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr.trim(), /^Not valid: /);
+  assert.equal(bad.stderr.trim().split("\n").length, 1);
 });
