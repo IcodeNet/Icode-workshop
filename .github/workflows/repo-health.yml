@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   repo-health:
-    # Pinned to the EIP v1.7.0 commit, the first release that contains the reusable repo-health workflow.
-    uses: IcodeNet/icode-engineering-intelligence-platform/.github/workflows/eip-repo-health.yml@ee6d29104b661cd4f525cf352383602bd8030d89  # v1.7.0
+    # Pinned to the EIP v1.8.0 release commit (the repo-health workflow first shipped in v1.7.0).
+    uses: IcodeNet/icode-engineering-intelligence-platform/.github/workflows/eip-repo-health.yml@7e7f721c3bbee2611f8a252f7cafb20e0b0f710c  # v1.8.0
     with:
-      eip-ref: ee6d29104b661cd4f525cf352383602bd8030d89
+      eip-ref: 7e7f721c3bbee2611f8a252f7cafb20e0b0f710c
