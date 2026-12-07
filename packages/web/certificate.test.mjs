@@ -3,10 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { nativeCourse } from "./test-support/workspace-course.mjs";
@@ -193,7 +192,7 @@ const friendly = (result, pattern) => {
 
 test("verify: a missing file gets a friendly message", async () => {
   const dir = await mkdtemp(join(tmpdir(), "cert-verify-"));
-  friendly(verifyFile(join(dir, "nope.json")), /^No certificate file at .*nope\.json\. Check the path, or create one with `workshop certificate`\.$/);
+  friendly(verifyFile(join(dir, "nope.json")), /^No certificate file at .*nope\.json\. Check the path, or create one with `workshop certificate`, which saves certificate\.json\.$/);
   await assert.rejects(readCertificateFile(join(dir, "nope.json")), /No certificate file at/);
 });
 
@@ -201,6 +200,26 @@ test("verify: a folder gets a friendly message", async () => {
   const dir = await mkdtemp(join(tmpdir(), "cert-verify-"));
   await mkdir(join(dir, "folder"));
   friendly(verifyFile(join(dir, "folder")), /is a folder, not a certificate file/);
+});
+
+test("verify: a file the learner may not open gets a permission message", { skip: process.platform === "win32" ? "Windows does not enforce chmod 000" : process.getuid?.() === 0 ? "root can read any file, so chmod 000 cannot make it unreadable" : false }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cert-verify-"));
+  const file = join(dir, "locked.json");
+  await writeFile(file, "{}");
+  await chmod(file, 0o000);
+  try {
+    friendly(verifyFile(file), /^Cannot read .*locked\.json: permission denied\. Check the file's permissions\.$/);
+  } finally {
+    await chmod(file, 0o600);
+  }
+});
+
+test("verify: an unexpected read failure is explained in plain English with the code at the end", { skip: process.platform === "win32" ? "Windows needs extra rights to create symlinks" : false }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cert-verify-"));
+  await symlink(join(dir, "loop.json"), join(dir, "loop.json"));
+  const result = verifyFile(join(dir, "loop.json"));
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr.trim(), /^Couldn't read the certificate file at .*loop\.json \(the path loops back on itself through shortcuts, ELOOP\)\. Try again\.$/);
 });
 
 test("verify: a file that is not JSON gets a friendly message", async () => {
