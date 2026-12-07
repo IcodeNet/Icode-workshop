@@ -32,7 +32,10 @@ async function portReleased(port, ms = 15000) {
 // running preview (and its busy port) to the next test.
 async function stopAllPreviews(request) {
   const { processes } = await (await request.get(API + "/processes")).json();
-  for (const { id } of processes.filter((p) => p.kind === "preview")) await request.post(API + "/processes/stop", { data: { id } });
+  for (const { id } of processes.filter((p) => p.kind === "preview")) {
+    const stopped = await request.post(API + "/processes/stop", { data: { id } });
+    expect(stopped.status(), "stopping preview " + id).toBe(200);
+  }
   await portReleased(await previewPort(request));
 }
 
@@ -252,8 +255,11 @@ test("processes view lists previews and sidecars, shows sidecar logs and stops p
   // The log keeps the last 500 lines and the fixture's mock API logs a heartbeat every second, so its start-up line
   // has left the log of a server that has run for more than about eight minutes (a full suite before this file).
   // A restart writes a fresh one, whatever ran before.
+  // Restarting starts a new process, so the pid shown after it differs from the one before.
+  const pidText = page.getByText(/running · pid \d+/);
+  const pidBefore = (await pidText.textContent()).match(/pid (\d+)/)[1];
   await page.getByRole("button", { name: "Restart mock-api" }).click();
-  await expect(page.getByText(/running · pid \d+/)).toBeVisible();
+  await expect(page.getByText(new RegExp("running · pid (?!" + pidBefore + "\\b)\\d+"))).toBeVisible();
   await page.getByRole("button", { name: "Logs mock-api" }).click();
   const logs = page.getByRole("log", { name: "Sidecar logs" });
   await expect(logs).toContainText("[mock-api] restarting");
