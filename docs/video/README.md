@@ -12,15 +12,15 @@ Each cut has captions (the `.srt` file of the same name) and a chapter list (`-c
 ## What the full tour shows
 
 - **Starting it:** one command (`npm start`) on your own computer or in GitHub Codespaces, then picking a language track.
-- **Finding your way:** the list of lessons, how far you have got, and "Next incomplete", which takes you back to where you stopped. Progress is saved on disk, in the course folder.
+- **Finding your way:** the list of lessons, how far you have got, and "Next incomplete", which opens the first step you have not finished yet. Progress is saved on disk, in the course folder.
 - **Reading a lesson:** concept, theory, check questions, the hands-on part and a recap, with diagrams that work offline and a copy button on every code block.
 - **Check questions:** pick an answer and the Workshop marks it. A wrong answer goes on a review-again list, and the explanation opens once you are right.
 - **The playground:** "Your code", your own copy of the starter (the incomplete code each exercise begins from), which you edit and save in the browser, with a files list and a project tree.
 - **Tests:** every hands-on step starts with failing tests. The Workshop shows which checks failed and why, and a step is ticked off when they pass. The tests need no AI model and no network.
 - **Resetting and getting work back:** reset your code to the starter. The Workshop asks first and keeps a backup, which "Restore a backup" brings back. The Saved tab keeps copies you can compare, pin or restore.
-- **Comparing and copying:** your code, the starter, the solution or another step, side by side or in one view, with a link you can share.
+- **Comparing and copying:** your code, the starter, the solution or another step, side by side or in one view. "Copy link" gives a link that reopens the same comparison; it does not carry your code, so it shows your own work only on your computer.
 - **Processes:** what is running, with a cancel button, and a list of everything the Workshop has started, each with a stop button.
-- **Finishing:** export your progress as a file, open the finished page, and report a problem in a lesson from the step itself. Nothing is sent until you submit it on GitHub.
+- **Finishing:** export your progress as a file, open the finished page, and report a problem in a lesson from the step itself. This opens a GitHub issue form filled in with the step, track and versions; no issue is created until you submit it.
 
 ## How it was made
 
