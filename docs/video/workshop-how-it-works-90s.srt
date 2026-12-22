@@ -1,0 +1,83 @@
+1
+00:00:00,600 --> 00:00:03,527
+This is Icode Workshop, where iCode's courses run.
+
+2
+00:00:03,567 --> 00:00:06,495
+Each lesson sits beside your own copy of the code,
+
+3
+00:00:06,535 --> 00:00:08,900
+with real tests to prove that it works.
+
+4
+00:00:08,940 --> 00:00:12,379
+Here, it is running our free LangChain and LangGraph course.
+
+5
+00:00:13,319 --> 00:00:15,742
+Read the lesson, with its diagrams and code.
+
+6
+00:00:15,782 --> 00:00:18,963
+Answer the check questions, and see why the answer is right.
+
+7
+00:00:19,003 --> 00:00:22,516
+Then write your code on the right, in your own copy of the starter.
+
+8
+00:00:26,446 --> 00:00:29,086
+Every hands-on step starts with tests that fail.
+
+9
+00:00:29,126 --> 00:00:32,437
+Run them, and the Workshop shows which checks failed, and why.
+
+10
+00:00:32,477 --> 00:00:34,687
+Write the fix, and run the tests again.
+
+11
+00:00:34,727 --> 00:00:37,798
+Green means done, and the step is ticked off in the list.
+
+12
+00:00:45,514 --> 00:00:46,388
+Made a mess?
+
+13
+00:00:46,428 --> 00:00:48,170
+Reset your code to the starter.
+
+14
+00:00:48,210 --> 00:00:51,141
+The Workshop asks first, and keeps a backup of your work.
+
+15
+00:00:51,181 --> 00:00:54,477
+Then Restore a backup brings it straight back, exactly as it was.
+
+16
+00:01:04,151 --> 00:01:08,343
+Compare puts your code, the starter, the solution, or another step side by side,
+
+17
+00:01:08,383 --> 00:01:09,978
+with a link you can share.
+
+18
+00:01:12,579 --> 00:01:16,072
+It is free, and public on GitHub: clone it and run npm start.
+
+19
+00:01:16,112 --> 00:01:17,352
+Liked the course?
+
+20
+00:01:17,392 --> 00:01:19,707
+We run it as a workshop for your team.
+
+21
+00:01:19,747 --> 00:01:21,499
+Find out more at icode.net.
