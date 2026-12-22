@@ -5,7 +5,7 @@ Two cuts of the same walkthrough, filmed in the real Workshop running the free [
 | File | Length | Size | For |
 |---|---|---|---|
 | [workshop-how-it-works-90s.mp4](workshop-how-it-works-90s.mp4) | 1:24 | 7.8 MB | A quick look: a lesson beside your code, tests, reset and compare |
-| [workshop-how-it-works-3min.mp4](workshop-how-it-works-3min.mp4) | 3:20 | 17.9 MB | The full tour, with every feature below |
+| [workshop-how-it-works-3min.mp4](workshop-how-it-works-3min.mp4) | 3:20 | 18.0 MB | The full tour, with every feature below |
 
 Each cut has captions (the `.srt` file of the same name) and a chapter list (`-chapters.txt`). The thumbnail is [workshop-how-it-works-thumbnail.png](workshop-how-it-works-thumbnail.png).
 
@@ -26,5 +26,5 @@ Each cut has captions (the `.srt` file of the same name) and a chapter list (`-c
 
 - **Voice:** Kokoro, an open text-to-speech model, using its British English female voice `bf_emma`. The voice is AI-generated.
 - **Music:** "Inspired" by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0 (CC BY 4.0).
-- **Filming:** Playwright in Chromium at 1920×1080. The data on screen is the course's fictional shop.
+- **Filming:** Playwright (a browser-automation tool) in Chromium at 1920×1080. The data on screen is the course's fictional shop.
 - **Sound:** mixed to −16 LUFS (a standard loudness level for online video).
