@@ -10,6 +10,12 @@ These are real Chromium captures from the automated learner journeys, not design
 
 ![Icode Workshop: Python exercise passing pytest](docs/screenshots/workshop-python.png)
 
+## Watch how it works
+
+[![How Icode Workshop works: video](docs/video/workshop-how-it-works-thumbnail.png)](docs/video/workshop-how-it-works-90s.mp4)
+
+A narrated walkthrough, filmed in the Workshop running the free [LangChain and LangGraph course](https://github.com/IcodeNet/langchain-langgraph-course): the [90-second version](docs/video/workshop-how-it-works-90s.mp4) and the [full 3-minute tour](docs/video/workshop-how-it-works-3min.mp4), which covers reset, the playground, tests, compare, processes and every other feature. Captions, chapters and credits are in [docs/video](docs/video/README.md). The voice is AI-generated.
+
 ## Implemented
 
 - Persistent Markdown lessons, module → exercise → step navigation, next-incomplete navigation and course-scoped completion saved on disk.

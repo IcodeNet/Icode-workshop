@@ -1,0 +1,211 @@
+1
+00:00:00,600 --> 00:00:03,527
+This is Icode Workshop, where iCode's courses run.
+
+2
+00:00:03,567 --> 00:00:06,495
+Each lesson sits beside your own copy of the code,
+
+3
+00:00:06,535 --> 00:00:08,900
+with real tests to prove that it works.
+
+4
+00:00:08,940 --> 00:00:12,379
+Here, it is running our free LangChain and LangGraph course.
+
+5
+00:00:13,422 --> 00:00:15,348
+Starting it takes one command.
+
+6
+00:00:15,388 --> 00:00:18,244
+Clone the course from GitHub, and run npm start,
+
+7
+00:00:18,284 --> 00:00:20,985
+on your own computer or in GitHub Codespaces.
+
+8
+00:00:21,025 --> 00:00:25,692
+The first time, you pick your language track, and the course opens in your browser.
+
+9
+00:00:26,482 --> 00:00:29,545
+The course is a list of lessons, and each lesson is a step.
+
+10
+00:00:29,585 --> 00:00:31,584
+The list shows how far you have got.
+
+11
+00:00:31,624 --> 00:00:34,780
+Next incomplete takes you straight back to where you stopped,
+
+12
+00:00:34,820 --> 00:00:37,791
+and your progress is saved on disk, in the course folder.
+
+13
+00:00:38,623 --> 00:00:42,809
+A lesson reads from top to bottom: the concept, the theory, check questions,
+
+14
+00:00:42,849 --> 00:00:44,770
+the hands-on part, and a recap.
+
+15
+00:00:44,810 --> 00:00:47,135
+The links at the top jump to each part.
+
+16
+00:00:47,175 --> 00:00:51,511
+Diagrams work offline, and every code block is highlighted, with a copy button.
+
+17
+00:00:52,301 --> 00:00:54,745
+Check questions come before the explanation.
+
+18
+00:00:54,785 --> 00:00:57,134
+Pick an answer, and the Workshop marks it.
+
+19
+00:00:57,174 --> 00:01:00,765
+Get one wrong, and it goes on a review-again list in the steps pane,
+
+20
+00:01:00,805 --> 00:01:02,724
+so you can come back to it later.
+
+21
+00:01:02,764 --> 00:01:05,829
+Try again, and once you are right, the explanation opens.
+
+22
+00:01:13,631 --> 00:01:16,728
+On the right is Your code: your own copy of the starter,
+
+23
+00:01:16,768 --> 00:01:19,032
+which you edit and save in the browser.
+
+24
+00:01:19,072 --> 00:01:23,541
+The files list shows what this step changes, the project tree shows everything else,
+
+25
+00:01:23,581 --> 00:01:27,756
+and the menu adds, renames and deletes files, or opens one in your own editor.
+
+26
+00:01:30,826 --> 00:01:33,564
+Every hands-on step starts with tests that fail.
+
+27
+00:01:33,604 --> 00:01:37,432
+Run them, and the Workshop shows exactly which checks failed, and why.
+
+28
+00:01:37,472 --> 00:01:39,764
+Write the fix, and run the tests again.
+
+29
+00:01:39,804 --> 00:01:42,987
+Green means done, and the step is ticked off in the list.
+
+30
+00:01:43,027 --> 00:01:46,509
+The tests need no model and no network, so they run in seconds.
+
+31
+00:01:56,041 --> 00:01:56,923
+Made a mess?
+
+32
+00:01:56,963 --> 00:01:58,719
+Reset your code to the starter.
+
+33
+00:01:58,759 --> 00:02:01,115
+The Workshop asks first, and keeps a backup,
+
+34
+00:02:01,155 --> 00:02:03,834
+so Restore a backup brings your work straight back.
+
+35
+00:02:03,874 --> 00:02:07,704
+The Saved tab keeps copies of your code too: one is made before every reset,
+
+36
+00:02:07,744 --> 00:02:10,422
+and you can save, compare, pin or restore your own.
+
+37
+00:02:17,853 --> 00:02:22,061
+Compare puts two versions side by side, or in one unified view: your code,
+
+38
+00:02:22,101 --> 00:02:24,702
+the starter, the solution, or another step.
+
+39
+00:02:24,742 --> 00:02:28,898
+Copy link gives you a link to that exact comparison, so you can share it,
+
+40
+00:02:28,938 --> 00:02:32,576
+and Other steps shows what changed from one lesson to the next.
+
+41
+00:02:39,733 --> 00:02:42,778
+While tests run, the bar at the top shows what is running,
+
+42
+00:02:42,818 --> 00:02:44,414
+with a button to cancel it.
+
+43
+00:02:44,454 --> 00:02:47,639
+The Processes view lists everything the Workshop has started,
+
+44
+00:02:47,679 --> 00:02:51,518
+from tests to previews and course scripts, with its command and start time,
+
+45
+00:02:51,558 --> 00:02:53,154
+and a stop button for each.
+
+46
+00:02:59,207 --> 00:03:03,178
+When you are done, export your progress as a file, and open the finished page,
+
+47
+00:03:03,218 --> 00:03:05,697
+which points you to the next step still to do.
+
+48
+00:03:05,737 --> 00:03:07,329
+Spot a problem in a lesson?
+
+49
+00:03:07,369 --> 00:03:09,428
+Report it from the step in one click.
+
+50
+00:03:09,468 --> 00:03:11,946
+Nothing is sent until you submit it on GitHub.
+
+51
+00:03:13,118 --> 00:03:14,185
+Liked the course?
+
+52
+00:03:14,225 --> 00:03:16,221
+We run it as a workshop for your team.
+
+53
+00:03:16,261 --> 00:03:17,771
+Find out more at icode.net.
