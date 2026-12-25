@@ -333,7 +333,7 @@ async function handle(req, res, track, trackFailure) {
   res.setHeader("x-content-type-options", "nosniff");
   if (!["127.0.0.1:" + port, "localhost:" + port].includes(req.headers.host))
     return json(res, 403, { error: "Host denied" });
-  if (req.headers.origin && !acceptsUiOrigin(origins, req.headers.origin, req.headers["x-forwarded-host"])) {
+  if (req.headers.origin && !acceptsUiOrigin(origins, req.headers.origin, req.headers["x-forwarded-host"], UI_PORT)) {
     if (origins.codespace) logDeniedOrigin(req.headers.origin, req.headers["x-forwarded-host"]);
     return json(res, 403, { error: "Origin denied" });
   }
