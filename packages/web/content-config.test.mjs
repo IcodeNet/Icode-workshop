@@ -4,13 +4,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { contentConfig, appInfo, parseRepository, fillForm, validateApp, validateCloudEditor, imageRef, httpsUrl } from "./content-config.mjs";
-import { COST_KINDS, holdsTests, labConfig, testLab, validateCost, validateTask } from "./runtime.mjs";
+import { COST_KINDS, MAX_TEST_TIMEOUT_SECONDS, holdsTests, labConfig, registry, testLab, testTimeoutMs, validateCost, validateTask, validateTestTimeout } from "./runtime.mjs";
 import { runWithTrack } from "../core/tracks.mjs";
 import { tracksCourse } from "./test-support/tracks-course.mjs";
 import { taskLine, unimplemented } from "./src/ux/task.js";
 import { courseConfig } from "./course.mjs";
 import { nativeCourse, appsCourse, writeTree } from "./test-support/workspace-course.mjs";
-import { rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import { APPS_SETTINGS_KEY as SETTINGS } from "../core/apps-layout.mjs";
 
 test("a course that declares nothing keeps working with defaults", async () => {
@@ -174,6 +174,114 @@ test("lab.json#task: an optional one-line task for the What to do strip", async 
     assert.throws(() => validateTask(bad), /task must be one line/);
 });
 
+test("lab.json#testTimeoutSeconds: the default limit stays 15 s for Node.js and Python and 120 s for other runtimes", async () => {
+  const root = await nativeCourse({
+    files: {
+      "exercises/03/lab.json": { schemaVersion: 1, runtime: "python", entry: "main.py", title: "Python" },
+      "exercises/04/lab.json": { schemaVersion: 1, runtime: "dotnet", entry: "Program.cs", title: "C#" },
+    },
+  });
+  for (const id of ["01", "03", "04"]) assert.equal((await labConfig(root, id)).testTimeoutSeconds, undefined, id);
+  assert.equal(testTimeoutMs(await labConfig(root, "01")), 15000);
+  assert.equal(testTimeoutMs(await labConfig(root, "03")), 15000);
+  assert.equal(testTimeoutMs(await labConfig(root, "04")), 120000);
+});
+
+test("lab.json#testTimeoutSeconds: a step sets its own limit, and a run past it says so in seconds", async () => {
+  const slow = "import test from 'node:test';\ntest('slow', async () => { await new Promise((r) => setTimeout(r, 2500)); });\n";
+  const root = await nativeCourse({
+    files: {
+      "exercises/01/lab.json": { schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "First", testTimeoutSeconds: 120 },
+      "exercises/02/lab.json": { schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "Second", testTimeoutSeconds: 1 },
+      "exercises/02/problem/index.test.mjs": slow,
+      "exercises/03/lab.json": { schemaVersion: 1, runtime: "dotnet", entry: "Program.cs", title: "C#", testTimeoutSeconds: 30 },
+    },
+  });
+  const own = await labConfig(root, "01");
+  assert.equal(own.testTimeoutSeconds, 120);
+  assert.equal(testTimeoutMs(own), 120000, "a Node.js step can have more than 15 s");
+  assert.equal(testTimeoutMs(await labConfig(root, "03")), 30000, "another runtime can have less than 120 s");
+  // The run uses the step's limit when the caller names none, as Run tests and `workshop test` do.
+  const result = await testLab(root, "02", { workspaceRoot: join(root, "exercises", "02", "problem") });
+  assert.equal(result.status, "timeout");
+  assert.equal(result.passed, false);
+  assert.equal(result.timeoutSeconds, 1);
+  assert.equal(result.summary.timeoutSeconds, 1);
+  assert.match(result.output, /Tests ran out of time after 1 second\.$/);
+  assert.doesNotMatch(result.output, /Execution timed out/);
+});
+
+test("lab.json#testTimeoutSeconds: a limit or a Cancel that stops the toolchain check is a timeout or a cancellation, not a missing toolchain", async () => {
+  // A toolchain check that only ends when its run is stopped, then reports its tool as not ready, as a real one does.
+  registry.register({
+    id: "fixture-slow-detect",
+    apiVersion: 1,
+    detect: (context) => new Promise((resolve) => context.signal.addEventListener("abort", () => resolve([{ level: "error", message: "Slow tool is not ready" }]), { once: true })),
+    prepare: async () => {},
+    run: async () => ({ exitCode: 0 }),
+  });
+  registry.register({ id: "fixture-missing-tool", apiVersion: 1, detect: async () => [{ level: "error", message: "Missing tool unavailable." }], prepare: async () => {}, run: async () => ({ exitCode: 0 }) });
+  const root = await nativeCourse({
+    files: {
+      "exercises/01/lab.json": { schemaVersion: 1, runtime: "fixture-slow-detect", entry: "main.x", title: "Slow check", testTimeoutSeconds: 1 },
+      "exercises/02/lab.json": { schemaVersion: 1, runtime: "fixture-missing-tool", entry: "main.x", title: "Missing tool" },
+    },
+  });
+  const workspaceRoot = (id) => join(root, "exercises", id, "problem");
+  const timedOut = await testLab(root, "01", { workspaceRoot: workspaceRoot("01") });
+  assert.deepEqual([timedOut.status, timedOut.timeoutSeconds, timedOut.summary.timeoutSeconds], ["timeout", 1, 1]);
+  assert.match(timedOut.output, /Tests ran out of time after 1 second\.$/);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 200);
+  const cancelled = await testLab(root, "01", { workspaceRoot: workspaceRoot("01"), signal: controller.signal });
+  assert.equal(cancelled.status, "cancelled");
+  assert.equal(cancelled.timeoutSeconds, undefined);
+  assert.match(cancelled.output, /Test run cancelled\.$/);
+  // A toolchain that is really missing stays "unavailable".
+  const missing = await testLab(root, "02", { workspaceRoot: workspaceRoot("02") });
+  assert.equal(missing.status, "unavailable");
+  assert.match(missing.output, /Missing tool unavailable/);
+});
+
+test("a run cancelled while the runner throws ends with \"Test run cancelled.\", not the runner's error", async () => {
+  registry.register({
+    id: "fixture-throws-on-abort",
+    apiVersion: 1,
+    detect: async () => [],
+    prepare: async () => {},
+    run: (_, context) => new Promise((_, reject) => context.signal.addEventListener("abort", () => reject(new Error("runner aborted")), { once: true })),
+  });
+  const root = await nativeCourse({ files: { "exercises/01/lab.json": { schemaVersion: 1, runtime: "fixture-throws-on-abort", entry: "main.x", title: "Throws" } } });
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 200);
+  const result = await testLab(root, "01", { workspaceRoot: join(root, "exercises", "01", "problem"), signal: controller.signal });
+  assert.equal(result.status, "cancelled");
+  assert.match(result.output, /Test run cancelled\.$/);
+  assert.doesNotMatch(result.output, /runner aborted/);
+});
+
+test("lab.json#testTimeoutSeconds: anything but a whole number of seconds from 1 to 600 is rejected", async () => {
+  assert.equal(MAX_TEST_TIMEOUT_SECONDS, 600);
+  assert.equal(validateTestTimeout(undefined), undefined);
+  assert.equal(validateTestTimeout(1), 1);
+  assert.equal(validateTestTimeout(600), 600);
+  for (const bad of [0, -5, 1.5, 601, "120", null, true, [120], Number.NaN, Infinity])
+    assert.throws(() => validateTestTimeout(bad), /testTimeoutSeconds must be a whole number of seconds from 1 to 600/, String(bad));
+  const root = await nativeCourse({ files: { "exercises/01/lab.json": { schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "First", testTimeoutSeconds: "120" } } });
+  await assert.rejects(labConfig(root, "01"), /testTimeoutSeconds must be a whole number/);
+});
+
+test("lab.json#testTimeoutSeconds in a track: a hands-on field, from the track's own lab.json", async () => {
+  const root = await tracksCourse({
+    files: {
+      "exercises/02/lab.json": { schemaVersion: 1, title: "Per-track step", testTimeoutSeconds: 300 },
+      "exercises/02/tracks/beta/lab.json": { schemaVersion: 1, title: "Per-track step (Beta)", testTimeoutSeconds: 90 },
+    },
+  });
+  assert.equal((await runWithTrack("alpha", () => labConfig(root, "02"))).testTimeoutSeconds, undefined, "the lesson's limit does not reach a track's hands-on");
+  assert.equal((await runWithTrack("beta", () => labConfig(root, "02"))).testTimeoutSeconds, 90);
+});
+
 test("lab.json#cost: a paid step's notice, validated and short, with defaults per kind", async () => {
   const note = "Paid Azure step: the live tests use Azure resources that cost money. The offline tests are free.";
   const root = await nativeCourse({
@@ -261,6 +369,9 @@ test("the test file search skips node_modules and .git and notices files added o
   await writeTree(root, { "exercises/03/problem/src/deep/util.test.mjs": "\n" });
   assert.equal(await holdsTests(dir, "node"), true, "a test file added in a subfolder");
   await rm(join(dir, "src", "deep", "util.test.mjs"));
+  // On Windows a removed file can stay listed for a moment ("delete pending" while another program,
+  // such as a virus scanner, still has it open). Wait until the folder no longer lists it.
+  for (let i = 0; i < 50 && (await readdir(join(dir, "src", "deep"))).includes("util.test.mjs"); i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(await holdsTests(dir, "node"), false, "the test file removed again");
   const later = join(root, "exercises", "09", "problem");
   assert.equal(await holdsTests(later, "node"), false);

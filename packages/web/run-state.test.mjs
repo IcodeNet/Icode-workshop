@@ -34,6 +34,8 @@ test("a Your code run that does not finish says so in both, beside the saved res
   assert.equal(both(undefined, { variant: "playground", status: "unavailable", diagnostics: [] })[1], "No run yet · Tests did not finish: toolchain not installed");
   assert.equal(both(undefined, { variant: "playground", status: "unavailable", diagnostics: [{ level: "error", message: "Rust is not ready" }] })[1], "No run yet · Tests did not finish: Rust is not ready");
   assert.deepEqual(both("failing", { variant: "playground", passed: false, status: "timeout" }), ["Your code: failing · last run did not finish", "✗ Tests fail · Tests did not finish: timed out"]);
+  assert.equal(both("failing", { variant: "playground", passed: false, status: "timeout", timeoutSeconds: 15 })[1], "✗ Tests fail · Tests did not finish: ran out of time after 15 seconds");
+  assert.equal(both("failing", { variant: "playground", passed: false, status: "timeout", timeoutSeconds: 1 })[1], "✗ Tests fail · Tests did not finish: ran out of time after 1 second");
   assert.deepEqual(both("passing", { variant: "playground", passed: false, status: "cancelled" }), ["Your code: passing · last run did not finish", "✓ Tests pass · Tests did not finish: cancelled"]);
   assert.equal(both("passing", { variant: "playground", passed: false, status: "error" })[1], "✓ Tests pass · Tests did not finish: could not run");
   assert.equal(both(undefined, { variant: "playground", passed: false, status: "no-tests" })[1], "No run yet · Tests did not finish: no tests found");

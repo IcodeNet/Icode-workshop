@@ -1186,13 +1186,13 @@ function App({ trackInfo = null }) {
           if (event.type === "result") {
             finished = true;
             setTestSummary(event.summary);
-            const outcome = { passed: event.passed, status: event.summary?.status, diagnostics: event.summary?.diagnostics };
+            const outcome = { passed: event.passed, status: event.summary?.status, diagnostics: event.summary?.diagnostics, timeoutSeconds: event.summary?.timeoutSeconds };
             const line = testVerdict({ ...outcome, output: event.output });
             const tone = verdictTone(outcome);
             setVerdict({ text: line, passed: Boolean(event.passed), tone, failures: tone === "fail" ? failingTests(event.output) : [] });
             announce(line);
             revealOutput();
-            setRun({ passed: event.passed, status: event.summary?.status, diagnostics: event.summary?.diagnostics, variant });
+            setRun({ ...outcome, variant });
             // Only a finished run measured the code. A run that did not finish (no tests, toolchain
             // missing, cancelled, timed out, error) leaves the saved result as it was.
             if (variant === "playground" && savesResult(event.summary?.status))

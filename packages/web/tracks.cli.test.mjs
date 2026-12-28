@@ -154,3 +154,12 @@ test("a course without tracks: the CLI is unchanged and refuses --track", async 
   assert.match(cli(root, "list", "--track", "alpha").err, /This course has no tracks/);
   assert.deepEqual(JSON.parse(cli(root, "progress").out), { completed: [], questions: {} });
 });
+
+test("workshop validate rejects a lab.json#testTimeoutSeconds that is not a whole number of seconds from 1 to 600", async () => {
+  for (const [value, ok] of [[120, true], [0, false], [601, false], ["120", false]]) {
+    const root = await nativeCourse({ files: { "exercises/02/lab.json": { schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "Second", testTimeoutSeconds: value } } });
+    const result = cli(root, "validate");
+    assert.equal(result.code, ok ? 0 : 1, JSON.stringify(value) + ": " + result.err);
+    if (!ok) assert.match(result.err, /testTimeoutSeconds must be a whole number of seconds from 1 to 600/);
+  }
+});

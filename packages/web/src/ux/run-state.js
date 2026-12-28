@@ -39,7 +39,10 @@ export function unfinished(run) {
     case "cancelled":
       return "cancelled";
     case "timeout":
-      return "timed out";
+      // The engine names the step's time limit: "ran out of time after 120 seconds".
+      return Number(run.timeoutSeconds) > 0
+        ? "ran out of time after " + run.timeoutSeconds + (Number(run.timeoutSeconds) === 1 ? " second" : " seconds")
+        : "timed out";
     case "error":
       return "could not run";
     default:

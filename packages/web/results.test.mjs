@@ -34,10 +34,11 @@ const outcomes = [
   { run: { passed: false, status: "unavailable" }, verdict: "Tests did not finish: toolchain not installed", tone: "unfinished", label: "DID NOT FINISH · toolchain not installed" },
   { run: { passed: false, status: "cancelled" }, verdict: "Tests did not finish: cancelled", tone: "unfinished", label: "DID NOT FINISH · cancelled" },
   { run: { passed: false, status: "timeout" }, verdict: "Tests did not finish: timed out", tone: "unfinished", label: "DID NOT FINISH · timed out" },
+  { run: { passed: false, status: "timeout", timeoutSeconds: 120 }, verdict: "Tests did not finish: ran out of time after 120 seconds", tone: "unfinished", label: "DID NOT FINISH · ran out of time after 120 seconds" },
   { run: { passed: false, status: "error" }, verdict: "Tests did not finish: could not run", tone: "unfinished", label: "DID NOT FINISH · could not run" },
 ];
 for (const { run, verdict, tone, label } of outcomes)
-  test("a " + run.status + " run" + (run.diagnostics ? " that names its tool" : "") + " reads " + JSON.stringify(verdict) + " and " + JSON.stringify(label), () => {
+  test("a " + run.status + " run" + (run.diagnostics ? " that names its tool" : "") + (run.timeoutSeconds ? " that names its time limit" : "") + " reads " + JSON.stringify(verdict) + " and " + JSON.stringify(label), () => {
     // Output from a runner that stopped part way never turns an unfinished run into a failing one.
     const output = "# tests 4\n# pass 1\n# fail 3\n";
     assert.equal(testVerdict({ ...run, output: run.status === "failed" || run.status === "passed" ? "" : output }), verdict);

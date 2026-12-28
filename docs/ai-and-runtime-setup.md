@@ -66,7 +66,7 @@ Docker uses a unique Compose project name per run and calls down during cleanup,
 
 `WORKSHOP_JUPYTER_PYTHON` chooses a Python executable with the notebook dependencies. Readiness includes a loopback ZeroMQ bind; the kernel cannot run in hosts that prohibit these sockets. Local tests explicitly skip unavailable runtimes. CI sets `WORKSHOP_REQUIRE_ALL_RUNTIMES=1` and must execute all four real runtime journeys; a skip or missing toolchain does not satisfy that gate.
 
-Windows process cancellation uses taskkill /T /F to terminate the owned process tree; POSIX uses process groups with escalation. A three-OS CI job validates real subprocess cancellation. Node/Python runs default to 15 seconds; other lab tests default to 120 seconds.
+Windows process cancellation uses taskkill /T /F to terminate the owned process tree; POSIX uses process groups with escalation. A three-OS CI job validates real subprocess cancellation. Node/Python runs default to 15 seconds; other lab tests default to 120 seconds. A step's `lab.json` can set its own limit with `testTimeoutSeconds` (a whole number from 1 to 600; see [Authoring a course](course-authoring.md)).
 
 ## Reference documentation
 

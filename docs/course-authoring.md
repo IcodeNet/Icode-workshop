@@ -60,6 +60,20 @@ Each step contains `lab.json`, `README.md`, and complete `problem/` and `solutio
 - No other keys are allowed. `workshop validate` rejects anything else.
 - In a track, a step's lesson `cost` applies to its track hands-on, and a track's own `lab.json` can set its own.
 
+`testTimeoutSeconds` is optional: how long the step's tests may run before the engine stops them. Most steps do not need it. Without it the limit is 15 seconds for the Node.js and Python runtimes and 120 seconds for every other runtime. Set it when a correct solution's tests take longer than that, for example a step that runs `dbt build` or starts Spark:
+
+```json
+"testTimeoutSeconds": 120
+```
+
+- It is a whole number of seconds, from 1 to 600 (10 minutes). `workshop validate` rejects anything else, such as `0`, `1.5`, `601` or `"120"`.
+- **Run tests** in the workbench, `workshop test <id>` and `workshop validate --run` all use it.
+- Give a slow machine room: measure the solution's tests on an ordinary laptop and set about twice that time.
+- When the limit is reached, the run is stopped and counts as not finished, never as failing. The learner sees "Tests did not finish: ran out of time after 120 seconds", and the output ends with "Tests ran out of time after 120 seconds."
+- It is a hands-on field: in a track hands-on it comes from the track's own `lab.json` (see [Course tracks](course-tracks.md)).
+- It is the limit for the whole run. The Jupyter runtime also stops any single notebook cell that runs for more than 30 seconds (`packages/adapter-api/notebook-runner.py`); `testTimeoutSeconds` does not change that per-cell limit.
+- A test run holds the workbench's change lock while it runs. Other changes, such as updating the course or stopping a sidecar, are refused (HTTP 409, "conflict") until it ends, so a longer limit can keep them waiting longer. Cancel, and stopping the run in Processes, always work.
+
 Media is optional. The video element uses native playback controls; captions need an appropriate WebVTT asset and host CORS policy. Transcripts are supplied by the author, not generated automatically. No demonstration video is bundled.
 
 Use `runtime: "python"` with `entry: "main.py"` for pytest. Tests are part of the learning project and can be edited; this is practice feedback, not tamper-resistant grading. Third-party runtimes must be installed and explicitly loaded by the host; naming a runtime in a manifest does not install it.
