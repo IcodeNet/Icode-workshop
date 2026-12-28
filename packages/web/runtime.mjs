@@ -166,6 +166,7 @@ export async function labConfig(root, id) {
       config.description ?? "Complete the exercise and run its tests.",
     task: validateTask(config.task),
     cost: validateCost(config.cost),
+    testTimeoutSeconds: validateTestTimeout(config.testTimeoutSeconds),
     // A recap step (`isRecap: true`) and a step whose starter has no test
     // files have no tests: the workbench offers no Run tests for them.
     isRecap: config.isRecap === true,
@@ -205,6 +206,32 @@ export function validateTask(task) {
   return task.trim();
 }
 
+/** The most a step's `testTimeoutSeconds` may say: 10 minutes. */
+export const MAX_TEST_TIMEOUT_SECONDS = 600;
+/**
+ * Optional `testTimeoutSeconds` of a step: how long its tests may run before the engine stops them.
+ * A whole number of seconds, from 1 to MAX_TEST_TIMEOUT_SECONDS. Returns the value, or undefined.
+ */
+export function validateTestTimeout(value) {
+  if (value === undefined) return undefined;
+  if (!Number.isInteger(value) || value < 1 || value > MAX_TEST_TIMEOUT_SECONDS)
+    throw new Error("testTimeoutSeconds must be a whole number of seconds from 1 to " + MAX_TEST_TIMEOUT_SECONDS);
+  return value;
+}
+/**
+ * The time limit of a step's test run, in milliseconds: its lab.json's `testTimeoutSeconds`, or else
+ * 15 seconds for the Node.js and Python runtimes and 120 seconds for every other runtime.
+ */
+export function testTimeoutMs(config) {
+  if (config.testTimeoutSeconds !== undefined) return config.testTimeoutSeconds * 1000;
+  return ["node", "python"].includes(config.runtime) ? 15000 : 120000;
+}
+/** "Tests ran out of time after 15 seconds." for a limit in milliseconds. */
+export function outOfTimeMessage(limitMs) {
+  const seconds = Math.round(limitMs / 100) / 10;
+  return "Tests ran out of time after " + seconds + (seconds === 1 ? " second." : " seconds.");
+}
+
 async function runLab(
   root,
   id,
@@ -217,10 +244,10 @@ async function runLab(
   const cancel = () => controller.abort();
   signal?.addEventListener("abort", cancel, { once: true });
   if (signal?.aborted) controller.abort();
-  const timer = setTimeout(
-    () => controller.abort(),
-    timeoutMs ?? (["node", "python"].includes(config.runtime) ? 15000 : 120000),
-  );
+  // The caller's limit (an author's acceptance run, a test) wins over the step's own.
+  const limitMs = timeoutMs ?? testTimeoutMs(config);
+  const timeoutSeconds = Math.round(limitMs / 100) / 10;
+  const timer = setTimeout(() => controller.abort(), limitMs);
   try {
     const context = {
       workspaceRoot:
@@ -284,32 +311,32 @@ async function runLab(
           context,
         )
       : await adapter.run("test", context);
+    const status = result.aborted
+      ? signal?.aborted
+        ? "cancelled"
+        : "timeout"
+      : result.exitCode === 0
+        ? "passed"
+        : "failed";
     return {
       passed: result.exitCode === 0 && !result.aborted,
-      status: result.aborted
-        ? signal?.aborted
-          ? "cancelled"
-          : "timeout"
-        : result.exitCode === 0
-          ? "passed"
-          : "failed",
+      status,
       exitCode: result.exitCode,
       diagnostics,
       runtime: config.runtime,
+      ...(status === "timeout" ? { timeoutSeconds } : {}),
       output:
         events.join("").slice(0, 50000) +
-        (result.aborted ? "\nExecution timed out." : ""),
+        (status === "timeout" ? "\n" + outOfTimeMessage(limitMs) : status === "cancelled" ? "\nTest run cancelled." : ""),
     };
   } catch (error) {
+    const status = controller.signal.aborted ? (signal?.aborted ? "cancelled" : "timeout") : "error";
     return {
       passed: false,
       runtime: config.runtime,
-      status: controller.signal.aborted
-        ? signal?.aborted
-          ? "cancelled"
-          : "timeout"
-        : "error",
-      output: events.join("").slice(0, 45000) + "\n" + error.message,
+      status,
+      ...(status === "timeout" ? { timeoutSeconds } : {}),
+      output: events.join("").slice(0, 45000) + "\n" + (status === "timeout" ? outOfTimeMessage(limitMs) : error.message),
     };
   } finally {
     clearTimeout(timer);
@@ -328,6 +355,7 @@ export async function testLab(root, id, options = {}) {
       durationMs: Date.now() - started,
       exitCode: result.exitCode ?? null,
       diagnostics: result.diagnostics || [],
+      ...(result.timeoutSeconds !== undefined ? { timeoutSeconds: result.timeoutSeconds } : {}),
     },
   };
 }

@@ -105,7 +105,7 @@ The exercise introduction and wrap-up of a module are shared. The problem lesson
 ### Lab manifests
 
 - **Shared step:** `exercises/NN/lab.json` applies as it is, in every track.
-- **Track hands-on:** lesson fields come from `exercises/NN/lab.json`. Hands-on fields (`runtime`, `entry`, `testScript`, `testArgs`, `preview`, `app`, `browserTests`, `cloudEditor`, `testTab`, `tools`, `hooks`) come only from `exercises/NN/tracks/<track>/lab.json`, never from the shared file.
+- **Track hands-on:** lesson fields come from `exercises/NN/lab.json`. Hands-on fields (`runtime`, `entry`, `testScript`, `testArgs`, `preview`, `app`, `browserTests`, `cloudEditor`, `testTab`, `tools`, `hooks`, `testTimeoutSeconds`) come only from `exercises/NN/tracks/<track>/lab.json`, never from the shared file.
 - **Track-own step:** `tracks/<track>/exercises/NN/lab.json`.
 
 For track hands-on and track-own steps, `runtime` defaults to the track's `runtime` and `testScript` to the track's `testScript`. A step's own `lab.json` overrides both.

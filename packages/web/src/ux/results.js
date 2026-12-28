@@ -41,11 +41,12 @@ const tests = (n) => n + (n === 1 ? " test" : " tests");
 /**
  * The verdict line for a finished run: "3 of 8 tests failing". A run that did
  * not finish (toolchain missing, cancelled, timed out, error) measured
- * nothing, so it is never failing: "Tests did not finish: timed out".
+ * nothing, so it is never failing: "Tests did not finish: ran out of time
+ * after 15 seconds" (or "timed out" when the run names no limit).
  */
-export function testVerdict({ passed, status, output, diagnostics } = {}) {
+export function testVerdict({ passed, status, output, diagnostics, timeoutSeconds } = {}) {
   if (status === "no-tests") return "No tests found";
-  const why = unfinished({ status, diagnostics });
+  const why = unfinished({ status, diagnostics, timeoutSeconds });
   if (why) return "Tests did not finish: " + why;
   const counts = testCounts(output);
   if (counts && counts.total > 0) {
@@ -56,16 +57,16 @@ export function testVerdict({ passed, status, output, diagnostics } = {}) {
 }
 
 /** The verdict's tone: "pass", "unfinished" (no tests, or the run did not finish) or "fail". */
-export function verdictTone({ passed, status, diagnostics } = {}) {
+export function verdictTone({ passed, status, diagnostics, timeoutSeconds } = {}) {
   if (passed) return "pass";
-  return status === "no-tests" || unfinished({ status, diagnostics }) ? "unfinished" : "fail";
+  return status === "no-tests" || unfinished({ status, diagnostics, timeoutSeconds }) ? "unfinished" : "fail";
 }
 
 /** The console's first word for a run: "PASS", "NO TESTS", "DID NOT FINISH · timed out" or "FAIL". */
-export function consoleLabel({ passed, status, diagnostics } = {}) {
+export function consoleLabel({ passed, status, diagnostics, timeoutSeconds } = {}) {
   if (passed) return "PASS";
   if (status === "no-tests") return "NO TESTS";
-  const why = unfinished({ status, diagnostics });
+  const why = unfinished({ status, diagnostics, timeoutSeconds });
   return why ? "DID NOT FINISH · " + why : "FAIL";
 }
 

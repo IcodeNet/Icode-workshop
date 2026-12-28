@@ -585,7 +585,7 @@ const readManifest = (path) => {
  * Fields that describe the hands-on project. With track hands-on they come
  * from the track's lab.json only, never from the shared lesson manifest.
  */
-export const HANDS_ON_FIELDS = Object.freeze(["runtime", "entry", "testScript", "testArgs", "preview", "app", "browserTests", "cloudEditor", "testTab", "tools", "hooks"]);
+export const HANDS_ON_FIELDS = Object.freeze(["runtime", "entry", "testScript", "testArgs", "preview", "app", "browserTests", "cloudEditor", "testTab", "tools", "hooks", "testTimeoutSeconds"]);
 /**
  * The raw lab manifest of `step` (from trackStep) in `track`, or undefined
  * when a shared step has none. A shared step uses exercises/NN/lab.json as it

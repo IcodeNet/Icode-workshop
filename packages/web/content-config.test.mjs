@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { contentConfig, appInfo, parseRepository, fillForm, validateApp, validateCloudEditor, imageRef, httpsUrl } from "./content-config.mjs";
-import { COST_KINDS, holdsTests, labConfig, testLab, validateCost, validateTask } from "./runtime.mjs";
+import { COST_KINDS, MAX_TEST_TIMEOUT_SECONDS, holdsTests, labConfig, testLab, testTimeoutMs, validateCost, validateTask, validateTestTimeout } from "./runtime.mjs";
 import { runWithTrack } from "../core/tracks.mjs";
 import { tracksCourse } from "./test-support/tracks-course.mjs";
 import { taskLine, unimplemented } from "./src/ux/task.js";
@@ -172,6 +172,65 @@ test("lab.json#task: an optional one-line task for the What to do strip", async 
   assert.equal((await labConfig(root, "02")).task, undefined);
   for (const bad of ["", "   ", "two\nlines", "x".repeat(201), 42, ["a"]])
     assert.throws(() => validateTask(bad), /task must be one line/);
+});
+
+test("lab.json#testTimeoutSeconds: the default limit stays 15 s for Node.js and Python and 120 s for other runtimes", async () => {
+  const root = await nativeCourse({
+    files: {
+      "exercises/03/lab.json": { schemaVersion: 1, runtime: "python", entry: "main.py", title: "Python" },
+      "exercises/04/lab.json": { schemaVersion: 1, runtime: "dotnet", entry: "Program.cs", title: "C#" },
+    },
+  });
+  for (const id of ["01", "03", "04"]) assert.equal((await labConfig(root, id)).testTimeoutSeconds, undefined, id);
+  assert.equal(testTimeoutMs(await labConfig(root, "01")), 15000);
+  assert.equal(testTimeoutMs(await labConfig(root, "03")), 15000);
+  assert.equal(testTimeoutMs(await labConfig(root, "04")), 120000);
+});
+
+test("lab.json#testTimeoutSeconds: a step sets its own limit, and a run past it says so in seconds", async () => {
+  const slow = "import test from 'node:test';\ntest('slow', async () => { await new Promise((r) => setTimeout(r, 2500)); });\n";
+  const root = await nativeCourse({
+    files: {
+      "exercises/01/lab.json": { schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "First", testTimeoutSeconds: 120 },
+      "exercises/02/lab.json": { schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "Second", testTimeoutSeconds: 1 },
+      "exercises/02/problem/index.test.mjs": slow,
+      "exercises/03/lab.json": { schemaVersion: 1, runtime: "dotnet", entry: "Program.cs", title: "C#", testTimeoutSeconds: 30 },
+    },
+  });
+  const own = await labConfig(root, "01");
+  assert.equal(own.testTimeoutSeconds, 120);
+  assert.equal(testTimeoutMs(own), 120000, "a Node.js step can have more than 15 s");
+  assert.equal(testTimeoutMs(await labConfig(root, "03")), 30000, "another runtime can have less than 120 s");
+  // The run uses the step's limit when the caller names none, as Run tests and `workshop test` do.
+  const result = await testLab(root, "02", { workspaceRoot: join(root, "exercises", "02", "problem") });
+  assert.equal(result.status, "timeout");
+  assert.equal(result.passed, false);
+  assert.equal(result.timeoutSeconds, 1);
+  assert.equal(result.summary.timeoutSeconds, 1);
+  assert.match(result.output, /Tests ran out of time after 1 second\.$/);
+  assert.doesNotMatch(result.output, /Execution timed out/);
+});
+
+test("lab.json#testTimeoutSeconds: anything but a whole number of seconds from 1 to 600 is rejected", async () => {
+  assert.equal(MAX_TEST_TIMEOUT_SECONDS, 600);
+  assert.equal(validateTestTimeout(undefined), undefined);
+  assert.equal(validateTestTimeout(1), 1);
+  assert.equal(validateTestTimeout(600), 600);
+  for (const bad of [0, -5, 1.5, 601, "120", null, true, [120], Number.NaN, Infinity])
+    assert.throws(() => validateTestTimeout(bad), /testTimeoutSeconds must be a whole number of seconds from 1 to 600/, String(bad));
+  const root = await nativeCourse({ files: { "exercises/01/lab.json": { schemaVersion: 1, runtime: "node", entry: "index.mjs", title: "First", testTimeoutSeconds: "120" } } });
+  await assert.rejects(labConfig(root, "01"), /testTimeoutSeconds must be a whole number/);
+});
+
+test("lab.json#testTimeoutSeconds in a track: a hands-on field, from the track's own lab.json", async () => {
+  const root = await tracksCourse({
+    files: {
+      "exercises/02/lab.json": { schemaVersion: 1, title: "Per-track step", testTimeoutSeconds: 300 },
+      "exercises/02/tracks/beta/lab.json": { schemaVersion: 1, title: "Per-track step (Beta)", testTimeoutSeconds: 90 },
+    },
+  });
+  assert.equal((await runWithTrack("alpha", () => labConfig(root, "02"))).testTimeoutSeconds, undefined, "the lesson's limit does not reach a track's hands-on");
+  assert.equal((await runWithTrack("beta", () => labConfig(root, "02"))).testTimeoutSeconds, 90);
 });
 
 test("lab.json#cost: a paid step's notice, validated and short, with defaults per kind", async () => {
