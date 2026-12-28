@@ -10,7 +10,7 @@ import { tracksCourse } from "./test-support/tracks-course.mjs";
 import { taskLine, unimplemented } from "./src/ux/task.js";
 import { courseConfig } from "./course.mjs";
 import { nativeCourse, appsCourse, writeTree } from "./test-support/workspace-course.mjs";
-import { rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import { APPS_SETTINGS_KEY as SETTINGS } from "../core/apps-layout.mjs";
 
 test("a course that declares nothing keeps working with defaults", async () => {
@@ -320,6 +320,9 @@ test("the test file search skips node_modules and .git and notices files added o
   await writeTree(root, { "exercises/03/problem/src/deep/util.test.mjs": "\n" });
   assert.equal(await holdsTests(dir, "node"), true, "a test file added in a subfolder");
   await rm(join(dir, "src", "deep", "util.test.mjs"));
+  // On Windows a removed file can stay listed for a moment ("delete pending" while another program,
+  // such as a virus scanner, still has it open). Wait until the folder no longer lists it.
+  for (let i = 0; i < 50 && (await readdir(join(dir, "src", "deep"))).includes("util.test.mjs"); i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(await holdsTests(dir, "node"), false, "the test file removed again");
   const later = join(root, "exercises", "09", "problem");
   assert.equal(await holdsTests(later, "node"), false);
