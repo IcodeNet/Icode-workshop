@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { contentConfig, appInfo, parseRepository, fillForm, validateApp, validateCloudEditor, imageRef, httpsUrl } from "./content-config.mjs";
-import { COST_KINDS, MAX_TEST_TIMEOUT_SECONDS, holdsTests, labConfig, testLab, testTimeoutMs, validateCost, validateTask, validateTestTimeout } from "./runtime.mjs";
+import { COST_KINDS, MAX_TEST_TIMEOUT_SECONDS, holdsTests, labConfig, registry, testLab, testTimeoutMs, validateCost, validateTask, validateTestTimeout } from "./runtime.mjs";
 import { runWithTrack } from "../core/tracks.mjs";
 import { tracksCourse } from "./test-support/tracks-course.mjs";
 import { taskLine, unimplemented } from "./src/ux/task.js";
@@ -209,6 +209,55 @@ test("lab.json#testTimeoutSeconds: a step sets its own limit, and a run past it 
   assert.equal(result.summary.timeoutSeconds, 1);
   assert.match(result.output, /Tests ran out of time after 1 second\.$/);
   assert.doesNotMatch(result.output, /Execution timed out/);
+});
+
+test("lab.json#testTimeoutSeconds: a limit or a Cancel that stops the toolchain check is a timeout or a cancellation, not a missing toolchain", async () => {
+  // A toolchain check that only ends when its run is stopped, then reports its tool as not ready, as a real one does.
+  registry.register({
+    id: "fixture-slow-detect",
+    apiVersion: 1,
+    detect: (context) => new Promise((resolve) => context.signal.addEventListener("abort", () => resolve([{ level: "error", message: "Slow tool is not ready" }]), { once: true })),
+    prepare: async () => {},
+    run: async () => ({ exitCode: 0 }),
+  });
+  registry.register({ id: "fixture-missing-tool", apiVersion: 1, detect: async () => [{ level: "error", message: "Missing tool unavailable." }], prepare: async () => {}, run: async () => ({ exitCode: 0 }) });
+  const root = await nativeCourse({
+    files: {
+      "exercises/01/lab.json": { schemaVersion: 1, runtime: "fixture-slow-detect", entry: "main.x", title: "Slow check", testTimeoutSeconds: 1 },
+      "exercises/02/lab.json": { schemaVersion: 1, runtime: "fixture-missing-tool", entry: "main.x", title: "Missing tool" },
+    },
+  });
+  const workspaceRoot = (id) => join(root, "exercises", id, "problem");
+  const timedOut = await testLab(root, "01", { workspaceRoot: workspaceRoot("01") });
+  assert.deepEqual([timedOut.status, timedOut.timeoutSeconds, timedOut.summary.timeoutSeconds], ["timeout", 1, 1]);
+  assert.match(timedOut.output, /Tests ran out of time after 1 second\.$/);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 200);
+  const cancelled = await testLab(root, "01", { workspaceRoot: workspaceRoot("01"), signal: controller.signal });
+  assert.equal(cancelled.status, "cancelled");
+  assert.equal(cancelled.timeoutSeconds, undefined);
+  assert.match(cancelled.output, /Test run cancelled\.$/);
+  // A toolchain that is really missing stays "unavailable".
+  const missing = await testLab(root, "02", { workspaceRoot: workspaceRoot("02") });
+  assert.equal(missing.status, "unavailable");
+  assert.match(missing.output, /Missing tool unavailable/);
+});
+
+test("a run cancelled while the runner throws ends with \"Test run cancelled.\", not the runner's error", async () => {
+  registry.register({
+    id: "fixture-throws-on-abort",
+    apiVersion: 1,
+    detect: async () => [],
+    prepare: async () => {},
+    run: (_, context) => new Promise((_, reject) => context.signal.addEventListener("abort", () => reject(new Error("runner aborted")), { once: true })),
+  });
+  const root = await nativeCourse({ files: { "exercises/01/lab.json": { schemaVersion: 1, runtime: "fixture-throws-on-abort", entry: "main.x", title: "Throws" } } });
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 200);
+  const result = await testLab(root, "01", { workspaceRoot: join(root, "exercises", "01", "problem"), signal: controller.signal });
+  assert.equal(result.status, "cancelled");
+  assert.match(result.output, /Test run cancelled\.$/);
+  assert.doesNotMatch(result.output, /runner aborted/);
 });
 
 test("lab.json#testTimeoutSeconds: anything but a whole number of seconds from 1 to 600 is rejected", async () => {

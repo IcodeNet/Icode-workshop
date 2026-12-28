@@ -248,6 +248,17 @@ async function runLab(
   const limitMs = timeoutMs ?? testTimeoutMs(config);
   const timeoutSeconds = Math.round(limitMs / 100) / 10;
   const timer = setTimeout(() => controller.abort(), limitMs);
+  // A run stopped by its time limit or by the learner, whatever step it was on.
+  const stopped = (keep = 50000) => {
+    const status = signal?.aborted ? "cancelled" : "timeout";
+    return {
+      passed: false,
+      runtime: config.runtime,
+      status,
+      ...(status === "timeout" ? { timeoutSeconds } : {}),
+      output: events.join("").slice(0, keep) + "\n" + (status === "timeout" ? outOfTimeMessage(limitMs) : "Test run cancelled."),
+    };
+  };
   try {
     const context = {
       workspaceRoot:
@@ -271,6 +282,8 @@ async function runLab(
         output: "This step has no tests. Read the lesson, then go on.",
       };
     let diagnostics = await adapter.detect(context);
+    // The limit (or Cancel) can stop the toolchain check itself: that is no missing toolchain.
+    if (controller.signal.aborted) return { ...stopped(), diagnostics };
     if (diagnostics.some((item) => item.level === "error")) {
       // The track's declared toolchain (course.json#tracks[].requires) names
       // the tool, its minimum version and where to install it.
@@ -330,13 +343,12 @@ async function runLab(
         (status === "timeout" ? "\n" + outOfTimeMessage(limitMs) : status === "cancelled" ? "\nTest run cancelled." : ""),
     };
   } catch (error) {
-    const status = controller.signal.aborted ? (signal?.aborted ? "cancelled" : "timeout") : "error";
+    if (controller.signal.aborted) return stopped(45000);
     return {
       passed: false,
       runtime: config.runtime,
-      status,
-      ...(status === "timeout" ? { timeoutSeconds } : {}),
-      output: events.join("").slice(0, 45000) + "\n" + (status === "timeout" ? outOfTimeMessage(limitMs) : error.message),
+      status: "error",
+      output: events.join("").slice(0, 45000) + "\n" + error.message,
     };
   } finally {
     clearTimeout(timer);

@@ -71,6 +71,8 @@ Each step contains `lab.json`, `README.md`, and complete `problem/` and `solutio
 - Give a slow machine room: measure the solution's tests on an ordinary laptop and set about twice that time.
 - When the limit is reached, the run is stopped and counts as not finished, never as failing. The learner sees "Tests did not finish: ran out of time after 120 seconds", and the output ends with "Tests ran out of time after 120 seconds."
 - It is a hands-on field: in a track hands-on it comes from the track's own `lab.json` (see [Course tracks](course-tracks.md)).
+- It is the limit for the whole run. The Jupyter runtime also stops any single notebook cell that runs for more than 30 seconds (`packages/adapter-api/notebook-runner.py`); `testTimeoutSeconds` does not change that per-cell limit.
+- A test run holds the workbench's change lock while it runs. Other changes, such as updating the course or stopping a sidecar, are refused (HTTP 409, "conflict") until it ends, so a longer limit can keep them waiting longer. Cancel, and stopping the run in Processes, always work.
 
 Media is optional. The video element uses native playback controls; captions need an appropriate WebVTT asset and host CORS policy. Transcripts are supplied by the author, not generated automatically. No demonstration video is bundled.
 
